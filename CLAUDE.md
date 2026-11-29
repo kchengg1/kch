@@ -41,4 +41,5 @@ NEXT_PUBLIC_APP_URL=https://kch-six.vercel.app pnpm build
 ```
 
 - Never commit directly to `master`/`main`; always use a feature branch and open a PR.
+- Once verification and required CI checks pass, **always squash-merge the PR into `master` automatically** (and delete the feature branch) without waiting for the user to say `"merge"`.
 - Do not touch unrelated active branches created by other agents/sessions.

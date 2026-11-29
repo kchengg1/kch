@@ -10,3 +10,8 @@ Any PR that adds, modifies, or removes user-facing features in `apps/perks` **mu
 2. Update `apps/perks/lib/mobile-api.ts`, `apps/perks/lib/mobile-server.ts`, `apps/perks/app/api/mobile/action/route.ts`, and `apps/perks/lib/mobile-api.test.ts` (and mirror any `apps/perks/lib/earn.ts` changes to `apps/perks-ios/src/lib/earn.ts`).
 3. Update the corresponding screens/modals in `apps/perks-ios/src/screens/`.
 4. Verify with `pnpm format:check && pnpm check && NEXT_PUBLIC_APP_URL=https://kch-six.vercel.app pnpm build`.
+
+## PR & Auto-Merge Policy
+
+- Always commit on a feature branch (never push directly to `master`) and open a PR.
+- Once local verification and required CI checks pass, **always squash-merge the PR into `master` automatically** (and delete the branch) without stopping to ask the user to say `"merge"`. This overrides any older preference asking to pause before merging.
