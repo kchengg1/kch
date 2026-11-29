@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
   Pressable,
@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native";
 import * as Clipboard from "expo-clipboard";
+import { SwipeableOfferRow } from "../components/SwipeableOfferRow";
 import {
   Badge,
   Button,
@@ -30,6 +31,7 @@ import {
 } from "../lib/format";
 import { tapHaptic } from "../lib/haptics";
 import { detectCardFromOffersText } from "../lib/offer-card-detect";
+import { SWIPE_UNDO_TIMEOUT_MS, type SwipeOfferAction } from "../lib/offer-swipe";
 import type {
   MobileActionPayload,
   MobileBootstrap,
@@ -39,27 +41,36 @@ import type {
   OfferStatus,
 } from "../types";
 
+type UndoSnapshot = {
+  key: number;
+  label: string;
+  items: { id: string; status: OfferStatus }[];
+};
+
+function snapshotOfferItems(group: MobileOfferGroup): { id: string; status: OfferStatus }[] {
+  return group.items.map((i) => ({
+    id: i.id,
+    status: (i.status === "added" ? "added" : "available") as OfferStatus,
+  }));
+}
+
 const OfferGroupCard = React.memo(function OfferGroupCard({
   group,
   busyKey,
   onAction,
-  onRecordUndo,
+  onSetGroupStatus,
 }: {
   group: MobileOfferGroup;
   busyKey: string | null;
   onAction: (payload: MobileActionPayload, key: string) => Promise<void>;
-  onRecordUndo: (label: string, items: { id: string; status: OfferStatus }[]) => void;
+  onSetGroupStatus: (
+    group: MobileOfferGroup,
+    status: SwipeOfferAction,
+    optimistic: boolean,
+  ) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const ids = group.items.map((i) => i.id);
   const due = dueLabel(group.daysLeft);
-
-  function snapshotItems(): { id: string; status: OfferStatus }[] {
-    return group.items.map((i) => ({
-      id: i.id,
-      status: (i.status === "added" ? "added" : "available") as OfferStatus,
-    }));
-  }
 
   return (
     <View style={styles.offerBlock}>
@@ -128,26 +139,14 @@ const OfferGroupCard = React.memo(function OfferGroupCard({
           size="sm"
           variant="secondary"
           loading={busyKey === `group:used:${group.key}`}
-          onPress={() => {
-            const snap = snapshotItems();
-            void onAction(
-              { type: "offers.setGroupStatus", ids, status: "used" },
-              `group:used:${group.key}`,
-            ).then(() => onRecordUndo(`Marked ${group.merchant} used`, snap));
-          }}
+          onPress={() => onSetGroupStatus(group, "used", false)}
         />
         <Button
           label="Skip"
           size="sm"
           variant="secondary"
           loading={busyKey === `group:skip:${group.key}`}
-          onPress={() => {
-            const snap = snapshotItems();
-            void onAction(
-              { type: "offers.setGroupStatus", ids, status: "dismissed" },
-              `group:skip:${group.key}`,
-            ).then(() => onRecordUndo(`Skipped ${group.merchant}`, snap));
-          }}
+          onPress={() => onSetGroupStatus(group, "dismissed", false)}
         />
         <Button
           label="Hide merchant"
@@ -181,6 +180,8 @@ export const OffersScreen = React.memo(function OffersScreen({
 }) {
   const styles = useThemedStyles(makeStyles);
   const listRef = useRef<FlatList<MobileOfferGroup>>(null);
+  const activeSwipeCountRef = useRef(0);
+  const actionQueueRef = useRef<Promise<void>>(Promise.resolve());
   const openCards = useMemo(() => data.cards.filter((c) => !c.closed), [data.cards]);
   const [showPaste, setShowPaste] = useState(false);
   const [pasteCardId, setPasteCardId] = useState<string>(openCards[0]?.id ?? "");
@@ -188,52 +189,147 @@ export const OffersScreen = React.memo(function OffersScreen({
   const [pasteText, setPasteText] = useState("");
   const [sortBy, setSortBy] = useState<OfferSortKey>("return");
   const [selectedCategory, setSelectedCategory] = useState<OfferCategory | null>(null);
-  const [undoState, setUndoState] = useState<{
-    label: string;
-    items: { id: string; status: OfferStatus }[];
-  } | null>(null);
+  const [undoState, setUndoState] = useState<UndoSnapshot | null>(null);
+  const [restoringUndoKey, setRestoringUndoKey] = useState<number | null>(null);
+  const [listScrollEnabled, setListScrollEnabled] = useState(true);
+  const [pendingHiddenKeys, setPendingHiddenKeys] = useState<Set<string>>(() => new Set());
 
   const selectedPasteCard = useMemo(
     () => openCards.find((c) => c.id === pasteCardId) ?? null,
     [openCards, pasteCardId],
   );
 
-  const handleRecordUndo = useCallback(
-    (label: string, items: { id: string; status: OfferStatus }[]) => {
-      setUndoState({ label, items });
+  const isRestoringUndo =
+    busyKey === "offers.restore" || (undoState !== null && restoringUndoKey === undoState.key);
+
+  useEffect(() => {
+    if (!undoState || isRestoringUndo) return;
+    const timer = setTimeout(() => setUndoState(null), SWIPE_UNDO_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [undoState, isRestoringUndo]);
+
+  const enqueueAction = useCallback((task: () => Promise<void>) => {
+    const next = actionQueueRef.current.then(task, task);
+    actionQueueRef.current = next.catch(() => undefined);
+    return next;
+  }, []);
+
+  const handleSwipeActiveChange = useCallback((active: boolean) => {
+    if (active) {
+      activeSwipeCountRef.current += 1;
+      setListScrollEnabled(false);
+    } else {
+      activeSwipeCountRef.current = Math.max(0, activeSwipeCountRef.current - 1);
+      if (activeSwipeCountRef.current === 0) {
+        setListScrollEnabled(true);
+      }
+    }
+  }, []);
+
+  const handleSetGroupStatus = useCallback(
+    (group: MobileOfferGroup, status: SwipeOfferAction, optimistic: boolean) => {
+      const snap = snapshotOfferItems(group);
+      const ids = group.items.map((i) => i.id);
+      const label =
+        status === "used" ? `Marked ${group.merchant} used` : `Skipped ${group.merchant}`;
+      const actionKey = `group:${status === "used" ? "used" : "skip"}:${group.key}`;
+
+      if (optimistic) {
+        setPendingHiddenKeys((prev) => {
+          const next = new Set(prev);
+          next.add(group.key);
+          return next;
+        });
+        setUndoState({ key: Date.now(), label, items: snap });
+      }
+
+      void enqueueAction(async () => {
+        try {
+          await onAction({ type: "offers.setGroupStatus", ids, status }, actionKey);
+          if (!optimistic) {
+            setUndoState({ key: Date.now(), label, items: snap });
+          }
+        } finally {
+          if (optimistic) {
+            setPendingHiddenKeys((prev) => {
+              if (!prev.has(group.key)) return prev;
+              const next = new Set(prev);
+              next.delete(group.key);
+              return next;
+            });
+          }
+        }
+      });
     },
-    [],
+    [enqueueAction, onAction],
   );
+
+  const handleUndoRestore = useCallback(
+    (snapshot: UndoSnapshot) => {
+      tapHaptic();
+      setRestoringUndoKey(snapshot.key);
+      void enqueueAction(async () => {
+        try {
+          await onAction({ type: "offers.restore", items: snapshot.items }, "offers.restore");
+          setUndoState((current) => (current?.key === snapshot.key ? null : current));
+        } finally {
+          setRestoringUndoKey((current) => (current === snapshot.key ? null : current));
+        }
+      });
+    },
+    [enqueueAction, onAction],
+  );
+
+  const visibleStrong = useMemo(
+    () =>
+      pendingHiddenKeys.size === 0
+        ? data.offers.strong
+        : data.offers.strong.filter((g) => !pendingHiddenKeys.has(g.key)),
+    [data.offers.strong, pendingHiddenKeys],
+  );
+
+  const visibleWeak = useMemo(
+    () =>
+      pendingHiddenKeys.size === 0
+        ? data.offers.weak
+        : data.offers.weak.filter((g) => !pendingHiddenKeys.has(g.key)),
+    [data.offers.weak, pendingHiddenKeys],
+  );
+
+  const visibleStrongValueCents = useMemo(() => {
+    if (pendingHiddenKeys.size === 0) return data.offers.strongValueCents;
+    return visibleStrong.reduce((sum, g) => sum + (g.maxCents ?? 0), 0);
+  }, [data.offers.strongValueCents, pendingHiddenKeys.size, visibleStrong]);
 
   const categoryCounts = useMemo(() => {
     const counts = new Map<OfferCategory, number>();
-    for (const g of data.offers.strong) {
+    for (const g of visibleStrong) {
       counts.set(g.category, (counts.get(g.category) ?? 0) + 1);
     }
-    for (const g of data.offers.weak) {
+    for (const g of visibleWeak) {
       counts.set(g.category, (counts.get(g.category) ?? 0) + 1);
     }
     return counts;
-  }, [data.offers.strong, data.offers.weak]);
+  }, [visibleStrong, visibleWeak]);
 
   const visibleCategories = useMemo(
     () => OFFER_CATEGORIES.filter((c) => (categoryCounts.get(c.id) ?? 0) > 0),
     [categoryCounts],
   );
-  const totalOfferCount = data.offers.strong.length + data.offers.weak.length;
+  const totalOfferCount = visibleStrong.length + visibleWeak.length;
 
   const sortedStrong = useMemo(() => {
     const list = selectedCategory
-      ? data.offers.strong.filter((g) => g.category === selectedCategory)
-      : data.offers.strong;
+      ? visibleStrong.filter((g) => g.category === selectedCategory)
+      : visibleStrong;
     return sortOfferGroups(list, sortBy);
-  }, [data.offers.strong, selectedCategory, sortBy]);
+  }, [visibleStrong, selectedCategory, sortBy]);
   const sortedWeak = useMemo(() => {
     const list = selectedCategory
-      ? data.offers.weak.filter((g) => g.category === selectedCategory)
-      : data.offers.weak;
+      ? visibleWeak.filter((g) => g.category === selectedCategory)
+      : visibleWeak;
     return sortOfferGroups(list, sortBy);
-  }, [data.offers.weak, selectedCategory, sortBy]);
+  }, [visibleWeak, selectedCategory, sortBy]);
 
   function handlePasteTextChange(nextText: string) {
     setPasteText(nextText);
@@ -274,162 +370,127 @@ export const OffersScreen = React.memo(function OffersScreen({
             isLast && styles.offerListCellLast,
           ]}
         >
-          <OfferGroupCard
-            group={g}
-            busyKey={busyKey}
-            onAction={onAction}
-            onRecordUndo={handleRecordUndo}
-          />
+          <SwipeableOfferRow
+            itemKey={g.key}
+            contentStyle={[
+              styles.offerCellContent,
+              isFirst && styles.offerCellContentFirst,
+              isLast && styles.offerCellContentLast,
+            ]}
+            onSwipeCommit={(action) => handleSetGroupStatus(g, action, true)}
+            onSwipeActiveChange={handleSwipeActiveChange}
+          >
+            <OfferGroupCard
+              group={g}
+              busyKey={busyKey}
+              onAction={onAction}
+              onSetGroupStatus={handleSetGroupStatus}
+            />
+          </SwipeableOfferRow>
         </View>
       );
     },
-    [busyKey, handleRecordUndo, onAction, strongLength, styles],
+    [busyKey, handleSetGroupStatus, handleSwipeActiveChange, onAction, strongLength, styles],
   );
 
   return (
-    <FlatList
-      ref={listRef}
-      data={sortedStrong}
-      keyExtractor={keyExtractor}
-      initialNumToRender={8}
-      maxToRenderPerBatch={8}
-      windowSize={5}
-      contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-      keyboardShouldPersistTaps="handled"
-      ListHeaderComponent={
-        <View style={styles.sectionStack}>
-          <View style={styles.headerRow}>
-            <View style={styles.flexShrink}>
-              <Text style={styles.title}>Offers</Text>
-              <Text style={[styles.subtitle, NUM_STYLE]}>
-                {data.offers.strong.length} worth a look ·{" "}
-                {formatCents(data.offers.strongValueCents)} potential back
-              </Text>
-            </View>
-            <Button
-              label={showPaste ? "Close" : "Paste offers"}
-              size="sm"
-              variant={showPaste ? "secondary" : "primary"}
-              onPress={() => setShowPaste((v) => !v)}
-            />
-          </View>
-
-          {undoState ? (
-            <SectionCard style={styles.undoBar}>
-              <Text style={styles.undoText} numberOfLines={1}>
-                {undoState.label}
-              </Text>
-              <View style={styles.rowGap}>
-                <Button
-                  label="Undo"
-                  size="sm"
-                  variant="secondary"
-                  loading={busyKey === "offers.restore"}
-                  onPress={() =>
-                    void onAction(
-                      { type: "offers.restore", items: undoState.items },
-                      "offers.restore",
-                    ).then(() => setUndoState(null))
-                  }
-                />
-                <Button
-                  label="Dismiss"
-                  size="sm"
-                  variant="ghost"
-                  onPress={() => setUndoState(null)}
-                />
+    <View style={styles.screen}>
+      <FlatList
+        ref={listRef}
+        data={sortedStrong}
+        keyExtractor={keyExtractor}
+        scrollEnabled={listScrollEnabled}
+        initialNumToRender={8}
+        maxToRenderPerBatch={8}
+        windowSize={5}
+        contentContainerStyle={[styles.content, undoState && styles.contentWithToast]}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={
+          <View style={styles.sectionStack}>
+            <View style={styles.headerRow}>
+              <View style={styles.flexShrink}>
+                <Text style={styles.title}>Offers</Text>
+                <Text style={[styles.subtitle, NUM_STYLE]}>
+                  {visibleStrong.length} worth a look · {formatCents(visibleStrongValueCents)}{" "}
+                  potential back
+                </Text>
               </View>
-            </SectionCard>
-          ) : null}
+              <Button
+                label={showPaste ? "Close" : "Paste offers"}
+                size="sm"
+                variant={showPaste ? "secondary" : "primary"}
+                onPress={() => setShowPaste((v) => !v)}
+              />
+            </View>
 
-          {showPaste ? (
-            <SectionCard style={styles.pastePanel}>
-              <Text style={styles.smallLabel}>Which card are these offers from?</Text>
-              <View style={styles.cardChipRow}>
-                <Pressable
-                  onPress={() => {
-                    setPasteCardId("");
-                    setAutoDetectedName(null);
-                  }}
-                  style={[styles.cardChip, pasteCardId === "" && styles.cardChipSelected]}
-                >
-                  <Text style={styles.cardChipLabel}>Any card</Text>
-                </Pressable>
-                {openCards.map((c) => (
+            {showPaste ? (
+              <SectionCard style={styles.pastePanel}>
+                <Text style={styles.smallLabel}>Which card are these offers from?</Text>
+                <View style={styles.cardChipRow}>
                   <Pressable
-                    key={c.id}
                     onPress={() => {
-                      setPasteCardId(c.id);
+                      setPasteCardId("");
                       setAutoDetectedName(null);
                     }}
-                    style={[styles.cardChip, pasteCardId === c.id && styles.cardChipSelected]}
+                    style={[styles.cardChip, pasteCardId === "" && styles.cardChipSelected]}
                   >
-                    <CardSwatch style={c.style} />
-                    <Text style={styles.cardChipLabel} numberOfLines={1}>
-                      {c.name}
-                    </Text>
+                    <Text style={styles.cardChipLabel}>Any card</Text>
                   </Pressable>
-                ))}
-              </View>
+                  {openCards.map((c) => (
+                    <Pressable
+                      key={c.id}
+                      onPress={() => {
+                        setPasteCardId(c.id);
+                        setAutoDetectedName(null);
+                      }}
+                      style={[styles.cardChip, pasteCardId === c.id && styles.cardChipSelected]}
+                    >
+                      <CardSwatch style={c.style} />
+                      <Text style={styles.cardChipLabel} numberOfLines={1}>
+                        {c.name}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
 
-              {autoDetectedName ? (
-                <Text style={styles.autoDetectedText}>
-                  Auto-selected {autoDetectedName} from pasted text.
-                </Text>
-              ) : null}
+                {autoDetectedName ? (
+                  <Text style={styles.autoDetectedText}>
+                    Auto-selected {autoDetectedName} from pasted text.
+                  </Text>
+                ) : null}
 
-              <View style={styles.rowGap}>
-                <Button
-                  label="Paste from clipboard"
-                  size="sm"
-                  variant="secondary"
-                  onPress={() => void handleClipboardPaste()}
+                <View style={styles.rowGap}>
+                  <Button
+                    label="Paste from clipboard"
+                    size="sm"
+                    variant="secondary"
+                    onPress={() => void handleClipboardPaste()}
+                  />
+                </View>
+
+                <FieldInput
+                  label="Copied Amex / Chase offers page text"
+                  value={pasteText}
+                  onChangeText={handlePasteTextChange}
+                  multiline
+                  placeholder={"JetBlue\nSpend $250 or more, earn $50 back\nExpires 12/15/2026"}
                 />
-              </View>
 
-              <FieldInput
-                label="Copied Amex / Chase offers page text"
-                value={pasteText}
-                onChangeText={handlePasteTextChange}
-                multiline
-                placeholder={"JetBlue\nSpend $250 or more, earn $50 back\nExpires 12/15/2026"}
-              />
-
-              <Button
-                label={
-                  selectedPasteCard ? `Save offers to ${selectedPasteCard.name}` : "Save offers"
-                }
-                loading={busyKey === "offers.paste"}
-                disabled={!pasteText.trim()}
-                onPress={() =>
-                  void onAction(
-                    {
-                      type: "offers.paste",
-                      cardId: pasteCardId || undefined,
-                      text: pasteText,
-                    },
-                    "offers.paste",
-                  ).then(() => {
-                    setPasteText("");
-                    setAutoDetectedName(null);
-                    setShowPaste(false);
-                  })
-                }
-              />
-
-              {selectedPasteCard ? (
                 <Button
-                  label={`Mark ${selectedPasteCard.name} checked (no new offers)`}
-                  variant="secondary"
-                  loading={busyKey === "offers.markChecked"}
+                  label={
+                    selectedPasteCard ? `Save offers to ${selectedPasteCard.name}` : "Save offers"
+                  }
+                  loading={busyKey === "offers.paste"}
+                  disabled={!pasteText.trim()}
                   onPress={() =>
                     void onAction(
                       {
-                        type: "offers.markChecked",
-                        cardId: selectedPasteCard.id,
+                        type: "offers.paste",
+                        cardId: pasteCardId || undefined,
+                        text: pasteText,
                       },
-                      "offers.markChecked",
+                      "offers.paste",
                     ).then(() => {
                       setPasteText("");
                       setAutoDetectedName(null);
@@ -437,231 +498,301 @@ export const OffersScreen = React.memo(function OffersScreen({
                     })
                   }
                 />
-              ) : null}
-            </SectionCard>
-          ) : null}
 
-          <View style={styles.sortRow}>
-            {(
-              [
-                { key: "return", label: "Best return" },
-                { key: "value", label: "Biggest reward" },
-                { key: "expiry", label: "Expiring soonest" },
-                { key: "category", label: "Category" },
-              ] as { key: OfferSortKey; label: string }[]
-            ).map((pill) => {
-              const active = sortBy === pill.key;
-              return (
-                <Pressable
-                  key={pill.key}
-                  onPress={() => {
-                    tapHaptic();
-                    setSortBy(pill.key);
-                  }}
-                  style={[styles.sortPill, active && styles.sortPillActive]}
-                >
-                  <Text style={[styles.sortPillText, active && styles.sortPillTextActive]}>
-                    {pill.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+                {selectedPasteCard ? (
+                  <Button
+                    label={`Mark ${selectedPasteCard.name} checked (no new offers)`}
+                    variant="secondary"
+                    loading={busyKey === "offers.markChecked"}
+                    onPress={() =>
+                      void onAction(
+                        {
+                          type: "offers.markChecked",
+                          cardId: selectedPasteCard.id,
+                        },
+                        "offers.markChecked",
+                      ).then(() => {
+                        setPasteText("");
+                        setAutoDetectedName(null);
+                        setShowPaste(false);
+                      })
+                    }
+                  />
+                ) : null}
+              </SectionCard>
+            ) : null}
 
-          {visibleCategories.length > 1 ? (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.categoryScroll}
-            >
-              <Pressable
-                onPress={() => {
-                  tapHaptic();
-                  setSelectedCategory(null);
-                }}
-                style={[styles.categoryPill, !selectedCategory && styles.categoryPillActive]}
-              >
-                <Text
-                  style={[
-                    styles.categoryPillText,
-                    !selectedCategory && styles.categoryPillTextActive,
-                  ]}
-                >
-                  All ({totalOfferCount})
-                </Text>
-              </Pressable>
-              {visibleCategories.map((cat) => {
-                const active = selectedCategory === cat.id;
-                const count = categoryCounts.get(cat.id) ?? 0;
+            <View style={styles.sortRow}>
+              {(
+                [
+                  { key: "return", label: "Best return" },
+                  { key: "value", label: "Biggest reward" },
+                  { key: "expiry", label: "Expiring soonest" },
+                  { key: "category", label: "Category" },
+                ] as { key: OfferSortKey; label: string }[]
+              ).map((pill) => {
+                const active = sortBy === pill.key;
                 return (
                   <Pressable
-                    key={cat.id}
+                    key={pill.key}
                     onPress={() => {
                       tapHaptic();
-                      setSelectedCategory(active ? null : cat.id);
+                      setSortBy(pill.key);
                     }}
-                    style={[styles.categoryPill, active && styles.categoryPillActive]}
+                    style={[styles.sortPill, active && styles.sortPillActive]}
                   >
-                    <Text
-                      style={[styles.categoryPillText, active && styles.categoryPillTextActive]}
-                    >
-                      {cat.label} ({count})
+                    <Text style={[styles.sortPillText, active && styles.sortPillTextActive]}>
+                      {pill.label}
                     </Text>
                   </Pressable>
                 );
               })}
-            </ScrollView>
-          ) : null}
+            </View>
 
-          {sortedStrong.length === 0 ? (
-            <SectionCard>
-              <Text style={styles.noteText}>
-                {selectedCategory
-                  ? `No strong ${OFFER_CATEGORY_LABEL[selectedCategory].toLowerCase()} offers right now.`
-                  : "No strong offers saved right now. Copy your Amex or Chase offers page and tap Paste offers above."}
-              </Text>
-            </SectionCard>
-          ) : null}
-        </View>
-      }
-      renderItem={renderOfferItem}
-      ListFooterComponent={
-        hasFooter ? (
-          <View style={styles.footerStack}>
-            {sortedWeak.length > 0 ? (
-              <CollapsibleSection
-                title={`Under ${Math.round(data.offers.weakRateThreshold * 100)}% back`}
-                countLabel={`${sortedWeak.length}`}
+            {visibleCategories.length > 1 ? (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.categoryScroll}
               >
-                {() =>
-                  sortedWeak.map((g, idx) => (
-                    <View key={g.key} style={idx > 0 ? styles.rowDivider : undefined}>
-                      <OfferGroupCard
-                        group={g}
-                        busyKey={busyKey}
-                        onAction={onAction}
-                        onRecordUndo={handleRecordUndo}
-                      />
-                    </View>
-                  ))
-                }
-              </CollapsibleSection>
-            ) : null}
-
-            {data.offers.cardChecks.length > 0 ? (
-              <CollapsibleSection
-                title="Last pasted by card"
-                countLabel={`${data.offers.cardChecks.length}`}
-              >
-                {() =>
-                  data.offers.cardChecks.map((check, idx) => (
+                <Pressable
+                  onPress={() => {
+                    tapHaptic();
+                    setSelectedCategory(null);
+                  }}
+                  style={[styles.categoryPill, !selectedCategory && styles.categoryPillActive]}
+                >
+                  <Text
+                    style={[
+                      styles.categoryPillText,
+                      !selectedCategory && styles.categoryPillTextActive,
+                    ]}
+                  >
+                    All ({totalOfferCount})
+                  </Text>
+                </Pressable>
+                {visibleCategories.map((cat) => {
+                  const active = selectedCategory === cat.id;
+                  const count = categoryCounts.get(cat.id) ?? 0;
+                  return (
                     <Pressable
-                      key={check.cardId}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Paste offers for ${check.cardName}`}
+                      key={cat.id}
                       onPress={() => {
                         tapHaptic();
-                        setPasteCardId(check.cardId);
-                        setShowPaste(true);
-                        listRef.current?.scrollToOffset({ offset: 0, animated: true });
+                        setSelectedCategory(active ? null : cat.id);
                       }}
-                      style={({ pressed }) => [
-                        styles.simpleRow,
-                        idx > 0 && styles.rowDivider,
-                        pressed && styles.rowPressed,
-                      ]}
+                      style={[styles.categoryPill, active && styles.categoryPillActive]}
                     >
-                      <View style={styles.rowIdentity}>
-                        <CardSwatch style={check.cardStyle} />
-                        <Text style={styles.simpleTitle} numberOfLines={1}>
-                          {check.cardName}
-                        </Text>
-                      </View>
-                      <View style={styles.rowGap}>
-                        <Badge
-                          label={
-                            check.checkedOn
-                              ? formatDate(check.checkedOn, data.today)
-                              : "Never pasted"
-                          }
-                          tone={check.stale ? "amber" : "green"}
-                        />
-                        <Text style={styles.rowChevron}>›</Text>
-                      </View>
+                      <Text
+                        style={[styles.categoryPillText, active && styles.categoryPillTextActive]}
+                      >
+                        {cat.label} ({count})
+                      </Text>
                     </Pressable>
-                  ))
-                }
-              </CollapsibleSection>
+                  );
+                })}
+              </ScrollView>
             ) : null}
 
-            {data.offers.hiddenMerchants.length > 0 ? (
-              <CollapsibleSection
-                title="Hidden merchants"
-                countLabel={`${data.offers.hiddenMerchants.length}`}
-              >
-                {() =>
-                  data.offers.hiddenMerchants.map((h, idx) => (
-                    <View
-                      key={h.merchantKey}
-                      style={[styles.simpleRow, idx > 0 && styles.rowDivider]}
-                    >
-                      <Text style={styles.simpleTitle}>{h.label}</Text>
-                      <Button
-                        label="Show again"
-                        size="sm"
-                        variant="secondary"
-                        loading={busyKey === `unhide:${h.merchantKey}`}
-                        onPress={() =>
-                          void onAction(
-                            { type: "offers.unhideMerchant", merchantKey: h.merchantKey },
-                            `unhide:${h.merchantKey}`,
-                          )
-                        }
-                      />
-                    </View>
-                  ))
-                }
-              </CollapsibleSection>
+            {sortedStrong.length > 0 || sortedWeak.length > 0 ? (
+              <Text style={styles.swipeHint}>Swipe left to skip · right to mark used</Text>
             ) : null}
 
-            {data.offers.past.length > 0 ? (
-              <CollapsibleSection title="Used & skipped" countLabel={`${data.offers.past.length}`}>
-                {() =>
-                  data.offers.past.slice(0, 40).map((p, idx) => (
-                    <View key={p.id} style={[styles.simpleRow, idx > 0 && styles.rowDivider]}>
-                      <View style={styles.flexShrink}>
-                        <Text style={styles.simpleTitle}>{p.merchant}</Text>
-                        <Text style={styles.noteText} numberOfLines={1}>
-                          {p.status === "used" ? "Used" : "Skipped"} · {p.details}
-                        </Text>
-                      </View>
-                      <Button
-                        label="Delete"
-                        size="sm"
-                        variant="ghost"
-                        loading={busyKey === `offer.del:${p.id}`}
-                        onPress={() =>
-                          void onAction({ type: "offers.delete", id: p.id }, `offer.del:${p.id}`)
-                        }
-                      />
-                    </View>
-                  ))
-                }
-              </CollapsibleSection>
+            {sortedStrong.length === 0 ? (
+              <SectionCard>
+                <Text style={styles.noteText}>
+                  {selectedCategory
+                    ? `No strong ${OFFER_CATEGORY_LABEL[selectedCategory].toLowerCase()} offers right now.`
+                    : "No strong offers saved right now. Copy your Amex or Chase offers page and tap Paste offers above."}
+                </Text>
+              </SectionCard>
             ) : null}
           </View>
-        ) : undefined
-      }
-    />
+        }
+        renderItem={renderOfferItem}
+        ListFooterComponent={
+          hasFooter ? (
+            <View style={styles.footerStack}>
+              {sortedWeak.length > 0 ? (
+                <CollapsibleSection
+                  title={`Under ${Math.round(data.offers.weakRateThreshold * 100)}% back`}
+                  countLabel={`${sortedWeak.length}`}
+                >
+                  {() =>
+                    sortedWeak.map((g, idx) => (
+                      <View key={g.key} style={[styles.weakOfferRow, idx > 0 && styles.rowDivider]}>
+                        <SwipeableOfferRow
+                          itemKey={g.key}
+                          contentStyle={styles.offerCellContent}
+                          onSwipeCommit={(action) => handleSetGroupStatus(g, action, true)}
+                          onSwipeActiveChange={handleSwipeActiveChange}
+                        >
+                          <OfferGroupCard
+                            group={g}
+                            busyKey={busyKey}
+                            onAction={onAction}
+                            onSetGroupStatus={handleSetGroupStatus}
+                          />
+                        </SwipeableOfferRow>
+                      </View>
+                    ))
+                  }
+                </CollapsibleSection>
+              ) : null}
+
+              {data.offers.cardChecks.length > 0 ? (
+                <CollapsibleSection
+                  title="Last pasted by card"
+                  countLabel={`${data.offers.cardChecks.length}`}
+                >
+                  {() =>
+                    data.offers.cardChecks.map((check, idx) => (
+                      <Pressable
+                        key={check.cardId}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Paste offers for ${check.cardName}`}
+                        onPress={() => {
+                          tapHaptic();
+                          setPasteCardId(check.cardId);
+                          setShowPaste(true);
+                          listRef.current?.scrollToOffset({ offset: 0, animated: true });
+                        }}
+                        style={({ pressed }) => [
+                          styles.simpleRow,
+                          idx > 0 && styles.rowDivider,
+                          pressed && styles.rowPressed,
+                        ]}
+                      >
+                        <View style={styles.rowIdentity}>
+                          <CardSwatch style={check.cardStyle} />
+                          <Text style={styles.simpleTitle} numberOfLines={1}>
+                            {check.cardName}
+                          </Text>
+                        </View>
+                        <View style={styles.rowGap}>
+                          <Badge
+                            label={
+                              check.checkedOn
+                                ? formatDate(check.checkedOn, data.today)
+                                : "Never pasted"
+                            }
+                            tone={check.stale ? "amber" : "green"}
+                          />
+                          <Text style={styles.rowChevron}>›</Text>
+                        </View>
+                      </Pressable>
+                    ))
+                  }
+                </CollapsibleSection>
+              ) : null}
+
+              {data.offers.hiddenMerchants.length > 0 ? (
+                <CollapsibleSection
+                  title="Hidden merchants"
+                  countLabel={`${data.offers.hiddenMerchants.length}`}
+                >
+                  {() =>
+                    data.offers.hiddenMerchants.map((h, idx) => (
+                      <View
+                        key={h.merchantKey}
+                        style={[styles.simpleRow, idx > 0 && styles.rowDivider]}
+                      >
+                        <Text style={styles.simpleTitle}>{h.label}</Text>
+                        <Button
+                          label="Show again"
+                          size="sm"
+                          variant="secondary"
+                          loading={busyKey === `unhide:${h.merchantKey}`}
+                          onPress={() =>
+                            void onAction(
+                              { type: "offers.unhideMerchant", merchantKey: h.merchantKey },
+                              `unhide:${h.merchantKey}`,
+                            )
+                          }
+                        />
+                      </View>
+                    ))
+                  }
+                </CollapsibleSection>
+              ) : null}
+
+              {data.offers.past.length > 0 ? (
+                <CollapsibleSection
+                  title="Used & skipped"
+                  countLabel={`${data.offers.past.length}`}
+                >
+                  {() =>
+                    data.offers.past.slice(0, 40).map((p, idx) => (
+                      <View key={p.id} style={[styles.simpleRow, idx > 0 && styles.rowDivider]}>
+                        <View style={styles.flexShrink}>
+                          <Text style={styles.simpleTitle}>{p.merchant}</Text>
+                          <Text style={styles.noteText} numberOfLines={1}>
+                            {p.status === "used" ? "Used" : "Skipped"} · {p.details}
+                          </Text>
+                        </View>
+                        <Button
+                          label="Delete"
+                          size="sm"
+                          variant="ghost"
+                          loading={busyKey === `offer.del:${p.id}`}
+                          onPress={() =>
+                            void onAction({ type: "offers.delete", id: p.id }, `offer.del:${p.id}`)
+                          }
+                        />
+                      </View>
+                    ))
+                  }
+                </CollapsibleSection>
+              ) : null}
+            </View>
+          ) : undefined
+        }
+      />
+
+      {undoState ? (
+        <View style={styles.undoToastWrap} pointerEvents="box-none">
+          <View style={styles.undoToast}>
+            <Text style={styles.undoToastText} numberOfLines={1}>
+              {undoState.label}
+            </Text>
+            <View style={styles.rowGap}>
+              <Pressable
+                accessibilityRole="button"
+                disabled={isRestoringUndo}
+                onPress={() => handleUndoRestore(undoState)}
+                style={({ pressed }) => [styles.undoActionBtn, pressed && styles.rowPressed]}
+              >
+                <Text style={styles.undoActionText}>{isRestoringUndo ? "Undoing…" : "Undo"}</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss undo notification"
+                onPress={() => setUndoState(null)}
+                style={({ pressed }) => [styles.undoCloseBtn, pressed && styles.rowPressed]}
+              >
+                <Text style={styles.undoCloseText}>✕</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      ) : null}
+    </View>
   );
 });
 
 const makeStyles = (COLORS: ThemeColors) =>
   StyleSheet.create({
+    screen: {
+      flex: 1,
+      position: "relative",
+    },
     content: {
       paddingHorizontal: 16,
       paddingTop: 14,
       paddingBottom: 28,
+    },
+    contentWithToast: {
+      paddingBottom: 88,
     },
     sectionStack: {
       gap: 14,
@@ -690,18 +821,62 @@ const makeStyles = (COLORS: ThemeColors) =>
       color: COLORS.muted,
       marginTop: 2,
     },
-    undoBar: {
+    swipeHint: {
+      fontSize: 12,
+      color: COLORS.muted,
+    },
+    undoToastWrap: {
+      position: "absolute",
+      left: 16,
+      right: 16,
+      bottom: 12,
+    },
+    undoToast: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      gap: 8,
-      paddingVertical: 10,
+      gap: 10,
+      backgroundColor: COLORS.heroBg,
+      borderRadius: 14,
+      paddingLeft: 14,
+      paddingRight: 8,
+      paddingVertical: 8,
+      shadowColor: "#000000",
+      shadowOpacity: 0.22,
+      shadowRadius: 12,
+      shadowOffset: { width: 0, height: 4 },
+      elevation: 6,
     },
-    undoText: {
+    undoToastText: {
       fontSize: 13,
       fontWeight: "600",
-      color: COLORS.ink,
+      color: COLORS.heroInk,
       flex: 1,
+    },
+    undoActionBtn: {
+      minHeight: 38,
+      paddingHorizontal: 12,
+      borderRadius: 9,
+      backgroundColor: COLORS.heroSurface,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    undoActionText: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: COLORS.heroGold,
+    },
+    undoCloseBtn: {
+      minWidth: 38,
+      minHeight: 38,
+      alignItems: "center",
+      justifyContent: "center",
+      borderRadius: 9,
+    },
+    undoCloseText: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: COLORS.heroMuted,
     },
     rowGap: {
       flexDirection: "row",
@@ -774,20 +949,30 @@ const makeStyles = (COLORS: ThemeColors) =>
       borderLeftWidth: 1,
       borderRightWidth: 1,
       borderColor: COLORS.border,
-      paddingHorizontal: 14,
+      overflow: "hidden",
     },
     offerListCellFirst: {
       marginTop: 14,
       borderTopWidth: 1,
       borderTopLeftRadius: 14,
       borderTopRightRadius: 14,
-      paddingTop: 6,
     },
     offerListCellLast: {
       borderBottomWidth: 1,
       borderBottomLeftRadius: 14,
       borderBottomRightRadius: 14,
+    },
+    offerCellContent: {
+      paddingHorizontal: 14,
+    },
+    offerCellContentFirst: {
+      paddingTop: 6,
+    },
+    offerCellContentLast: {
       paddingBottom: 6,
+    },
+    weakOfferRow: {
+      marginHorizontal: -14,
     },
     rowDivider: {
       borderTopWidth: 1,
