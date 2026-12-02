@@ -5,7 +5,7 @@
  * are kept in `portal` as a tip rather than ranked, since most spending
  * doesn't go through a portal.
  */
-export const EARN_REVIEWED = "2026-11-15";
+export const EARN_REVIEWED = "2026-12-02";
 
 export const CATEGORIES = [
   { id: "dining", label: "Dining" },
@@ -63,7 +63,11 @@ export const EARN: Record<string, CardEarn> = {
   "amex-business-platinum": {
     currency: MR,
     rates: [
-      { cat: "shipping", x: 1.5, note: "Also 1.5x on purchases of $5,000 or more" },
+      {
+        cat: "shipping",
+        x: 2,
+        note: "U.S. shipping providers, electronics, software and cloud. Up to $2 million a year",
+      },
       { cat: "everything", x: 1 },
     ],
     portal: "5x on flights and prepaid hotels booked through Amex Travel",
@@ -76,17 +80,19 @@ export const EARN: Record<string, CardEarn> = {
       { cat: "flights", x: 3, note: "Booked directly with the airline" },
       { cat: "everything", x: 1 },
     ],
+    portal: "5x on prepaid hotels booked through Amex Travel",
   },
   "amex-business-gold": {
     currency: MR,
     rates: [
       { cat: "dining", x: 4, note: "Only if it's one of your two top categories this month" },
       { cat: "gas", x: 4, note: "Only if it's one of your two top categories this month" },
-      { cat: "flights", x: 4, note: "Only if it's one of your two top categories this month" },
       { cat: "shipping", x: 4, note: "Only if it's one of your two top categories this month" },
       { cat: "transit", x: 4, note: "Only if it's one of your two top categories this month" },
+      { cat: "phone", x: 4, note: "Only if it's one of your two top categories this month" },
       { cat: "everything", x: 1 },
     ],
+    portal: "3x on flights and prepaid hotels booked through Amex Travel",
   },
   "amex-everyday": {
     currency: MR,
@@ -239,10 +245,19 @@ export const EARN: Record<string, CardEarn> = {
         note: "At IHG hotels, plus points you earn as a member",
       },
       { cat: "flights", x: 5 },
-      { cat: "hotels", x: 5 },
-      { cat: "travel", x: 5 },
+      {
+        cat: "hotels",
+        x: 5,
+        note: "Through Dec 31, 2026. From 2027 only flights booked directly and car rentals earn 5x",
+      },
+      {
+        cat: "travel",
+        x: 5,
+        note: "Through Dec 31, 2026. From 2027 only flights booked directly and car rentals earn 5x",
+      },
       { cat: "gas", x: 5 },
       { cat: "dining", x: 5 },
+      { cat: "groceries", x: 5 },
       { cat: "everything", x: 3 },
     ],
   },
@@ -250,8 +265,10 @@ export const EARN: Record<string, CardEarn> = {
     currency: "Aeroplan",
     rates: [
       { cat: "flights", x: 3, chain: "air canada", note: "Air Canada directly" },
-      { cat: "dining", x: 3, note: "Reported to drop to 2x in 2027" },
-      { cat: "groceries", x: 3, note: "Reported to drop to 2x in 2027" },
+      { cat: "dining", x: 3, note: "Drops to 2x on Jan 1, 2027" },
+      { cat: "groceries", x: 3, note: "Drops to 2x on Jan 1, 2027" },
+      { cat: "travel", x: 3 },
+      { cat: "gas", x: 2 },
       { cat: "everything", x: 1 },
     ],
   },
@@ -275,7 +292,11 @@ export const EARN: Record<string, CardEarn> = {
   "costco-citi": {
     currency: CASH,
     rates: [
-      { cat: "gas", x: 4, note: "Up to $7,000 a year, Costco gas included" },
+      {
+        cat: "gas",
+        x: 4,
+        note: "5% at Costco gas, 4% elsewhere and on EV charging, up to $7,000 a year combined",
+      },
       { cat: "dining", x: 3 },
       { cat: "flights", x: 3 },
       { cat: "hotels", x: 3 },
