@@ -128,7 +128,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         memItem.state = store.showMemory ? .on : .off
         menu.addItem(memItem)
 
-        let pctItem = NSMenuItem(title: "Show Percentages", action: #selector(togglePercentages), keyEquivalent: "")
+        let pctItem = NSMenuItem(title: "Show Labels (% / GB)", action: #selector(togglePercentages), keyEquivalent: "")
         pctItem.target = self
         pctItem.state = store.showPercentages ? .on : .off
         menu.addItem(pctItem)

@@ -24,6 +24,14 @@ public enum MetricFormatter {
         }
     }
 
+    public static func compactGB(_ value: UInt64) -> String {
+        let gb = Double(value) / (1024.0 * 1024.0 * 1024.0)
+        if gb >= 100 {
+            return String(format: "%.0fGB", gb)
+        }
+        return String(format: "%.1fGB", gb)
+    }
+
     public static func compactPercent(_ fraction: Double) -> String {
         let clamped = min(100, max(0, Int((fraction * 100.0).rounded())))
         return "\(clamped)%"
