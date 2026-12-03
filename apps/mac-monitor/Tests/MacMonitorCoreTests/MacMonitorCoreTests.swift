@@ -103,6 +103,8 @@ struct MacMonitorCoreTests {
         #expect(MetricFormatter.bytes(50 * 1024 * 1024) == "50.0 MB")
         #expect(MetricFormatter.bytes(256 * 1024 * 1024) == "256 MB")
         #expect(MetricFormatter.bytes(12 * 1024 * 1024 * 1024) == "12.0 GB")
+        #expect(MetricFormatter.compactGB(16 * 1024 * 1024 * 1024 + 750 * 1024 * 1024) == "16.7GB")
+        #expect(MetricFormatter.compactGB(128 * 1024 * 1024 * 1024) == "128GB")
         #expect(MetricFormatter.compactPercent(0.146) == "15%")
         #expect(MetricFormatter.detailedPercent(0.146) == "14.6%")
         #expect(MetricFormatter.uptime(3 * 86_400 + 4 * 3_600 + 22 * 60) == "3d 4h 22m")

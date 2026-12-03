@@ -51,7 +51,8 @@ enum MenuBarRenderer {
     private static let height: CGFloat = 22
     private static let graphWidth: CGFloat = 42
     private static let graphHeight: CGFloat = 18
-    private static let textBlockWidth: CGFloat = 25
+    private static let cpuTextBlockWidth: CGFloat = 25
+    private static let memTextBlockWidth: CGFloat = 52
     private static let labelGap: CGFloat = 3.5
     private static let moduleGap: CGFloat = 7.5
     private static let horizontalPadding: CGFloat = 2.5
@@ -63,17 +64,17 @@ enum MenuBarRenderer {
     ) -> NSImage {
         let showCPU = store.showCPU
         let showMemory = store.showMemory
-        let showPercentages = store.showPercentages
+        let showLabels = store.showPercentages
         let colorMode = store.colorMode
 
-        let moduleWidth = (showPercentages ? (textBlockWidth + labelGap) : 0) + graphWidth
-        let activeModules = (showCPU ? 1 : 0) + (showMemory ? 1 : 0)
-        let totalWidth = max(
-            24,
-            horizontalPadding * 2
-                + CGFloat(activeModules) * moduleWidth
-                + CGFloat(max(0, activeModules - 1)) * moduleGap
-        )
+        let cpuModuleWidth = showCPU
+            ? (showLabels ? (cpuTextBlockWidth + labelGap) : 0) + graphWidth
+            : 0
+        let memModuleWidth = showMemory
+            ? (showLabels ? (memTextBlockWidth + labelGap) : 0) + graphWidth
+            : 0
+        let gapWidth = (showCPU && showMemory) ? moduleGap : 0
+        let totalWidth = max(24, horizontalPadding * 2 + cpuModuleWidth + gapWidth + memModuleWidth)
 
         let cpuSamples = Array(store.cpuHistory.suffix(visibleSamples))
         let memSamples = Array(store.memoryHistory.suffix(visibleSamples))
@@ -86,15 +87,15 @@ enum MenuBarRenderer {
                 var cursorX = horizontalPadding
 
                 if showCPU {
-                    if showPercentages {
+                    if showLabels {
                         drawStackedLabel(
                             title: "CPU",
                             value: MetricFormatter.compactPercent(latestCPU.total),
                             x: cursorX,
-                            width: textBlockWidth,
+                            width: cpuTextBlockWidth,
                             palette: palette
                         )
-                        cursorX += textBlockWidth + labelGap
+                        cursorX += cpuTextBlockWidth + labelGap
                     }
                     let graphRect = NSRect(
                         x: cursorX,
@@ -111,15 +112,15 @@ enum MenuBarRenderer {
                 }
 
                 if showMemory {
-                    if showPercentages {
-                        drawStackedLabel(
-                            title: "MEM",
-                            value: MetricFormatter.compactPercent(latestMem.usedFraction),
+                    if showLabels {
+                        drawMemoryReadout(
+                            used: MetricFormatter.compactGB(latestMem.usedBytes),
+                            free: MetricFormatter.compactGB(latestMem.freeBytes),
                             x: cursorX,
-                            width: textBlockWidth,
+                            width: memTextBlockWidth,
                             palette: palette
                         )
-                        cursorX += textBlockWidth + labelGap
+                        cursorX += memTextBlockWidth + labelGap
                     }
                     let graphRect = NSRect(
                         x: cursorX,
@@ -173,6 +174,62 @@ enum MenuBarRenderer {
             in: NSRect(x: x, y: 1.2, width: width, height: 11.0),
             withAttributes: valueAttrs
         )
+    }
+
+    private static func drawMemoryReadout(
+        used: String,
+        free: String,
+        x: CGFloat,
+        width: CGFloat,
+        palette: Palette
+    ) {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .right
+        paragraph.lineBreakMode = .byClipping
+
+        let valueFont = NSFont.monospacedDigitSystemFont(ofSize: 8.0, weight: .semibold)
+        let suffixFont = NSFont.systemFont(ofSize: 7.2, weight: .medium)
+
+        let usedLine = NSMutableAttributedString(
+            string: used,
+            attributes: [
+                .font: valueFont,
+                .foregroundColor: palette.labelText,
+                .paragraphStyle: paragraph,
+            ]
+        )
+        usedLine.append(
+            NSAttributedString(
+                string: " used",
+                attributes: [
+                    .font: suffixFont,
+                    .foregroundColor: palette.subLabelText,
+                    .paragraphStyle: paragraph,
+                ]
+            )
+        )
+
+        let freeLine = NSMutableAttributedString(
+            string: free,
+            attributes: [
+                .font: valueFont,
+                .foregroundColor: palette.labelText.withAlphaComponent(0.86),
+                .paragraphStyle: paragraph,
+            ]
+        )
+        freeLine.append(
+            NSAttributedString(
+                string: " free",
+                attributes: [
+                    .font: suffixFont,
+                    .foregroundColor: palette.subLabelText,
+                    .paragraphStyle: paragraph,
+                ]
+            )
+        )
+
+        usedLine.draw(in: NSRect(x: x, y: 11.0, width: width, height: 9.5))
+        freeLine.draw(in: NSRect(x: x, y: 1.5, width: width, height: 9.5))
     }
 
     private static func drawGraphBackground(in rect: NSRect, palette: Palette) -> NSRect {

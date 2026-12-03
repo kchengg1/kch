@@ -6,7 +6,7 @@ A lightweight, native macOS menu bar CPU & memory monitor (iStat Menus–style) 
 
 - **Menu bar mini live graphs**:
   - **CPU**: live scrolling stacked history graph (System in coral-red, User in blue) + optional compact `%` readout.
-  - **Memory**: live scrolling stacked history graph (Wired in amber, App Memory in green, Compressed in purple) + optional compact `%` readout.
+  - **Memory**: live scrolling stacked history graph (Wired in amber, App Memory in green, Compressed in purple) + compact `GB used` / `GB free` readout.
   - Supports both **Color** and **Monochrome** (native macOS template) menu bar styles.
 - **Rich popover dashboard**:
   - Live 60-sample stacked area charts for CPU and Memory.

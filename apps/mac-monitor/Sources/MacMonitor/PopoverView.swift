@@ -31,7 +31,8 @@ struct PopoverView: View {
                     memorySection
                 }
             }
-            .frame(maxHeight: 540)
+            .frame(maxHeight: 740)
+            .fixedSize(horizontal: false, vertical: true)
 
             footerBar
         }
@@ -91,7 +92,7 @@ struct PopoverView: View {
                 Toggle("Mem", isOn: $store.showMemory)
                     .toggleStyle(.checkbox)
                     .font(.system(size: 11))
-                Toggle("%", isOn: $store.showPercentages)
+                Toggle("Labels", isOn: $store.showPercentages)
                     .toggleStyle(.checkbox)
                     .font(.system(size: 11))
             }
