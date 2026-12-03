@@ -16,9 +16,11 @@ import {
   perksSpendTarget,
   perksUsage,
 } from "@kch/db";
+import { isEmailConfigured } from "@kch/email";
 import { getTemplate, onStatement } from "@/lib/catalog";
 import { catalogUpdates, templateRow, updateCount } from "@/lib/catalog-sync";
 import { sendDigest } from "@/lib/digest";
+import { createFriendInvite, resendFriendInvite, revokeFriendInvite } from "@/lib/invite-service";
 import { parseMobileAction, type MobileAction, type MobileActionResponse } from "@/lib/mobile-api";
 import { getMobileUser, loadMobileBootstrap, type MobileUser } from "@/lib/mobile-server";
 import { merchantKey } from "@/lib/offer-groups";
@@ -743,6 +745,29 @@ async function runAction(
       return {};
     }
 
+    case "invite.create": {
+      const res = await createFriendInvite({
+        inviter: user,
+        email: action.email,
+        name: action.name,
+        sendInviteEmail: action.sendEmail,
+      });
+      if ("error" in res) return res;
+      return { message: res.message, inviteUrl: res.inviteUrl };
+    }
+
+    case "invite.resend": {
+      const res = await resendFriendInvite({ inviter: user, inviteId: action.id });
+      if ("error" in res) return res;
+      return { message: res.message, inviteUrl: res.inviteUrl };
+    }
+
+    case "invite.revoke": {
+      const res = await revokeFriendInvite(action.id);
+      if (res.error) return { error: res.error, status: 404 };
+      return { message: res.message };
+    }
+
     case "settings.setDigest": {
       await db
         .insert(perksSettings)
@@ -769,7 +794,7 @@ async function runAction(
       const sent = await sendDigest({ id: user.id, email: user.email, name: user.name }, today());
       if (!sent) return { message: "Nothing is expiring soon, so there is nothing to send." };
       return {
-        message: process.env.RESEND_API_KEY
+        message: isEmailConfigured()
           ? `Sent to ${user.email}.`
           : "No email provider is configured, so the digest was printed to the server log.",
       };

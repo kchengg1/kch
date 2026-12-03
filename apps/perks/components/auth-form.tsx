@@ -9,7 +9,17 @@ import { appConfig } from "@/app.config";
 
 type Mode = "login" | "signup";
 
-export function AuthForm({ mode, socialProviders }: { mode: Mode; socialProviders: string[] }) {
+export function AuthForm({
+  mode,
+  socialProviders,
+  defaultName,
+  defaultEmail,
+}: {
+  mode: Mode;
+  socialProviders: string[];
+  defaultName?: string;
+  defaultEmail?: string;
+}) {
   const router = useRouter();
   const params = useSearchParams();
   const next = safeNext(params.get("next")) ?? appConfig.afterLoginPath;
@@ -63,12 +73,19 @@ export function AuthForm({ mode, socialProviders }: { mode: Mode; socialProvider
         {mode === "signup" && (
           <div className="space-y-1.5">
             <Label htmlFor="name">Name</Label>
-            <Input id="name" name="name" autoComplete="name" required />
+            <Input id="name" name="name" autoComplete="name" defaultValue={defaultName} required />
           </div>
         )}
         <div className="space-y-1.5">
           <Label htmlFor="email">Email</Label>
-          <Input id="email" name="email" type="email" autoComplete="email" required />
+          <Input
+            id="email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            defaultValue={defaultEmail}
+            required
+          />
         </div>
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">

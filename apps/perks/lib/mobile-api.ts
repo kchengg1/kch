@@ -11,6 +11,7 @@ import type {
   MobileCard,
   MobileCardCatalogUpdates,
   MobileCardStanding,
+  MobileInvite,
   MobileOfferGroup,
   MobilePeopleData,
   MobilePersonCard,
@@ -31,6 +32,7 @@ import { CATALOG, CATALOG_REVIEWED, getTemplate, onStatement } from "./catalog";
 import { catalogUpdates, updateCount } from "./catalog-sync";
 import { checkEligibility, fiveTwentyFour } from "./eligibility";
 import { creditBreakdown, groupStandings } from "./group-standings";
+import { buildInviteUrl, normalizeInviteEmail, normalizeInviteName } from "./invites";
 import { formatCents, parseDollars } from "./money";
 import { msrStatus } from "./msr";
 import { offerCategory } from "./offer-category";
@@ -223,6 +225,17 @@ export type MobileGroupCardsInput = {
   hidden: Set<string>;
 };
 
+export type MobileInviteInput = {
+  id: string;
+  email: string;
+  name: string;
+  token: string;
+  invitedByUserId: string;
+  invitedByFirstName: string;
+  createdAt: Date | string;
+  acceptedAt: Date | string | null;
+};
+
 export type MobileBootstrapInput = {
   user: { id: string; name: string; email: string };
   today: string;
@@ -241,6 +254,10 @@ export type MobileBootstrapInput = {
   };
   spendTargets?: MobileSpendTargetInput[];
   referrals?: MobileReferralInput[];
+  invites?: MobileInviteInput[];
+  emailConfigured?: boolean;
+  testflightUrl?: string | null;
+  appUrl?: string;
   groupOffers?: MobileGroupOffersInput;
   groupCards?: MobileGroupCardsInput;
   dateOf?: (at: Date) => string;
@@ -273,6 +290,10 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
     settings,
     spendTargets = [],
     referrals = [],
+    invites = [],
+    emailConfigured = false,
+    testflightUrl = null,
+    appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
     groupOffers: groupOffersInput,
     groupCards: groupCardsInput,
     dateOf = (at: Date) => todayIn("America/New_York", at),
@@ -789,6 +810,17 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
       })
       .sort((a, b) => a.firstName.localeCompare(b.firstName));
 
+    const mappedInvites: MobileInvite[] = invites.map((inv) => ({
+      id: inv.id,
+      email: inv.email,
+      name: inv.name,
+      invitedByFirstName: inv.invitedByFirstName,
+      invitedByMe: inv.invitedByUserId === user.id,
+      inviteUrl: buildInviteUrl(appUrl, inv.token),
+      createdAt: new Date(inv.createdAt).toISOString(),
+      acceptedAt: inv.acceptedAt ? new Date(inv.acceptedAt).toISOString() : null,
+    }));
+
     return {
       leaderboard: leaderboard.map((s) => ({
         userId: s.userId,
@@ -799,6 +831,9 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
         share: s.share,
       })),
       others,
+      invites: mappedInvites,
+      emailConfigured,
+      testflightUrl,
     };
   })();
 
@@ -1022,6 +1057,9 @@ export type MobileAction =
   | { type: "referral.delete"; id: string }
   | { type: "spendTarget.setSpent"; id: string; spentCents: number }
   | { type: "spendTarget.setTracked"; id: string; tracked: boolean }
+  | { type: "invite.create"; email: string; name: string; sendEmail: boolean }
+  | { type: "invite.resend"; id: string }
+  | { type: "invite.revoke"; id: string }
   | { type: "settings.setDigest"; enabled: boolean }
   | { type: "settings.setShareRankings"; enabled: boolean }
   | { type: "settings.sendDigestNow" };
@@ -1448,6 +1486,19 @@ export function parseMobileAction(raw: unknown): { action: MobileAction } | { er
         return { error: "Spend goal and tracked flag are required." };
       }
       return { action: { type, id, tracked: body.tracked } };
+    }
+    case "invite.create": {
+      const email = normalizeInviteEmail(str(body.email));
+      if (!email) return { error: "Enter a valid email address." };
+      const name = normalizeInviteName(str(body.name));
+      const sendEmail = typeof body.sendEmail === "boolean" ? body.sendEmail : true;
+      return { action: { type, email, name, sendEmail } };
+    }
+    case "invite.resend":
+    case "invite.revoke": {
+      const id = str(body.id);
+      if (!id) return { error: "Invite id is required." };
+      return { action: { type, id } };
     }
     case "settings.setDigest": {
       if (typeof body.enabled !== "boolean") return { error: "Enabled flag must be boolean." };

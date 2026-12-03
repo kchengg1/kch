@@ -253,6 +253,26 @@ export const perksSettings = pgTable("perks_settings", {
   lastDigestOn: date("last_digest_on", { mode: "string" }),
 });
 
+/** An in-app invitation letting a friend create a Perks account without editing ALLOWED_EMAILS. */
+export const perksInvite = pgTable(
+  "perks_invite",
+  {
+    id: text("id").primaryKey(),
+    /** Normalised lowercase email address invited to sign up. */
+    email: text("email").notNull().unique(),
+    /** Optional friend's name, pre-filled on the invite sign-up page. */
+    name: text("name").notNull().default(""),
+    /** Random token used in /signup?invite=<token> links. */
+    token: text("token").notNull().unique(),
+    invitedByUserId: text("invited_by_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    acceptedAt: timestamp("accepted_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("perks_invite_invited_by_idx").on(t.invitedByUserId)],
+);
+
 export const perksCardRelations = relations(perksCard, ({ many }) => ({
   benefits: many(perksBenefit),
 }));
@@ -276,3 +296,4 @@ export type PerksPoints = typeof perksPoints.$inferSelect;
 export type PerksRedemption = typeof perksRedemption.$inferSelect;
 export type PerksReferral = typeof perksReferral.$inferSelect;
 export type PerksSpendTarget = typeof perksSpendTarget.$inferSelect;
+export type PerksInvite = typeof perksInvite.$inferSelect;

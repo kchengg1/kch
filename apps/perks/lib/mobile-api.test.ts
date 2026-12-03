@@ -484,6 +484,63 @@ describe("buildMobileBootstrap", () => {
     expect(snap.yearEnd.hasAmex).toBe(true);
     expect(snap.yearEnd.cardNotes[0]?.cardId).toBe("gold");
   });
+
+  it("shapes friend invites with personalised signup URLs and metadata", () => {
+    const snap = buildMobileBootstrap(
+      baseInput({
+        appUrl: "https://kch-six.vercel.app",
+        emailConfigured: true,
+        testflightUrl: "https://testflight.apple.com/join/perks",
+        invites: [
+          {
+            id: "inv1",
+            email: "nick@example.com",
+            name: "Nick Pan",
+            token: "tok-nick",
+            invitedByUserId: "u1",
+            invitedByFirstName: "Sam",
+            createdAt: new Date("2026-11-15T12:00:00.000Z"),
+            acceptedAt: null,
+          },
+          {
+            id: "inv2",
+            email: "alex@example.com",
+            name: "Alex",
+            token: "tok-alex",
+            invitedByUserId: "u2",
+            invitedByFirstName: "Jordan",
+            createdAt: new Date("2026-11-10T12:00:00.000Z"),
+            acceptedAt: new Date("2026-11-11T09:00:00.000Z"),
+          },
+        ],
+      }),
+    );
+
+    expect(snap.people.emailConfigured).toBe(true);
+    expect(snap.people.testflightUrl).toBe("https://testflight.apple.com/join/perks");
+    expect(snap.people.invites).toEqual([
+      {
+        id: "inv1",
+        email: "nick@example.com",
+        name: "Nick Pan",
+        invitedByFirstName: "Sam",
+        invitedByMe: true,
+        inviteUrl: "https://kch-six.vercel.app/signup?invite=tok-nick",
+        createdAt: "2026-11-15T12:00:00.000Z",
+        acceptedAt: null,
+      },
+      {
+        id: "inv2",
+        email: "alex@example.com",
+        name: "Alex",
+        invitedByFirstName: "Jordan",
+        invitedByMe: false,
+        inviteUrl: "https://kch-six.vercel.app/signup?invite=tok-alex",
+        createdAt: "2026-11-10T12:00:00.000Z",
+        acceptedAt: "2026-11-11T09:00:00.000Z",
+      },
+    ]);
+  });
 });
 
 describe("parseMobileAction", () => {
@@ -609,6 +666,29 @@ describe("parseMobileAction", () => {
         cardId: "gold",
       },
     });
+
+    expect(
+      parseMobileAction({
+        type: "invite.create",
+        email: "  Nick@Example.com ",
+        name: "  Nick Pan ",
+      }),
+    ).toEqual({
+      action: {
+        type: "invite.create",
+        email: "nick@example.com",
+        name: "Nick Pan",
+        sendEmail: true,
+      },
+    });
+
+    expect(parseMobileAction({ type: "invite.resend", id: "inv1" })).toEqual({
+      action: { type: "invite.resend", id: "inv1" },
+    });
+
+    expect(parseMobileAction({ type: "invite.revoke", id: "inv1" })).toEqual({
+      action: { type: "invite.revoke", id: "inv1" },
+    });
   });
 
   it("rejects malformed payloads with clear errors", () => {
@@ -645,6 +725,15 @@ describe("parseMobileAction", () => {
         cardId: "",
       }),
     ).toEqual({ error: "Card not found." });
+    expect(
+      parseMobileAction({
+        type: "invite.create",
+        email: "not-an-email",
+      }),
+    ).toEqual({ error: "Enter a valid email address." });
+    expect(parseMobileAction({ type: "invite.revoke", id: "" })).toEqual({
+      error: "Invite id is required.",
+    });
     expect(parseMobileAction({ type: "unknown.op" })).toEqual({
       error: "Unknown action type: unknown.op.",
     });

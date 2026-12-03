@@ -72,3 +72,33 @@ export function welcomeEmail(p: { appName: string; name?: string; url: string })
     text: `Welcome to ${p.appName}! Open your dashboard: ${p.url}`,
   };
 }
+
+export function inviteEmail(p: {
+  appName: string;
+  inviterName: string;
+  inviteeName?: string;
+  signupUrl: string;
+  testflightUrl?: string;
+}): EmailContent {
+  const firstInvitee = p.inviteeName?.trim().split(/\s+/)[0] || "";
+  const hiHtml = firstInvitee ? `Hi ${escapeHtml(firstInvitee)},` : "Hi,";
+  const hiText = firstInvitee ? `Hi ${firstInvitee},` : "Hi,";
+  const inviter = p.inviterName.trim() || "A friend";
+  const iosHtml = p.testflightUrl
+    ? `<p style="margin-top:20px;font-size:14px;color:#555">Using an iPhone? You can also install the ${escapeHtml(p.appName)} iOS app via <a href="${escapeHtml(p.testflightUrl)}" style="color:#4f46e5">TestFlight</a> and sign in with the same account.</p>`
+    : "";
+  const iosText = p.testflightUrl
+    ? `\n\nUsing an iPhone? Install the iOS app via TestFlight: ${p.testflightUrl}`
+    : "";
+
+  return {
+    subject: `${inviter} invited you to ${p.appName}`,
+    html: layout({
+      appName: p.appName,
+      title: `You're invited to ${p.appName}`,
+      body: `<p>${hiHtml}</p><p>${escapeHtml(inviter)} invited you to join ${escapeHtml(p.appName)} to track credit card statement credits, offers, points, and group rankings together.</p>${iosHtml}`,
+      cta: { label: "Create your account", url: p.signupUrl },
+    }),
+    text: `${hiText}\n\n${inviter} invited you to join ${p.appName}.\n\nCreate your account: ${p.signupUrl}${iosText}`,
+  };
+}

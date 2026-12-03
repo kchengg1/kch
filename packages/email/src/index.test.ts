@@ -17,7 +17,7 @@ vi.mock("resend", () => ({
   },
 }));
 
-import { sendEmail } from "./index";
+import { inviteEmail, isEmailConfigured, sendEmail } from "./index";
 
 describe("sendEmail", () => {
   const originalEnv = { ...process.env };
@@ -124,5 +124,37 @@ describe("sendEmail", () => {
     expect(createTransportMock).not.toHaveBeenCalled();
     expect(resendSendMock).not.toHaveBeenCalled();
     infoSpy.mockRestore();
+  });
+
+  it("reports whether an email transport is configured", () => {
+    expect(isEmailConfigured()).toBe(false);
+
+    process.env.SMTP_USER = "alerts@gmail.com";
+    process.env.SMTP_PASS = "secretpass";
+    expect(isEmailConfigured()).toBe(true);
+
+    delete process.env.SMTP_USER;
+    delete process.env.SMTP_PASS;
+    process.env.RESEND_API_KEY = "re_test_123";
+    expect(isEmailConfigured()).toBe(false);
+    process.env.EMAIL_FROM = "Perks <alerts@example.com>";
+    expect(isEmailConfigured()).toBe(true);
+  });
+
+  it("builds a personalised invite email with optional TestFlight link", () => {
+    const email = inviteEmail({
+      appName: "Perks",
+      inviterName: "Kevin",
+      inviteeName: "Nick Pan",
+      signupUrl: "https://kch-six.vercel.app/signup?invite=abc123",
+      testflightUrl: "https://testflight.apple.com/join/xyz",
+    });
+
+    expect(email.subject).toBe("Kevin invited you to Perks");
+    expect(email.html).toContain("Hi Nick,");
+    expect(email.html).toContain("https://kch-six.vercel.app/signup?invite=abc123");
+    expect(email.html).toContain("https://testflight.apple.com/join/xyz");
+    expect(email.text).toContain("Hi Nick,");
+    expect(email.text).toContain("TestFlight: https://testflight.apple.com/join/xyz");
   });
 });

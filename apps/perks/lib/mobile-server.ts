@@ -1,6 +1,9 @@
 import "server-only";
 import { getLastActiveAt, recordActivity } from "@kch/auth/server";
+import { isEmailConfigured } from "@kch/email";
+import { appConfig } from "@/app.config";
 import { auth } from "./auth";
+import { normalizeTestflightUrl } from "./invites";
 import { buildMobileBootstrap, type MobileBootstrap } from "./mobile-api";
 import {
   dateOf,
@@ -8,6 +11,7 @@ import {
   getSettings,
   listEveryonesOffers,
   listHiddenMerchants,
+  listInvites,
   listOffers,
   listPoints,
   listRedemptions,
@@ -43,6 +47,7 @@ export async function loadMobileBootstrap(user: MobileUser): Promise<MobileBoots
     redemptions,
     settings,
     referrals,
+    invites,
     groupOffers,
     groupCards,
     lastActiveAt,
@@ -54,6 +59,7 @@ export async function loadMobileBootstrap(user: MobileUser): Promise<MobileBoots
     listRedemptions(user.id),
     getSettings(user.id),
     listReferrals(),
+    listInvites(),
     listEveryonesOffers(),
     loadGroupCards(),
     getLastActiveAt(user.id),
@@ -80,6 +86,10 @@ export async function loadMobileBootstrap(user: MobileUser): Promise<MobileBoots
     },
     spendTargets,
     referrals,
+    invites,
+    emailConfigured: isEmailConfigured(),
+    testflightUrl: normalizeTestflightUrl(process.env.TESTFLIGHT_URL),
+    appUrl: appConfig.url,
     groupOffers,
     groupCards,
     dateOf,
