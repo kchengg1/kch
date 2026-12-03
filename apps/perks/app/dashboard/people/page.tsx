@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
+import { isEmailConfigured } from "@kch/email";
 import { Badge, Card, cn } from "@kch/ui";
+import { appConfig } from "@/app.config";
 import { CardIcon } from "@/components/card-icon";
 import { dueLabel } from "@/components/credit-row";
+import { InviteFriendSection } from "@/components/invite-friend-card";
 import { Meter } from "@/components/meter";
 import {
   creditBreakdown,
@@ -10,11 +13,18 @@ import {
   type CardStatus,
   type CreditLine,
 } from "@/lib/group-standings";
+import { buildInviteUrl, normalizeTestflightUrl } from "@/lib/invites";
 import { formatLastActive } from "@/lib/last-active";
 import { formatCents } from "@/lib/money";
 import { merchantKey } from "@/lib/offer-groups";
 import { rateLabel, WEAK_RATE } from "@/lib/offer-value";
-import { dateOf, listEveryonesOffers, loadGroupCards, today as getToday } from "@/lib/perks";
+import {
+  dateOf,
+  listEveryonesOffers,
+  listInvites,
+  loadGroupCards,
+  today as getToday,
+} from "@/lib/perks";
 import { daysBetween, formatDate } from "@/lib/periods";
 import { requireSession } from "@/lib/session";
 import { firstName, onCardMerchantKeys, offersByPerson } from "@/lib/shared-offers";
@@ -39,10 +49,20 @@ export default async function PeoplePage({
   const today = getToday();
   const year = today.slice(0, 4);
   const { p } = await searchParams;
-  const [{ people, offers, cards }, group] = await Promise.all([
+  const [{ people, offers, cards }, group, rawInvites] = await Promise.all([
     listEveryonesOffers(),
     loadGroupCards(),
+    listInvites(),
   ]);
+  const invites = rawInvites.map((inv) => ({
+    id: inv.id,
+    email: inv.email,
+    name: inv.name,
+    invitedByFirstName: inv.invitedByFirstName,
+    inviteUrl: buildInviteUrl(appConfig.url, inv.token),
+    createdAt: inv.createdAt.toISOString(),
+    acceptedAt: inv.acceptedAt ? inv.acceptedAt.toISOString() : null,
+  }));
   const cardById = new Map(cards.map((c) => [c.id, c]));
   const offersOf = new Map(
     offersByPerson(people, offers, user.id, today, cards).map((x) => [x.id, x]),
@@ -82,13 +102,12 @@ export default async function PeoplePage({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">People</h1>
-        <p className="text-sm text-muted-foreground">
-          How everyone in the group is doing with their cards this year, and every Amex Offer and
-          Chase Offer on their cards.
-        </p>
-      </div>
+      <InviteFriendSection
+        invites={invites}
+        emailConfigured={isEmailConfigured()}
+        testflightUrl={normalizeTestflightUrl(process.env.TESTFLIGHT_URL)}
+        defaultOpen={others.length === 0}
+      />
 
       <div className={cn("grid gap-6 items-start", leaderboard.length >= 2 && "lg:grid-cols-12")}>
         {leaderboard.length >= 2 && (

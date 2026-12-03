@@ -1,8 +1,21 @@
 import React, { useMemo, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  Alert,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import * as Clipboard from "expo-clipboard";
 import {
   Badge,
+  Button,
   CardSwatch,
+  CollapsibleSection,
+  FieldInput,
   Meter,
   NUM_STYLE,
   SectionCard,
@@ -10,9 +23,16 @@ import {
   type ThemeColors,
 } from "../components/ui";
 import { dueLabel, formatCents, formatDate, ordinal } from "../lib/format";
-import { tapHaptic } from "../lib/haptics";
+import { successHaptic, tapHaptic } from "../lib/haptics";
 import { formatLastActive } from "../lib/last-active";
-import type { MobileBootstrap, MobilePersonCard, MobilePersonOfferGroup } from "../types";
+import type {
+  MobileActionPayload,
+  MobileActionResponse,
+  MobileBootstrap,
+  MobileInvite,
+  MobilePersonCard,
+  MobilePersonOfferGroup,
+} from "../types";
 
 const PersonCardItem = React.memo(function PersonCardItem({
   card,
@@ -167,18 +187,38 @@ const SharedOfferItem = React.memo(function SharedOfferItem({
   );
 });
 
+function buildShareMessage(invite: MobileInvite, testflightUrl: string | null): string {
+  const first = invite.name.trim().split(/\s+/)[0] || "";
+  const greeting = first ? `Hey ${first}, ` : "";
+  const ios = testflightUrl ? `\n\niPhone app (TestFlight): ${testflightUrl}` : "";
+  return `${greeting}join me on Perks to track credit card perks and offers: ${invite.inviteUrl}${ios}`;
+}
+
 export const PeopleScreen = React.memo(function PeopleScreen({
   data,
   refreshing,
+  busyKey,
   onRefresh,
+  onRunRawAction,
 }: {
   data: MobileBootstrap;
   refreshing: boolean;
+  busyKey: string | null;
   onRefresh: () => void;
+  onRunRawAction: (payload: MobileActionPayload, key: string) => Promise<MobileActionResponse>;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const { leaderboard, others } = data.people;
+  const { leaderboard, others, invites, emailConfigured, testflightUrl } = data.people;
+  const pendingInvites = useMemo(() => invites.filter((i) => !i.acceptedAt), [invites]);
+  const joinedInvites = useMemo(() => invites.filter((i) => Boolean(i.acceptedAt)), [invites]);
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
+  const [inviteOpen, setInviteOpen] = useState(
+    () => others.length === 0 || pendingInvites.length > 0,
+  );
+  const [inviteName, setInviteName] = useState("");
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const year = data.today.slice(0, 4);
 
   const person = useMemo(
@@ -186,18 +226,205 @@ export const PeopleScreen = React.memo(function PeopleScreen({
     [others, selectedPersonId],
   );
 
+  async function handleCreateInvite() {
+    setInviteError(null);
+    const email = inviteEmail.trim();
+    if (!email) {
+      setInviteError("Enter your friend’s email address.");
+      return;
+    }
+    try {
+      await onRunRawAction(
+        { type: "invite.create", email, name: inviteName.trim() || undefined },
+        "invite.create",
+      );
+      setInviteName("");
+      setInviteEmail("");
+    } catch {
+      // Error surfaced via banner
+    }
+  }
+
+  async function handleCopyInvite(invite: MobileInvite) {
+    await Clipboard.setStringAsync(invite.inviteUrl);
+    successHaptic();
+    setCopiedId(invite.id);
+    setTimeout(() => setCopiedId((curr) => (curr === invite.id ? null : curr)), 2000);
+  }
+
+  async function handleShareInvite(invite: MobileInvite) {
+    tapHaptic();
+    await Share.share({
+      message: buildShareMessage(invite, testflightUrl),
+      url: invite.inviteUrl,
+    });
+  }
+
+  function handleRevokeInvite(invite: MobileInvite) {
+    Alert.alert(
+      "Revoke invite?",
+      `${invite.name || invite.email} won’t be able to create an account until you invite them again.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Revoke",
+          style: "destructive",
+          onPress: () => {
+            void onRunRawAction(
+              { type: "invite.revoke", id: invite.id },
+              `invite.revoke:${invite.id}`,
+            ).catch(() => undefined);
+          },
+        },
+      ],
+    );
+  }
+
   return (
     <ScrollView
       contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
-      <View style={styles.headerBlock}>
-        <Text style={styles.title}>People</Text>
-        <Text style={styles.subtitle}>
-          How everyone in the group is doing with their cards this year, and every Amex Offer and
-          Chase Offer on their cards.
-        </Text>
+      <View style={styles.headerRow}>
+        <View style={styles.headerBlock}>
+          <Text style={styles.title}>People</Text>
+          <Text style={styles.subtitle}>
+            How everyone in the group is doing with their cards this year, and every Amex Offer and
+            Chase Offer on their cards.
+          </Text>
+        </View>
+        <Button
+          label={
+            inviteOpen
+              ? "Hide"
+              : pendingInvites.length > 0
+                ? `Invite (${pendingInvites.length})`
+                : "Invite"
+          }
+          size="sm"
+          variant={inviteOpen ? "secondary" : "primary"}
+          onPress={() => {
+            tapHaptic();
+            setInviteOpen((v) => !v);
+          }}
+        />
       </View>
+
+      {inviteOpen ? (
+        <SectionCard style={styles.inviteCard}>
+          <View style={styles.inviteHeader}>
+            <Text style={styles.sectionHeading}>Invite a friend</Text>
+            <Text style={styles.subtitle}>
+              Add their email so they can create an account on web or iOS immediately — no redeploy
+              needed.
+              {emailConfigured
+                ? " We’ll also email them a personal sign-up link."
+                : " Share or copy their invite link below."}
+            </Text>
+          </View>
+
+          <FieldInput
+            label="Name (optional)"
+            value={inviteName}
+            onChangeText={(val) => {
+              setInviteName(val);
+              setInviteError(null);
+            }}
+            placeholder="Nick Pan"
+            autoCapitalize="words"
+          />
+
+          <FieldInput
+            label="Email"
+            value={inviteEmail}
+            onChangeText={(val) => {
+              setInviteEmail(val);
+              setInviteError(null);
+            }}
+            placeholder="nick@example.com"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            textContentType="emailAddress"
+            autoComplete="email"
+          />
+
+          {inviteError ? <Text style={styles.errorText}>{inviteError}</Text> : null}
+
+          <Button
+            label={emailConfigured ? "Send invite" : "Create invite"}
+            loading={busyKey === "invite.create"}
+            onPress={() => void handleCreateInvite()}
+          />
+
+          {pendingInvites.length > 0 ? (
+            <View style={styles.inviteListWrap}>
+              <Text style={styles.sectionLabel}>Pending invites ({pendingInvites.length})</Text>
+              {pendingInvites.map((inv, idx) => (
+                <View key={inv.id} style={[styles.inviteRow, idx > 0 && styles.rowDivider]}>
+                  <View style={styles.inviteRowTop}>
+                    <View style={styles.flexShrink}>
+                      <Text style={styles.inviteName}>{inv.name || inv.email}</Text>
+                      {inv.name ? <Text style={styles.metaText}>{inv.email}</Text> : null}
+                      <Text style={styles.footHint}>Invited by {inv.invitedByFirstName}</Text>
+                    </View>
+                    <Badge label="Pending" tone="amber" />
+                  </View>
+                  <View style={styles.inviteActions}>
+                    <Button
+                      label="Share"
+                      size="sm"
+                      variant="secondary"
+                      onPress={() => void handleShareInvite(inv)}
+                    />
+                    <Button
+                      label={copiedId === inv.id ? "Copied" : "Copy link"}
+                      size="sm"
+                      variant="secondary"
+                      onPress={() => void handleCopyInvite(inv)}
+                    />
+                    {emailConfigured ? (
+                      <Button
+                        label="Resend"
+                        size="sm"
+                        variant="ghost"
+                        loading={busyKey === `invite.resend:${inv.id}`}
+                        onPress={() => {
+                          void onRunRawAction(
+                            { type: "invite.resend", id: inv.id },
+                            `invite.resend:${inv.id}`,
+                          ).catch(() => undefined);
+                        }}
+                      />
+                    ) : null}
+                    <Button
+                      label="Revoke"
+                      size="sm"
+                      variant="ghost"
+                      loading={busyKey === `invite.revoke:${inv.id}`}
+                      onPress={() => handleRevokeInvite(inv)}
+                    />
+                  </View>
+                </View>
+              ))}
+            </View>
+          ) : null}
+
+          {joinedInvites.length > 0 ? (
+            <CollapsibleSection title="Joined via invite" countLabel={String(joinedInvites.length)}>
+              {joinedInvites.map((inv) => (
+                <View key={inv.id} style={styles.joinedRow}>
+                  <View style={styles.flexShrink}>
+                    <Text style={styles.breakdownName}>{inv.name || inv.email}</Text>
+                    {inv.name ? <Text style={styles.metaText}>{inv.email}</Text> : null}
+                  </View>
+                  <Badge label="Joined" tone="green" />
+                </View>
+              ))}
+            </CollapsibleSection>
+          ) : null}
+        </SectionCard>
+      ) : null}
 
       {leaderboard.length >= 2 ? (
         <SectionCard style={styles.leaderboardCard}>
@@ -354,8 +581,59 @@ const makeStyles = (COLORS: ThemeColors) =>
       paddingBottom: 28,
       gap: 16,
     },
+    headerRow: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      justifyContent: "space-between",
+      gap: 12,
+    },
     headerBlock: {
+      flex: 1,
       gap: 3,
+    },
+    inviteCard: {
+      gap: 12,
+    },
+    inviteHeader: {
+      gap: 4,
+    },
+    errorText: {
+      fontSize: 13,
+      color: COLORS.redInk,
+      fontWeight: "500",
+    },
+    inviteListWrap: {
+      borderTopWidth: 1,
+      borderTopColor: COLORS.border,
+      paddingTop: 12,
+      gap: 8,
+    },
+    inviteRow: {
+      paddingTop: 10,
+      gap: 8,
+    },
+    inviteRowTop: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      justifyContent: "space-between",
+      gap: 10,
+    },
+    inviteName: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: COLORS.ink,
+    },
+    inviteActions: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+    },
+    joinedRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 10,
+      paddingVertical: 4,
     },
     title: {
       fontSize: 24,

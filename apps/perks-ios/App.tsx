@@ -778,7 +778,9 @@ function PerksShell() {
           <PeopleScreen
             data={bootstrap}
             refreshing={activeTab === "people" && refreshing}
+            busyKey={activeTab === "people" ? busyKey : null}
             onRefresh={triggerRefresh}
+            onRunRawAction={handleRunRawAction}
           />
         </TabPane>
       </View>

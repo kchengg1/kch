@@ -20,6 +20,16 @@ function getSmtpTransporter(user: string, pass: string, host: string, port: numb
   return transporter;
 }
 
+/** True when either SMTP (Gmail) or Resend is configured to deliver real email. */
+export function isEmailConfigured(): boolean {
+  const smtpUser = process.env.SMTP_USER?.trim();
+  const smtpPass = process.env.SMTP_PASS?.trim();
+  if (smtpUser && smtpPass) return true;
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const from = process.env.EMAIL_FROM?.trim();
+  return Boolean(apiKey && from);
+}
+
 /**
  * Send an email via SMTP (defaults to Gmail when SMTP_USER and SMTP_PASS are
  * set) or Resend (when RESEND_API_KEY and EMAIL_FROM are set). When neither is

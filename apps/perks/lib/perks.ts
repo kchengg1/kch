@@ -3,11 +3,14 @@ import {
   and,
   inArray,
   asc,
+  desc,
   db,
   eq,
+  isNull,
   perksBenefit,
   perksCard,
   perksHiddenMerchant,
+  perksInvite,
   perksPoints,
   perksReferral,
   perksSpendTarget,
@@ -176,6 +179,59 @@ export async function listReferrals() {
 export async function otherUserIds(userId: string): Promise<string[]> {
   const rows = await db.select({ id: user.id }).from(user);
   return rows.map((r) => r.id).filter((id) => id !== userId);
+}
+
+/** All in-app friend invitations (newest first), with the inviter's first name. */
+export async function listInvites() {
+  const rows = await db
+    .select({
+      id: perksInvite.id,
+      email: perksInvite.email,
+      name: perksInvite.name,
+      token: perksInvite.token,
+      invitedByUserId: perksInvite.invitedByUserId,
+      inviterName: user.name,
+      acceptedAt: perksInvite.acceptedAt,
+      createdAt: perksInvite.createdAt,
+    })
+    .from(perksInvite)
+    .innerJoin(user, eq(user.id, perksInvite.invitedByUserId))
+    .orderBy(desc(perksInvite.createdAt));
+
+  return rows.map((r) => ({
+    id: r.id,
+    email: r.email,
+    name: r.name,
+    token: r.token,
+    invitedByUserId: r.invitedByUserId,
+    invitedByFirstName: r.inviterName.split(" ")[0] || r.inviterName,
+    acceptedAt: r.acceptedAt,
+    createdAt: r.createdAt,
+  }));
+}
+
+/** Look up a pending invite by token for pre-filling the sign-up page. */
+export async function getPendingInviteByToken(token: string) {
+  const clean = token.trim();
+  if (!clean) return null;
+  const [row] = await db
+    .select({
+      id: perksInvite.id,
+      email: perksInvite.email,
+      name: perksInvite.name,
+      inviterName: user.name,
+    })
+    .from(perksInvite)
+    .innerJoin(user, eq(user.id, perksInvite.invitedByUserId))
+    .where(and(eq(perksInvite.token, clean), isNull(perksInvite.acceptedAt)))
+    .limit(1);
+  if (!row) return null;
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    invitedByFirstName: row.inviterName.split(" ")[0] || row.inviterName,
+  };
 }
 
 /** Adds the catalog's spend goals to open cards that don't have them yet. */

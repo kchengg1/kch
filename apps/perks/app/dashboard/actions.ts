@@ -22,6 +22,7 @@ import {
 import { getTemplate } from "@/lib/catalog";
 import { catalogUpdates, templateRow } from "@/lib/catalog-sync";
 import { sendDigest } from "@/lib/digest";
+import { createFriendInvite, resendFriendInvite, revokeFriendInvite } from "@/lib/invite-service";
 import { sendPush } from "@/lib/push";
 import { parseDollars } from "@/lib/money";
 import { merchantKey } from "@/lib/offer-groups";
@@ -945,4 +946,35 @@ export async function setSpendTargetTrackedAction(id: string, tracked: boolean) 
     .set({ tracked })
     .where(and(eq(perksSpendTarget.id, id), eq(perksSpendTarget.userId, user.id)));
   refresh();
+}
+
+/* ---- Friend invites ----------------------------------------------------- */
+
+export async function createInviteAction(_prev: FormState, form: FormData): Promise<FormState> {
+  const { user } = await requireSession();
+  const res = await createFriendInvite({
+    inviter: { id: user.id, name: user.name, email: user.email },
+    email: text(form, "email"),
+    name: text(form, "name"),
+  });
+  if ("error" in res) return { error: res.error };
+  refresh();
+  return { message: res.message };
+}
+
+export async function resendInviteAction(id: string): Promise<FormState> {
+  const { user } = await requireSession();
+  const res = await resendFriendInvite({
+    inviter: { id: user.id, name: user.name, email: user.email },
+    inviteId: id,
+  });
+  if ("error" in res) return { error: res.error };
+  return { message: res.message };
+}
+
+export async function revokeInviteAction(id: string): Promise<FormState> {
+  await requireSession();
+  const res = await revokeFriendInvite(id);
+  refresh();
+  return res;
 }

@@ -377,9 +377,23 @@ export type MobilePersonEntry = {
   } | null;
 };
 
+export type MobileInvite = {
+  id: string;
+  email: string;
+  name: string;
+  invitedByFirstName: string;
+  invitedByMe: boolean;
+  inviteUrl: string;
+  createdAt: string;
+  acceptedAt: string | null;
+};
+
 export type MobilePeopleData = {
   leaderboard: MobileLeaderboardRow[];
   others: MobilePersonEntry[];
+  invites: MobileInvite[];
+  emailConfigured: boolean;
+  testflightUrl: string | null;
 };
 
 export type MobileYearEndNote = {
@@ -619,6 +633,9 @@ export type MobileActionPayload =
   | { type: "referral.delete"; id: string }
   | { type: "spendTarget.setSpent"; id: string; spent: string }
   | { type: "spendTarget.setTracked"; id: string; tracked: boolean }
+  | { type: "invite.create"; email: string; name?: string; sendEmail?: boolean }
+  | { type: "invite.resend"; id: string }
+  | { type: "invite.revoke"; id: string }
   | { type: "settings.setDigest"; enabled: boolean }
   | { type: "settings.setShareRankings"; enabled: boolean }
   | { type: "settings.sendDigestNow" };
@@ -627,6 +644,7 @@ export type MobileActionResponse = {
   ok: true;
   message?: string;
   cardId?: string;
+  inviteUrl?: string;
   statementPreview?: StatementPreviewPayload;
   bootstrap?: MobileBootstrap;
 };

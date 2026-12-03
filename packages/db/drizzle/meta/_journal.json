@@ -71,6 +71,13 @@
       "when": 1795463488006,
       "tag": "0009_round_wasp",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796263200000,
+      "tag": "0010_perks_invite",
+      "breakpoints": true
     }
   ]
 }
