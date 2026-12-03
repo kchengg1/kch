@@ -4,6 +4,7 @@
 
 - `apps/perks` (`@kch/perks`) — Credit card benefits, offers, points, referrals, and group tracker (Next.js App Router + Drizzle/Postgres). Also serves the mobile JSON API (`/api/mobile/*`).
 - `apps/perks-ios` (`@kch/perks-ios`) — Native iOS client for Perks (Expo / React Native, Bundle ID `com.kchengg1.perks`).
+- `apps/mac-monitor` — Native macOS menu bar CPU & memory monitor with mini live graphs (Swift 6 / AppKit + SwiftUI).
 - `packages/perks-types` (`@kch/perks-types`) — Canonical TypeScript wire contract (`MobileBootstrap`, `MobileActionPayload`, `MobileActionResponse`, etc.) shared between `@kch/perks` and `@kch/perks-ios`.
 - `apps/home` (`@kch/home`) — Personal landing hub.
 - `packages/db` (`@kch/db`) — Shared Drizzle ORM schema & Postgres client.
