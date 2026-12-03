@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 import MacMonitorCore
@@ -15,6 +16,8 @@ final class MonitorStore {
 
     static let historyCapacity = 60
 
+    // SwiftUI-observed properties — only mutated while the popover is visible
+    // so closed-popover ticks never trigger hidden SwiftUI view invalidations.
     var cpuHistory: [CPUSample] = []
     var memoryHistory: [MemorySample] = []
     var latestCPU: CPUSample = .empty
@@ -60,27 +63,50 @@ final class MonitorStore {
     var updateInterval: UpdateInterval {
         didSet {
             defaults.set(updateInterval.rawValue, forKey: Keys.updateInterval)
-            restartTimer()
+            restartTimerIfActive()
         }
     }
 
+    @ObservationIgnored
     var isPopoverVisible: Bool = false {
         didSet {
+            guard isPopoverVisible != oldValue else { return }
             if isPopoverVisible {
+                syncObservedStateFromBuffers()
                 sampleProcessesNow()
             }
+            restartTimerIfActive()
         }
     }
 
+    @ObservationIgnored
     var onMenuBarNeedsRedraw: (() -> Void)?
 
-    private let defaults: UserDefaults
-    private var cpuSampler = CPUSampler()
-    private let memorySampler = MemorySampler()
-    private var processSampler = ProcessSampler()
-    private var cpuBuffer = HistoryRingBuffer<CPUSample>(capacity: MonitorStore.historyCapacity)
-    private var memoryBuffer = HistoryRingBuffer<MemorySample>(capacity: MonitorStore.historyCapacity)
-    private var timer: Timer?
+    // Non-observed backing storage read directly by the menu bar renderer.
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var cpuSampler = CPUSampler()
+    @ObservationIgnored private let memorySampler = MemorySampler()
+    @ObservationIgnored private var processSampler = ProcessSampler()
+    @ObservationIgnored private var cpuBuffer = HistoryRingBuffer<CPUSample>(capacity: MonitorStore.historyCapacity)
+    @ObservationIgnored private var memoryBuffer = HistoryRingBuffer<MemorySample>(capacity: MonitorStore.historyCapacity)
+    @ObservationIgnored private var latestCPURaw: CPUSample = .empty
+    @ObservationIgnored private var latestMemoryRaw: MemorySample = .empty
+    @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private var isRunning = false
+    @ObservationIgnored private var isPausedForSleep = false
+    @ObservationIgnored private var workspaceObservers: [NSObjectProtocol] = []
+    @ObservationIgnored private var powerObserver: NSObjectProtocol?
+
+    var menuBarLatestCPU: CPUSample { latestCPURaw }
+    var menuBarLatestMemory: MemorySample { latestMemoryRaw }
+
+    func menuBarCPUSamples(limit: Int) -> [CPUSample] {
+        cpuBuffer.suffix(limit)
+    }
+
+    func menuBarMemorySamples(limit: Int) -> [MemorySample] {
+        memoryBuffer.suffix(limit)
+    }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -100,29 +126,37 @@ final class MonitorStore {
         }
 
         let rawInterval = defaults.double(forKey: Keys.updateInterval)
-        self.updateInterval = UpdateInterval(rawValue: rawInterval) ?? .fast
+        // Default to 2s (balanced) for minimal wakeups and energy impact.
+        self.updateInterval = UpdateInterval(rawValue: rawInterval) ?? .balanced
 
         // Prime CPU tick baseline so the first visible tick has a real delta.
         _ = cpuSampler.sample()
         let initialMem = memorySampler.sample()
         memoryBuffer.append(initialMem)
+        latestMemoryRaw = initialMem
         latestMemory = initialMem
         memoryHistory = memoryBuffer.elements
         uptime = CPUSampler.readUptime()
     }
 
     func start() {
-        guard timer == nil else { return }
+        guard !isRunning else { return }
+        isRunning = true
+        installPowerAndSleepObservers()
+
         // Take a quick initial CPU sample shortly after launch so the graph starts populating immediately.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-            self?.tick()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self, self.isRunning, !self.isPausedForSleep else { return }
+            self.tick()
         }
         restartTimer()
     }
 
     func stop() {
+        isRunning = false
         timer?.invalidate()
         timer = nil
+        removePowerAndSleepObservers()
     }
 
     func tick() {
@@ -132,14 +166,15 @@ final class MonitorStore {
 
         cpuBuffer.append(cpu)
         memoryBuffer.append(mem)
-
-        latestCPU = cpu
-        latestMemory = mem
-        cpuHistory = cpuBuffer.elements
-        memoryHistory = memoryBuffer.elements
-        uptime = CPUSampler.readUptime()
+        latestCPURaw = cpu
+        latestMemoryRaw = mem
 
         if isPopoverVisible {
+            latestCPU = cpu
+            latestMemory = mem
+            cpuHistory = cpuBuffer.elements
+            memoryHistory = memoryBuffer.elements
+            uptime = CPUSampler.readUptime()
             processes = processSampler.sample(limit: 5)
         }
 
@@ -147,21 +182,114 @@ final class MonitorStore {
     }
 
     func sampleProcessesNow() {
-        // Prime if never sampled, then populate immediately on next tick;
-        // memory footprint is already accurate on the first call.
         processes = processSampler.sample(limit: 5)
+    }
+
+    private func syncObservedStateFromBuffers() {
+        latestCPU = latestCPURaw
+        latestMemory = latestMemoryRaw
+        cpuHistory = cpuBuffer.elements
+        memoryHistory = memoryBuffer.elements
+        uptime = CPUSampler.readUptime()
+    }
+
+    private func pauseForSleep() {
+        guard !isPausedForSleep else { return }
+        isPausedForSleep = true
+        timer?.invalidate()
+        timer = nil
+    }
+
+    private func resumeFromSleep() {
+        guard isPausedForSleep else { return }
+        isPausedForSleep = false
+        guard isRunning else { return }
+        // Re-prime CPU ticks so post-wake delta doesn't average across sleep duration.
+        _ = cpuSampler.sample()
+        restartTimer()
+        tick()
+    }
+
+    private func restartTimerIfActive() {
+        guard isRunning, !isPausedForSleep else { return }
+        restartTimer()
     }
 
     private func restartTimer() {
         timer?.invalidate()
-        let interval = updateInterval.rawValue
+        let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        let interval = SamplingPolicy.effectiveInterval(
+            base: updateInterval,
+            lowPowerMode: lowPower,
+            popoverVisible: isPopoverVisible
+        )
+        let tolerance = SamplingPolicy.timerTolerance(
+            for: interval,
+            popoverVisible: isPopoverVisible
+        )
+
         let scheduled = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
-            Task { @MainActor [weak self] in
+            MainActor.assumeIsolated {
                 self?.tick()
             }
         }
-        scheduled.tolerance = min(0.25, interval * 0.15)
+        scheduled.tolerance = tolerance
         RunLoop.main.add(scheduled, forMode: .common)
         timer = scheduled
+    }
+
+    private func installPowerAndSleepObservers() {
+        removePowerAndSleepObservers()
+
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        let sleepNames: [Notification.Name] = [
+            NSWorkspace.screensDidSleepNotification,
+            NSWorkspace.willSleepNotification,
+            NSWorkspace.sessionDidResignActiveNotification,
+        ]
+        for name in sleepNames {
+            let token = wsCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.pauseForSleep()
+                }
+            }
+            workspaceObservers.append(token)
+        }
+
+        let wakeNames: [Notification.Name] = [
+            NSWorkspace.screensDidWakeNotification,
+            NSWorkspace.didWakeNotification,
+            NSWorkspace.sessionDidBecomeActiveNotification,
+        ]
+        for name in wakeNames {
+            let token = wsCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.resumeFromSleep()
+                }
+            }
+            workspaceObservers.append(token)
+        }
+
+        powerObserver = NotificationCenter.default.addObserver(
+            forName: .NSProcessInfoPowerStateDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.restartTimerIfActive()
+            }
+        }
+    }
+
+    private func removePowerAndSleepObservers() {
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        for token in workspaceObservers {
+            wsCenter.removeObserver(token)
+        }
+        workspaceObservers.removeAll()
+        if let powerObserver {
+            NotificationCenter.default.removeObserver(powerObserver)
+            self.powerObserver = nil
+        }
     }
 }
