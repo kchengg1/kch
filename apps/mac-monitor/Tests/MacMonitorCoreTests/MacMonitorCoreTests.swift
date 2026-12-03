@@ -111,6 +111,17 @@ struct MacMonitorCoreTests {
         #expect(MetricFormatter.uptime(2 * 3_600 + 5 * 60) == "2h 5m")
     }
 
+    @Test("SamplingPolicy throttles in Low Power Mode when popover is closed")
+    func samplingPolicyEnergyBehavior() {
+        #expect(SamplingPolicy.effectiveInterval(base: .fast, lowPowerMode: false, popoverVisible: false) == 1.0)
+        #expect(SamplingPolicy.effectiveInterval(base: .balanced, lowPowerMode: false, popoverVisible: false) == 2.0)
+        #expect(SamplingPolicy.effectiveInterval(base: .fast, lowPowerMode: true, popoverVisible: false) == 5.0)
+        #expect(SamplingPolicy.effectiveInterval(base: .balanced, lowPowerMode: true, popoverVisible: false) == 5.0)
+        #expect(SamplingPolicy.effectiveInterval(base: .fast, lowPowerMode: true, popoverVisible: true) == 1.0)
+        #expect(SamplingPolicy.timerTolerance(for: 2.0, popoverVisible: false) >= 0.7)
+        #expect(SamplingPolicy.timerTolerance(for: 5.0, popoverVisible: false) == 1.0)
+    }
+
     @Test("Live CPU and Memory samplers read real host metrics")
     func liveHostSamplersSmokeTest() {
         var cpuSampler = CPUSampler()

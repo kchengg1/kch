@@ -8,6 +8,8 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
     private let statusItem: NSStatusItem
     private let popover: NSPopover
     private var appearanceObservation: NSKeyValueObservation?
+    private var lastAppearanceName: NSAppearance.Name?
+    private var lastStatusItemWidth: CGFloat = 0
     private var clickMonitor: Any?
 
     init(store: MonitorStore) {
@@ -29,7 +31,8 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         popover.behavior = .transient
         popover.animates = true
         popover.delegate = self
-        popover.contentViewController = NSHostingController(rootView: PopoverView(store: store))
+        // Content view controller is mounted lazily on open and detached on close
+        // so SwiftUI does zero work while the popover is hidden.
     }
 
     private func configureStatusButton() {
@@ -39,10 +42,15 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         button.target = self
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         button.toolTip = "MacMonitor — CPU & Memory"
+        lastAppearanceName = button.effectiveAppearance.name
 
         appearanceObservation = button.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
             Task { @MainActor [weak self] in
-                self?.redrawStatusItem()
+                guard let self,
+                      let newName = self.statusItem.button?.effectiveAppearance.name,
+                      newName != self.lastAppearanceName else { return }
+                self.lastAppearanceName = newName
+                self.redrawStatusItem()
             }
         }
     }
@@ -51,7 +59,11 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         guard let button = statusItem.button else { return }
         let image = MenuBarRenderer.renderImage(store: store, appearance: button.effectiveAppearance)
         button.image = image
-        statusItem.length = image.size.width + 6
+        let desiredWidth = image.size.width + 6
+        if abs(desiredWidth - lastStatusItemWidth) > 0.1 {
+            lastStatusItemWidth = desiredWidth
+            statusItem.length = desiredWidth
+        }
     }
 
     @objc private func handleStatusItemClick(_ sender: NSStatusBarButton) {
@@ -72,6 +84,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
             closePopover()
         } else {
             store.isPopoverVisible = true
+            popover.contentViewController = NSHostingController(rootView: PopoverView(store: store))
             popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
             popover.contentViewController?.view.window?.makeKey()
             installClickOutsideMonitor()
@@ -87,6 +100,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
     func popoverDidClose(_ notification: Notification) {
         removeClickOutsideMonitor()
         store.isPopoverVisible = false
+        popover.contentViewController = nil
     }
 
     private func installClickOutsideMonitor() {

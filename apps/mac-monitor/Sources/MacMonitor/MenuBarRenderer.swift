@@ -58,6 +58,18 @@ enum MenuBarRenderer {
     private static let horizontalPadding: CGFloat = 2.5
     private static let visibleSamples: Int = 34
 
+    private static let rightParagraphStyle: NSParagraphStyle = {
+        let style = NSMutableParagraphStyle()
+        style.alignment = .right
+        style.lineBreakMode = .byClipping
+        return style
+    }()
+
+    private static let cpuTitleFont = NSFont.systemFont(ofSize: 7.5, weight: .semibold)
+    private static let cpuValueFont = NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .semibold)
+    private static let memValueFont = NSFont.monospacedDigitSystemFont(ofSize: 8.0, weight: .semibold)
+    private static let memSuffixFont = NSFont.systemFont(ofSize: 7.2, weight: .medium)
+
     static func renderImage(
         store: MonitorStore,
         appearance: NSAppearance?
@@ -76,10 +88,10 @@ enum MenuBarRenderer {
         let gapWidth = (showCPU && showMemory) ? moduleGap : 0
         let totalWidth = max(24, horizontalPadding * 2 + cpuModuleWidth + gapWidth + memModuleWidth)
 
-        let cpuSamples = Array(store.cpuHistory.suffix(visibleSamples))
-        let memSamples = Array(store.memoryHistory.suffix(visibleSamples))
-        let latestCPU = store.latestCPU
-        let latestMem = store.latestMemory
+        let cpuSamples = store.menuBarCPUSamples(limit: visibleSamples)
+        let memSamples = store.menuBarMemorySamples(limit: visibleSamples)
+        let latestCPU = store.menuBarLatestCPU
+        let latestMem = store.menuBarLatestMemory
 
         let image = NSImage(size: NSSize(width: totalWidth, height: height), flipped: false) { _ in
             let draw = {
@@ -151,19 +163,15 @@ enum MenuBarRenderer {
         width: CGFloat,
         palette: Palette
     ) {
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = .right
-        paragraph.lineBreakMode = .byClipping
-
         let titleAttrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 7.5, weight: .semibold),
+            .font: cpuTitleFont,
             .foregroundColor: palette.subLabelText,
-            .paragraphStyle: paragraph,
+            .paragraphStyle: rightParagraphStyle,
         ]
         let valueAttrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .semibold),
+            .font: cpuValueFont,
             .foregroundColor: palette.labelText,
-            .paragraphStyle: paragraph,
+            .paragraphStyle: rightParagraphStyle,
         ]
 
         NSString(string: title).draw(
@@ -183,28 +191,21 @@ enum MenuBarRenderer {
         width: CGFloat,
         palette: Palette
     ) {
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = .right
-        paragraph.lineBreakMode = .byClipping
-
-        let valueFont = NSFont.monospacedDigitSystemFont(ofSize: 8.0, weight: .semibold)
-        let suffixFont = NSFont.systemFont(ofSize: 7.2, weight: .medium)
-
         let usedLine = NSMutableAttributedString(
             string: used,
             attributes: [
-                .font: valueFont,
+                .font: memValueFont,
                 .foregroundColor: palette.labelText,
-                .paragraphStyle: paragraph,
+                .paragraphStyle: rightParagraphStyle,
             ]
         )
         usedLine.append(
             NSAttributedString(
                 string: " used",
                 attributes: [
-                    .font: suffixFont,
+                    .font: memSuffixFont,
                     .foregroundColor: palette.subLabelText,
-                    .paragraphStyle: paragraph,
+                    .paragraphStyle: rightParagraphStyle,
                 ]
             )
         )
@@ -212,18 +213,18 @@ enum MenuBarRenderer {
         let freeLine = NSMutableAttributedString(
             string: free,
             attributes: [
-                .font: valueFont,
+                .font: memValueFont,
                 .foregroundColor: palette.labelText.withAlphaComponent(0.86),
-                .paragraphStyle: paragraph,
+                .paragraphStyle: rightParagraphStyle,
             ]
         )
         freeLine.append(
             NSAttributedString(
                 string: " free",
                 attributes: [
-                    .font: suffixFont,
+                    .font: memSuffixFont,
                     .foregroundColor: palette.subLabelText,
-                    .paragraphStyle: paragraph,
+                    .paragraphStyle: rightParagraphStyle,
                 ]
             )
         )

@@ -268,3 +268,23 @@ public enum UpdateInterval: Double, CaseIterable, Sendable, Identifiable {
         }
     }
 }
+
+public enum SamplingPolicy {
+    public static func effectiveInterval(
+        base: UpdateInterval,
+        lowPowerMode: Bool,
+        popoverVisible: Bool
+    ) -> TimeInterval {
+        if lowPowerMode && !popoverVisible {
+            return max(base.rawValue, UpdateInterval.relaxed.rawValue)
+        }
+        return base.rawValue
+    }
+
+    public static func timerTolerance(for interval: TimeInterval, popoverVisible: Bool) -> TimeInterval {
+        if popoverVisible {
+            return min(0.3, interval * 0.15)
+        }
+        return min(1.0, max(0.35, interval * 0.35))
+    }
+}
