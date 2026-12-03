@@ -12,6 +12,9 @@ out
 dist
 .turbo
 *.tsbuildinfo
+.build
+.swiftpm
+apps/mac-monitor/build
 
 # env
 .env

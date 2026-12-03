@@ -21,6 +21,10 @@
     "ios:preview": "pnpm --filter @kch/perks-ios build:preview",
     "ios:testflight": "pnpm --filter @kch/perks-ios build:testflight",
     "ios:ota": "pnpm --filter @kch/perks-ios update:production",
+    "mac-monitor:dev": "swift run --package-path apps/mac-monitor MacMonitor",
+    "mac-monitor:test": "swift test --package-path apps/mac-monitor",
+    "mac-monitor:build": "bash apps/mac-monitor/scripts/build-app.sh",
+    "mac-monitor:install": "bash apps/mac-monitor/scripts/build-app.sh --install --open",
     "new-app": "node scripts/new-app.mjs"
   },
   "devDependencies": {
