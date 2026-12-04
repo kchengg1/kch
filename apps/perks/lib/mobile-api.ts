@@ -29,6 +29,7 @@ import type {
 import bonusData from "../data/signup-bonuses.json";
 import { cardStyle } from "./card-style";
 import { CATALOG, CATALOG_REVIEWED, getTemplate, onStatement } from "./catalog";
+import { buildCatalogNews } from "./catalog-news";
 import { catalogUpdates, updateCount } from "./catalog-sync";
 import { checkEligibility, fiveTwentyFour } from "./eligibility";
 import { creditBreakdown, groupStandings } from "./group-standings";
@@ -881,6 +882,10 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
   ].map((c) => mobileCardById.get(c.id)!);
 
   const rules: RuleResult[] = applicationRules(cards, today);
+  const news = buildCatalogNews(
+    cards,
+    catalogUpdateCards.map((c) => c.cardId),
+  );
 
   return {
     user,
@@ -894,6 +899,7 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
       annualFeeCents: Math.round(t.annualFee * 100),
       style: cardStyle(t.key, t.issuer),
     })),
+    news,
     overview: {
       expiringThisMonthCents: sumRemaining(thisMonth),
       expiringThisMonthCount: thisMonth.length,

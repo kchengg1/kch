@@ -35,7 +35,26 @@ import {
   formatSignedCents,
 } from "../lib/format";
 import { tapHaptic } from "../lib/haptics";
-import type { BenefitStatus, MobileActionPayload, MobileBootstrap, TabKey } from "../types";
+import type {
+  BenefitStatus,
+  CatalogNewsChangeType,
+  MobileActionPayload,
+  MobileBootstrap,
+  TabKey,
+} from "../types";
+
+const NEWS_SHORT_BADGE: Record<
+  CatalogNewsChangeType,
+  { label: string; tone: "green" | "amber" | "red" | "neutral" }
+> = {
+  benefit_added: { label: "Added", tone: "green" },
+  benefit_changed: { label: "Updated", tone: "amber" },
+  benefit_retired: { label: "Retired", tone: "red" },
+  fee: { label: "Fee", tone: "red" },
+  earn_changed: { label: "Earn", tone: "amber" },
+  new_card: { label: "New card", tone: "green" },
+  note: { label: "Note", tone: "neutral" },
+};
 
 const CreditActionRow = React.memo(function CreditActionRow({
   item,
@@ -173,6 +192,7 @@ export const OverviewScreen = React.memo(function OverviewScreen({
   onOpenCatchUp,
   onOpenSettings,
   onOpenYearEnd,
+  onOpenNews,
   onOpenReferrals,
   onNavigateTab,
 }: {
@@ -185,6 +205,7 @@ export const OverviewScreen = React.memo(function OverviewScreen({
   onOpenCatchUp: () => void;
   onOpenSettings: () => void;
   onOpenYearEnd: () => void;
+  onOpenNews: () => void;
   onOpenReferrals: (templateKey?: string) => void;
   onNavigateTab: (tab: TabKey) => void;
 }) {
@@ -564,6 +585,97 @@ export const OverviewScreen = React.memo(function OverviewScreen({
           <Button label="Go to Cards" onPress={() => onNavigateTab("cards")} />
         </SectionCard>
       )}
+
+      {data.news.releases.length > 0
+        ? (() => {
+            const latest = data.news.releases[0]!;
+            const previewItems = latest.items.slice(0, 3);
+            const remainingCount = Math.max(0, latest.items.length - previewItems.length);
+            return (
+              <SectionCard style={styles.newsCard}>
+                <View style={styles.sectionTitleRow}>
+                  <Text style={styles.sectionHeading}>Latest card news</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      tapHaptic();
+                      onOpenNews();
+                    }}
+                    style={styles.newsHeaderLink}
+                  >
+                    <Text style={styles.linkText}>Full feed →</Text>
+                  </Pressable>
+                </View>
+
+                <View style={styles.badgeRow}>
+                  <Badge
+                    label={`${formatDate(latest.date, data.today)} · ${latest.sourceLabel}`}
+                    tone="neutral"
+                  />
+                  {latest.myCardsCount > 0 ? (
+                    <Badge
+                      label={`${latest.myCardsCount} ${latest.myCardsCount === 1 ? "card" : "cards"} you hold`}
+                      tone="green"
+                    />
+                  ) : null}
+                </View>
+
+                <Text style={styles.noteText} numberOfLines={3}>
+                  {latest.summary}
+                </Text>
+
+                <View style={styles.newsPreviewList}>
+                  {previewItems.map((item, idx) => {
+                    const badge = NEWS_SHORT_BADGE[item.changeType];
+                    return (
+                      <Pressable
+                        key={item.id}
+                        accessibilityRole="button"
+                        onPress={() => {
+                          tapHaptic();
+                          if (item.userCardId) {
+                            onOpenCard(item.userCardId);
+                          } else {
+                            onOpenNews();
+                          }
+                        }}
+                        style={[styles.newsPreviewRow, idx > 0 && styles.rowDivider]}
+                      >
+                        <View style={styles.newsPreviewTop}>
+                          <View style={styles.creditTitleBlock}>
+                            <CardSwatch style={item.cardStyle} />
+                            <Text style={styles.itemTitle} numberOfLines={1}>
+                              {item.cardName}
+                            </Text>
+                          </View>
+                          <Badge label={badge.label} tone={badge.tone} />
+                        </View>
+                        <Text style={styles.itemMeta} numberOfLines={2}>
+                          {item.headline}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                {remainingCount > 0 ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      tapHaptic();
+                      onOpenNews();
+                    }}
+                    style={[styles.expandRow, styles.rowDivider]}
+                  >
+                    <Text style={styles.linkText}>
+                      +{remainingCount} more change{remainingCount === 1 ? "" : "s"} in this update
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </SectionCard>
+            );
+          })()
+        : null}
 
       <View style={styles.sectionBlock}>
         <Text style={styles.sectionHeading}>Use these next</Text>
@@ -1464,5 +1576,26 @@ const makeStyles = (COLORS: ThemeColors) =>
     yearEndFooterLink: {
       alignItems: "center",
       paddingVertical: 4,
+    },
+    newsCard: {
+      gap: 8,
+    },
+    newsHeaderLink: {
+      minHeight: 32,
+      justifyContent: "center",
+    },
+    newsPreviewList: {
+      marginTop: 2,
+    },
+    newsPreviewRow: {
+      paddingVertical: 10,
+      gap: 4,
+      minHeight: 44,
+    },
+    newsPreviewTop: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
     },
   });

@@ -541,6 +541,42 @@ describe("buildMobileBootstrap", () => {
       },
     ]);
   });
+
+  it("includes the personalized catalog news feed and flags held cards with pending sync", () => {
+    const plat = card({
+      id: "plat",
+      name: "Amex Platinum",
+      issuer: "American Express",
+      templateKey: "amex-platinum",
+      annualFeeCents: 69500,
+    });
+    const snap = buildMobileBootstrap(
+      baseInput({
+        cards: [card(), plat],
+        benefits: [
+          benefit(),
+          benefit({
+            id: "saks",
+            cardId: "plat",
+            name: "Saks Fifth Avenue credit",
+            amountCents: 5000,
+          }),
+        ],
+      }),
+    );
+
+    expect(snap.news.releases.length).toBeGreaterThan(0);
+    expect(snap.news.latestDate).toBe(snap.news.releases[0]!.date);
+    expect(snap.news.latestMyCardsCount).toBeGreaterThan(0);
+
+    const latestPlatItem = snap.news.releases[0]!.items.find(
+      (item) => item.cardKey === "amex-platinum",
+    );
+    expect(latestPlatItem).toBeDefined();
+    expect(latestPlatItem!.affectsUser).toBe(true);
+    expect(latestPlatItem!.userCardId).toBe("plat");
+    expect(latestPlatItem!.hasPendingSync).toBe(true);
+  });
 });
 
 describe("parseMobileAction", () => {

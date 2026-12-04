@@ -1,0 +1,289 @@
+{
+  "releases": [
+    {
+      "id": "2026-11-16-doc-2026-review",
+      "date": "2026-11-16",
+      "title": "Doctor of Credit 2026 Catalog Review",
+      "summary": "Major benefit refreshes and fine-print updates across Amex, Chase, Citi, Atmos, and Discover — including the retired Amex Platinum Saks credit, new $250 Airbnb Experiences credits, IHG Premier's $150 fee and status change, and upcoming 2027 rule changes.",
+      "sourceLabel": "Doctor of Credit",
+      "sourceUrl": "https://www.doctorofcredit.com/credit-cards/",
+      "items": [
+        {
+          "id": "2026-11-16-amex-platinum-saks-retired",
+          "cardKey": "amex-platinum",
+          "cardName": "Amex Platinum",
+          "changeType": "benefit_retired",
+          "headline": "Saks Fifth Avenue credit retired",
+          "detail": "The $50 semiannual Saks credit ended July 1, 2026 and has been marked retired so existing cards can remove it cleanly.",
+          "effectiveOn": "2026-07-01",
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/credit-cards/"
+            }
+          ]
+        },
+        {
+          "id": "2026-11-16-amex-platinum-airbnb-experiences",
+          "cardKey": "amex-platinum",
+          "cardName": "Amex Platinum",
+          "changeType": "benefit_added",
+          "headline": "New $250 Airbnb Experiences credit & Venue Collection 10% back",
+          "detail": "Adds an annual $250 Airbnb Experiences credit (after a prepaid Airbnb Luxe stay via Amex Travel, enrollment required) and 10% back at participating stadiums and arenas up to $250/yr (moves to Benefits tab Jan 6, 2027).",
+          "effectiveOn": "2027-01-06",
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/credit-cards/"
+            }
+          ]
+        },
+        {
+          "id": "2026-11-16-amex-platinum-hotel-credit-2027",
+          "cardKey": "amex-platinum",
+          "cardName": "Amex Platinum",
+          "changeType": "benefit_changed",
+          "headline": "Hotel credit adds Airbnb Luxe & 2-night minimum in 2027",
+          "detail": "The $300 semiannual hotel credit now covers Airbnb Luxe bookings via Amex Travel, and from Jan 1, 2027 all prepaid bookings require a 2-night stay. Entertainment credit excludes bundles/third-party billing (Aug 2026) and United TravelBank no longer triggers the $200 airline fee credit.",
+          "effectiveOn": "2027-01-01",
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/credit-cards/"
+            }
+          ]
+        },
+        {
+          "id": "2026-11-16-amex-biz-platinum-airbnb-zo",
+          "cardKey": "amex-business-platinum",
+          "cardName": "Amex Business Platinum",
+          "changeType": "benefit_added",
+          "headline": "Added $250 Airbnb Experiences credit & ZO Clubhouse membership",
+          "detail": "Adds the annual $250 Airbnb Experiences credit (after a prepaid Airbnb Luxe stay via Amex Travel) plus ZO Clubhouse & Studio lounge/coworking access in major US cities with up to $500/yr toward event space or Dining Club.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/credit-cards/"
+            }
+          ]
+        },
+        {
+          "id": "2026-11-16-amex-biz-platinum-wireless-hotel",
+          "cardKey": "amex-business-platinum",
+          "cardName": "Amex Business Platinum",
+          "changeType": "benefit_changed",
+          "headline": "2-night hotel minimum (Jan 2027) & wireless carrier list (Feb 2027)",
+          "detail": "Prepaid Amex Travel hotel credit bookings require a 2-night stay starting Jan 1, 2027. From Feb 17, 2027, the $10/mo wireless credit is restricted to major carriers (Verizon, AT&T, T-Mobile, Mint, Ultra, Comcast, Spectrum, etc.).",
+          "effectiveOn": "2027-02-17",
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/credit-cards/"
+            }
+          ]
+        },
+        {
+          "id": "2026-11-16-amex-biz-gold-4x-narrowing",
+          "cardKey": "amex-business-gold",
+          "cardName": "Amex Business Gold",
+          "changeType": "earn_changed",
+          "headline": "4x ads and wireless categories narrow on Feb 17, 2027",
+          "detail": "Starting Feb 17, 2027, 4x U.S. media/ads purchases count only with Meta, Google, Amazon, Microsoft, GoDaddy, and Yelp, and wireless counts only with major carriers.",
+          "effectiveOn": "2027-02-17",
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/credit-cards/"
+            }
+          ]
+        },
+        {
+          "id": "2026-11-16-chase-ihg-premier-refresh",
+          "cardKey": "chase-ihg-premier",
+          "cardName": "IHG One Rewards Premier",
+          "changeType": "fee",
+          "headline": "Annual fee $150, 50k free night, Gold status & 2027 4th-night spend rule",
+          "detail": "Annual fee increased to $150, anniversary free night increased from 40k to 50k points, elite status dropped from Platinum to Gold (with 15 elite nights each January), quarterly $25 F&B vouchers require an active stay, and from 2027 the 4th award night free requires $5,000 calendar-year spend.",
+          "effectiveOn": "2027-01-01",
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/credit-cards/"
+            }
+          ]
+        },
+        {
+          "id": "2026-11-16-chase-csr-hyatt-explorist",
+          "cardKey": "chase-sapphire-reserve",
+          "cardName": "Chase Sapphire Reserve",
+          "changeType": "benefit_added",
+          "headline": "Hyatt Explorist status added to $75,000 spend unlocks",
+          "detail": "Hitting $75,000 in calendar-year spend now also unlocks World of Hyatt Explorist status alongside Southwest status, $500 Southwest credit, IHG Diamond, and $250 for The Shops at Chase.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/credit-cards/"
+            }
+          ]
+        },
+        {
+          "id": "2026-11-16-chase-csp-global-entry-hyatt",
+          "cardKey": "chase-sapphire-preferred",
+          "cardName": "Chase Sapphire Preferred",
+          "changeType": "benefit_changed",
+          "headline": "Global Entry credit added; Hyatt transfers now 4:3",
+          "detail": "Adds a $120 Global Entry / TSA PreCheck fee credit and 5x on Chase Travel. Since Oct 1, 2026, direct transfers to Hyatt moved to 4:3 (move points to a Sapphire Reserve first to transfer 1:1).",
+          "effectiveOn": "2026-10-01",
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/credit-cards/"
+            }
+          ]
+        },
+        {
+          "id": "2026-11-16-chase-cip-hyatt-ratio",
+          "cardKey": "chase-ink-business-preferred",
+          "cardName": "Chase Ink Business Preferred",
+          "changeType": "note",
+          "headline": "World of Hyatt transfers moved to 4:3",
+          "detail": "Since Oct 1, 2026, transfers directly from Ink Business Preferred to Hyatt convert at 4:3. Transfer points to a Sapphire Reserve first for 1:1 Hyatt transfers.",
+          "effectiveOn": "2026-10-01",
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/credit-cards/"
+            }
+          ]
+        },
+        {
+          "id": "2026-11-16-chase-aeroplan-perks",
+          "cardKey": "chase-aeroplan",
+          "cardName": "Chase Aeroplan",
+          "changeType": "benefit_added",
+          "headline": "Global Entry / NEXUS credit, free checked bag & PYB toward annual fee",
+          "detail": "Added the $120 Global Entry / TSA PreCheck / NEXUS fee credit, free first checked bag for you and up to 8 companions on Air Canada, and Pay Yourself Back at 2¢/pt toward the annual fee.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/credit-cards/"
+            }
+          ]
+        },
+        {
+          "id": "2026-11-16-citi-aa-jan-2027",
+          "cardKey": "citi-aadvantage-platinum-select",
+          "cardName": "Citi AAdvantage Platinum Select",
+          "changeType": "fee",
+          "headline": "Jan 24, 2027 refresh: $150 fee, Walmart+, $100 inflight & Global Entry",
+          "detail": "On Jan 24, 2027, the annual fee rises to $150 and the card adds up to $100/yr in inflight credits, Walmart+ membership, a Global Entry / TSA PreCheck credit, and trip protections; the $20k flight discount increases from $125 to $150.",
+          "effectiveOn": "2027-01-24",
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/credit-cards/"
+            }
+          ]
+        },
+        {
+          "id": "2026-11-16-atmos-summit-perks",
+          "cardKey": "atmos-summit",
+          "cardName": "Atmos Rewards Summit",
+          "changeType": "benefit_added",
+          "headline": "Quarterly Alaska Lounge passes, 100K companion award & free bag",
+          "detail": "Adds 2 Alaska Lounge + 2 Wi-Fi passes each quarter (8/yr), a Global 100K companion award after $60,000 anniversary-year spend, and free checked bag + preferred boarding for up to 6 guests.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/credit-cards/"
+            }
+          ]
+        },
+        {
+          "id": "2026-11-16-discover-capital-one-travel",
+          "cardKey": "discover-it",
+          "cardName": "Discover it",
+          "changeType": "earn_changed",
+          "headline": "5% on Capital One Travel & Capital One app migration",
+          "detail": "Earns 5% on hotels, vacation rentals, and rental cars booked via Capital One Travel. Discover accounts are migrating into the Capital One app in rounds through January 2027.",
+          "effectiveOn": "2027-01-31",
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/credit-cards/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "2026-11-15-year-end-refresh",
+      "date": "2026-11-15",
+      "title": "Year-End Benefits & DoorDash Promos Refresh",
+      "summary": "Added Sapphire Reserve monthly DoorDash grocery/retail promos and refreshed credits across Amex Platinum, Business Gold, Aeroplan, Marriott Boundless, IHG Premier, and Citi AAdvantage.",
+      "sourceLabel": "Doctor of Credit",
+      "sourceUrl": "https://www.doctorofcredit.com/credit-cards/",
+      "items": [
+        {
+          "id": "2026-11-15-csr-doordash-promos",
+          "cardKey": "chase-sapphire-reserve",
+          "cardName": "Chase Sapphire Reserve",
+          "changeType": "benefit_added",
+          "headline": "Two $10 monthly DoorDash grocery & retail promos added",
+          "detail": "Added two $10/month DoorDash promos on non-restaurant orders of $20+ alongside the existing $15/month credit.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/credit-cards/"
+            }
+          ]
+        },
+        {
+          "id": "2026-11-15-platinum-soulcycle",
+          "cardKey": "amex-platinum",
+          "cardName": "Amex Platinum",
+          "changeType": "benefit_added",
+          "headline": "Added SoulCycle At-Home Bike credit",
+          "detail": "Catalog now includes the SoulCycle credit alongside existing lifestyle statement credits.",
+          "effectiveOn": null,
+          "sources": []
+        },
+        {
+          "id": "2026-11-15-biz-gold-squarespace",
+          "cardKey": "amex-business-gold",
+          "cardName": "Amex Business Gold",
+          "changeType": "benefit_added",
+          "headline": "Added Squarespace statement credit",
+          "detail": "Added the recurring Squarespace credit to the Amex Business Gold template.",
+          "effectiveOn": null,
+          "sources": []
+        },
+        {
+          "id": "2026-11-15-citi-aa-turo",
+          "cardKey": "citi-aadvantage-platinum-select",
+          "cardName": "Citi AAdvantage Platinum Select",
+          "changeType": "benefit_added",
+          "headline": "Added Turo credit",
+          "detail": "Added the Turo statement credit to the Citi AAdvantage Platinum Select template.",
+          "effectiveOn": null,
+          "sources": []
+        },
+        {
+          "id": "2026-11-15-marriott-boundless-airline",
+          "cardKey": "chase-marriott-boundless",
+          "cardName": "Marriott Bonvoy Boundless",
+          "changeType": "benefit_added",
+          "headline": "Added 2026 split airline credit",
+          "detail": "Added the limited-time 2026 semiannual airline credit to the Marriott Bonvoy Boundless template.",
+          "effectiveOn": "2026-12-31",
+          "sources": []
+        }
+      ]
+    }
+  ]
+}
