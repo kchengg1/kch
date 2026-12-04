@@ -17,9 +17,11 @@ import {
   Badge,
   Button,
   CardSwatch,
+  CardWalletHeader,
   CollapsibleSection,
   FieldInput,
   Meter,
+  ModalSheetHeader,
   NUM_STYLE,
   SectionCard,
   useTheme,
@@ -493,24 +495,17 @@ export const CardDetailModal = React.memo(function CardDetailModal({
   return (
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <KeyboardAvoidingView
-        style={[styles.modalRoot, { paddingTop: Platform.OS === "android" ? insets.top : 8 }]}
+        style={[styles.modalRoot, { paddingTop: Platform.OS === "android" ? insets.top : 0 }]}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <View style={styles.topBar}>
-          <View style={styles.topIdentity}>
-            <CardSwatch style={card.style} size="md" />
-            <View style={styles.flexShrink}>
-              <Text style={styles.modalTitle} numberOfLines={1}>
-                {card.name}
-              </Text>
-              <Text style={[styles.modalSub, NUM_STYLE]}>
-                {card.annualFeeCents > 0 ? `${formatCents(card.annualFeeCents)}/yr` : "No fee"}
-                {card.nextFeeOn ? ` · Renews ${formatDate(card.nextFeeOn, today)}` : ""}
-              </Text>
-            </View>
-          </View>
-          <Button label="Done" size="sm" variant="secondary" onPress={onClose} />
-        </View>
+        <ModalSheetHeader
+          title={card.name}
+          subtitle={`${card.annualFeeCents > 0 ? `${formatCents(card.annualFeeCents)}/yr` : "No fee"}${
+            card.nextFeeOn ? ` · Renews ${formatDate(card.nextFeeOn, today)}` : ""
+          }`}
+          leading={<CardSwatch style={card.style} size="md" />}
+          onClose={onClose}
+        />
 
         <ScrollView
           contentContainerStyle={[
@@ -518,7 +513,19 @@ export const CardDetailModal = React.memo(function CardDetailModal({
             { paddingBottom: Math.max(insets.bottom + 24, 32) },
           ]}
           keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
         >
+          <View style={styles.heroCardFrame}>
+            <CardWalletHeader
+              cardStyle={card.style}
+              issuer={`${card.issuer || "Card"}${card.business ? " · Business" : ""}`}
+              name={card.name}
+              feeLabel={
+                card.annualFeeCents > 0 ? `${formatCents(card.annualFeeCents)}/yr` : "$0/yr"
+              }
+              closed={card.closed}
+            />
+          </View>
           <SectionCard style={styles.summaryStrip}>
             <View style={styles.summaryItem}>
               <Text style={styles.summaryLabel}>Used so far</Text>
@@ -1002,6 +1009,15 @@ const makeStyles = (COLORS: ThemeColors) =>
       paddingHorizontal: 16,
       paddingTop: 14,
       gap: 14,
+    },
+    heroCardFrame: {
+      borderRadius: 18,
+      overflow: "hidden",
+      shadowColor: COLORS.shadow,
+      shadowOpacity: COLORS.isDark ? 0.4 : 0.16,
+      shadowRadius: 16,
+      shadowOffset: { width: 0, height: 8 },
+      elevation: 6,
     },
     summaryStrip: {
       flexDirection: "row",

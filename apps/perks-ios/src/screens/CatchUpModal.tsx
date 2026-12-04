@@ -15,6 +15,7 @@ import {
   Button,
   CardSwatch,
   FieldInput,
+  ModalSheetHeader,
   NUM_STYLE,
   SectionCard,
   useThemedStyles,
@@ -138,18 +139,14 @@ export const CatchUpModal = React.memo(function CatchUpModal({
       onRequestClose={onClose}
     >
       <KeyboardAvoidingView
-        style={[styles.root, { paddingTop: Platform.OS === "android" ? insets.top : 8 }]}
+        style={[styles.root, { paddingTop: Platform.OS === "android" ? insets.top : 0 }]}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <View style={styles.header}>
-          <View style={styles.flexShrink}>
-            <Text style={styles.title}>Catch up</Text>
-            <Text style={styles.subtitle}>
-              Match statement credits from CSV and tick off in-app credits.
-            </Text>
-          </View>
-          <Button label="Done" size="sm" variant="secondary" onPress={onClose} />
-        </View>
+        <ModalSheetHeader
+          title="Catch up"
+          subtitle="Match statement credits from CSV and tick off in-app credits."
+          onClose={onClose}
+        />
 
         <ScrollView
           contentContainerStyle={[
@@ -157,6 +154,7 @@ export const CatchUpModal = React.memo(function CatchUpModal({
             { paddingBottom: Math.max(insets.bottom + 24, 32) },
           ]}
           keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
         >
           {notice ? <Text style={styles.noticeBox}>{notice}</Text> : null}
 

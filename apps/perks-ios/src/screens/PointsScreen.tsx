@@ -7,6 +7,8 @@ import {
   FieldInput,
   NUM_STYLE,
   SectionCard,
+  useTabBarClearance,
+  useTheme,
   useThemedStyles,
   type ThemeColors,
 } from "../components/ui";
@@ -95,7 +97,9 @@ export const PointsScreen = React.memo(function PointsScreen({
   onRefresh: () => void;
   onAction: (payload: MobileActionPayload, key: string) => Promise<void>;
 }) {
+  const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
+  const tabBarClearance = useTabBarClearance();
   const initialProgram = data.points.programs[0];
   const [panel, setPanel] = useState<"none" | "add" | "paste">("none");
   const [addProgram, setAddProgram] = useState(initialProgram?.program ?? "Chase Ultimate Rewards");
@@ -189,9 +193,12 @@ export const PointsScreen = React.memo(function PointsScreen({
 
   return (
     <ScrollView
-      contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+      contentContainerStyle={[styles.content, { paddingBottom: tabBarClearance + 18 }]}
+      refreshControl={
+        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
+      }
       keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
     >
       <View style={styles.headerRow}>
         <View style={styles.flexShrink}>
@@ -203,14 +210,16 @@ export const PointsScreen = React.memo(function PointsScreen({
         </View>
         <View style={styles.buttonRow}>
           <Button
-            label={panel === "add" ? "Close" : "Add balance"}
+            label={panel === "add" ? "Close" : "Add"}
             size="sm"
+            icon={panel === "add" ? undefined : "plus"}
             variant={panel === "add" ? "secondary" : "primary"}
             onPress={() => setPanel(panel === "add" ? "none" : "add")}
           />
           <Button
-            label={panel === "paste" ? "Close" : "Paste list"}
+            label={panel === "paste" ? "Close" : "Paste"}
             size="sm"
+            icon={panel === "paste" ? undefined : "doc.on.clipboard"}
             variant="secondary"
             onPress={() => setPanel(panel === "paste" ? "none" : "paste")}
           />

@@ -9,7 +9,9 @@ import {
   Text,
   View,
 } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import {
+  AppIcon,
   Button,
   CollapsibleSection,
   FaceIdIcon,
@@ -152,6 +154,20 @@ export function AuthScreen({
     >
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         <View style={styles.brandHeader}>
+          <LinearGradient
+            colors={[colors.heroGradStart, colors.heroGradEnd]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.brandEmblem}
+          >
+            <AppIcon
+              name="creditcard.fill"
+              size={24}
+              color="#ffffff"
+              weight="semibold"
+              fallback="P"
+            />
+          </LinearGradient>
           <Text style={styles.title}>Perks</Text>
           <Text style={styles.subtitle}>
             Credits, card offers, points, and sign-up bonuses in one place.
@@ -175,6 +191,7 @@ export function AuthScreen({
             </View>
             <Button
               label={`Sign in with ${biometricLabel}`}
+              icon="faceid"
               onPress={() => void handleBiometricSignIn()}
               loading={faceIdBusy}
               disabled={busy}
@@ -336,6 +353,19 @@ const makeStyles = (COLORS: ThemeColors) =>
     },
     brandHeader: {
       gap: 6,
+    },
+    brandEmblem: {
+      width: 52,
+      height: 52,
+      borderRadius: 15,
+      alignItems: "center",
+      justifyContent: "center",
+      marginBottom: 6,
+      shadowColor: COLORS.heroGradStart,
+      shadowOpacity: 0.28,
+      shadowRadius: 12,
+      shadowOffset: { width: 0, height: 6 },
+      elevation: 6,
     },
     title: {
       fontSize: 30,

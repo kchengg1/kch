@@ -6,7 +6,6 @@ import {
   StyleSheet,
   Switch,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import {
@@ -18,8 +17,11 @@ import {
   FieldInput,
   Meter,
   NUM_STYLE,
+  ScalePressable,
+  SearchInput,
   SectionCard,
   SegmentedBar,
+  useTabBarClearance,
   useTheme,
   useThemedStyles,
   type ThemeColors,
@@ -58,12 +60,10 @@ const CardListItem = React.memo(function CardListItem({
   const issuerLine = `${card.issuer || "Card"}${card.business ? " · Business" : ""}`;
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={() => {
-        tapHaptic();
-        onOpenCard(card.id);
-      }}
+    <ScalePressable
+      haptic
+      scaleTo={0.985}
+      onPress={() => onOpenCard(card.id)}
       style={walletCard ? styles.walletItem : styles.cardItem}
     >
       {walletCard ? (
@@ -145,7 +145,7 @@ const CardListItem = React.memo(function CardListItem({
           {card.closed ? <Badge label="Closed" tone="neutral" /> : null}
         </View>
       </View>
-    </Pressable>
+    </ScalePressable>
   );
 });
 
@@ -168,6 +168,7 @@ const WhichCardPane = React.memo(function WhichCardPane({
 }) {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
+  const tabBarClearance = useTabBarClearance();
   const [query, setQuery] = useState("Dining");
   const openCards = useMemo(() => data.cards.filter((c) => !c.closed), [data.cards]);
   const cardById = useMemo(() => new Map(openCards.map((c) => [c.id, c])), [openCards]);
@@ -196,9 +197,12 @@ const WhichCardPane = React.memo(function WhichCardPane({
 
   return (
     <ScrollView
-      contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+      contentContainerStyle={[styles.content, { paddingBottom: tabBarClearance + 18 }]}
+      refreshControl={
+        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
+      }
       keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
     >
       {headerSlot}
 
@@ -214,25 +218,16 @@ const WhichCardPane = React.memo(function WhichCardPane({
           <Text style={styles.cardSub}>
             Add at least one open card from the catalog to compare earn rates across categories.
           </Text>
-          <Button label="Add a card" size="sm" onPress={onAddFirstCard} />
+          <Button label="Add a card" size="sm" icon="plus" onPress={onAddFirstCard} />
         </SectionCard>
       ) : (
         <>
           <SectionCard style={styles.panelGap}>
-            <View style={styles.searchHeaderRow}>
-              <Text style={styles.searchLabel}>Merchant or category</Text>
-              {trimmed ? (
-                <Pressable onPress={() => setQuery("")}>
-                  <Text style={styles.clearLink}>Clear</Text>
-                </Pressable>
-              ) : null}
-            </View>
-            <TextInput
+            <Text style={styles.searchLabel}>Merchant or category</Text>
+            <SearchInput
               value={query}
               onChangeText={setQuery}
               placeholder="Whole Foods, Hyatt, Costco, dining, flights..."
-              placeholderTextColor={colors.faint}
-              style={styles.searchInput}
             />
             <View style={styles.catGrid}>
               {CATEGORIES.map((cat) => {
@@ -364,7 +359,9 @@ export const CardsScreen = React.memo(function CardsScreen({
   onOpenCatchUp: () => void;
   onNavigateTab: (tab: TabKey) => void;
 }) {
+  const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
+  const tabBarClearance = useTabBarClearance();
   const [panel, setPanel] = useState<"none" | "add" | "import">("none");
   const [addMode, setAddMode] = useState<"catalog" | "custom">("catalog");
   const [catalogFilter, setCatalogFilter] = useState("");
@@ -445,11 +442,16 @@ export const CardsScreen = React.memo(function CardsScreen({
           importantForAccessibility={subTab === "cards" ? "auto" : "no-hide-descendants"}
         >
           <ScrollView
-            contentContainerStyle={styles.content}
+            contentContainerStyle={[styles.content, { paddingBottom: tabBarClearance + 18 }]}
             refreshControl={
-              <RefreshControl refreshing={subTab === "cards" && refreshing} onRefresh={onRefresh} />
+              <RefreshControl
+                refreshing={subTab === "cards" && refreshing}
+                onRefresh={onRefresh}
+                tintColor={colors.primary}
+              />
             }
             keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
           >
             <View style={styles.headerRow}>
               <View style={styles.flexShrink}>
@@ -463,6 +465,7 @@ export const CardsScreen = React.memo(function CardsScreen({
                 <Button
                   label={panel === "add" ? "Close" : "Add card"}
                   size="sm"
+                  icon={panel === "add" ? undefined : "plus"}
                   variant={panel === "add" ? "secondary" : "primary"}
                   onPress={() => setPanel(panel === "add" ? "none" : "add")}
                 />

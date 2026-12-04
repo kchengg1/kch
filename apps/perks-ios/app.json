@@ -4,15 +4,15 @@
     "slug": "perks",
     "owner": "kchengg1s-team",
     "scheme": "perks",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "backgroundColor": "#f2f5fa",
+    "backgroundColor": "#f2f4f8",
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#f2f5fa"
+      "backgroundColor": "#f2f4f8"
     },
     "ios": {
       "bundleIdentifier": "com.kchengg1.perks",
