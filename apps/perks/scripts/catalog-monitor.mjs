@@ -25,6 +25,11 @@ import {
   hasActionableFindings,
   isRelevantPost,
 } from "../lib/catalog-monitor.ts";
+import {
+  CatalogNewsFeedSchema,
+  buildReleaseFromFindings,
+  prependNewsRelease,
+} from "../lib/catalog-news-schema.ts";
 
 function getArg(flag) {
   const idx = process.argv.indexOf(flag);
@@ -123,6 +128,20 @@ async function main() {
   });
 
   writeFileSync(catalogPath, updatedSource, "utf8");
+
+  const newsRelease = buildReleaseFromFindings({
+    date: todayIsoDate,
+    summary: evaluation.summary,
+    findings: evaluation.findings,
+  });
+  if (newsRelease) {
+    const newsPath = resolve(import.meta.dirname, "../data/catalog-news.json");
+    const currentFeed = CatalogNewsFeedSchema.parse(JSON.parse(readFileSync(newsPath, "utf8")));
+    const nextFeed = prependNewsRelease(currentFeed, newsRelease);
+    writeFileSync(newsPath, `${JSON.stringify(nextFeed, null, 2)}\n`, "utf8");
+    console.log("Updated apps/perks/data/catalog-news.json.");
+  }
+
   setGithubOutput("updated", "true");
   console.log("Updated apps/perks/lib/catalog.ts.");
 }

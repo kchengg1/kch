@@ -27,6 +27,7 @@ export const EvaluationFindingSchema = z.object({
     "benefit_added",
     "benefit_changed",
     "benefit_retired",
+    "earn_changed",
     "note",
     "new_card",
   ]),
@@ -396,7 +397,7 @@ Return a JSON object matching this exact schema:
     {
       "cardKey": string | null,
       "cardName": string,
-      "changeType": "fee" | "benefit_added" | "benefit_changed" | "benefit_retired" | "note" | "new_card",
+      "changeType": "fee" | "benefit_added" | "benefit_changed" | "benefit_retired" | "earn_changed" | "note" | "new_card",
       "confidence": "high" | "medium" | "low",
       "description": string,
       "sourceTitle": string,

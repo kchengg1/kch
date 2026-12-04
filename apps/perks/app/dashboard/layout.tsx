@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Container } from "@kch/ui";
 import { appConfig } from "@/app.config";
-import { DashboardNav, MobileTabBar, SettingsLink } from "@/components/dashboard-nav";
+import { DashboardNav, MobileTabBar, NewsLink, SettingsLink } from "@/components/dashboard-nav";
 import { SignOutButton } from "@/components/sign-out-button";
 import { ThemeToggleButton } from "@/components/theme-toggle";
 import { requireSession } from "@/lib/session";
@@ -36,6 +36,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
             <DashboardNav />
           </nav>
           <div className="flex items-center gap-1.5 text-sm">
+            <NewsLink />
             <ThemeToggleButton />
             <SettingsLink />
             <span

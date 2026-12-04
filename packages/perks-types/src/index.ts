@@ -424,11 +424,60 @@ export type MobileYearEnd = {
   source: { title: string; url: string };
 };
 
+export type CatalogNewsChangeType =
+  | "fee"
+  | "benefit_added"
+  | "benefit_changed"
+  | "benefit_retired"
+  | "earn_changed"
+  | "note"
+  | "new_card";
+
+export type CatalogNewsSource = {
+  title: string;
+  url: string;
+};
+
+export type MobileCatalogNewsItem = {
+  id: string;
+  cardKey: string | null;
+  cardName: string;
+  cardStyle: CardStyle;
+  changeType: CatalogNewsChangeType;
+  headline: string;
+  detail: string;
+  effectiveOn: string | null;
+  sources: CatalogNewsSource[];
+  affectsUser: boolean;
+  userCardId: string | null;
+  hasPendingSync: boolean;
+};
+
+export type MobileCatalogNewsRelease = {
+  id: string;
+  date: string;
+  title: string;
+  summary: string;
+  sourceLabel: string;
+  sourceUrl: string | null;
+  myCardsCount: number;
+  items: MobileCatalogNewsItem[];
+};
+
+export type MobileCatalogNews = {
+  latestDate: string | null;
+  totalChanges: number;
+  myCardsChangeCount: number;
+  latestMyCardsCount: number;
+  releases: MobileCatalogNewsRelease[];
+};
+
 export type MobileBootstrap = {
   user: { id: string; name: string; email: string };
   today: string;
   catalogReviewed: string;
   catalog: CatalogEntry[];
+  news: MobileCatalogNews;
   overview: {
     expiringThisMonthCents: number;
     expiringThisMonthCount: number;

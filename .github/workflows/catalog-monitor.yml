@@ -51,8 +51,8 @@ jobs:
         id: verify
         if: steps.monitor.outputs.updated == 'true'
         run: |
-          pnpm prettier --write apps/perks/lib/catalog.ts
-          if git diff --quiet apps/perks/lib/catalog.ts; then
+          pnpm prettier --write apps/perks/lib/catalog.ts apps/perks/data/catalog-news.json
+          if git diff --quiet apps/perks/lib/catalog.ts apps/perks/data/catalog-news.json; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -71,7 +71,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$BRANCH"
-          git add apps/perks/lib/catalog.ts
+          git add apps/perks/lib/catalog.ts apps/perks/data/catalog-news.json
           git commit -m "$TITLE"
           git push --force-with-lease origin "$BRANCH"
 

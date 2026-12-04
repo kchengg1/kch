@@ -4,8 +4,11 @@ import { Badge, Button, Card, CardDescription, CardTitle, Input } from "@kch/ui"
 import { AnnualFeesCard } from "@/components/annual-fees-card";
 import { CardIcon } from "@/components/card-icon";
 import { CreditRow, dueLabel } from "@/components/credit-row";
+import { LatestNewsCard } from "@/components/latest-news-card";
 import { Meter } from "@/components/meter";
 import { QuickCardPicker } from "@/components/quick-card-picker";
+import { buildCatalogNews } from "@/lib/catalog-news";
+import { catalogUpdates, updateCount } from "@/lib/catalog-sync";
 import { formatCents } from "@/lib/money";
 import { msrStatus } from "@/lib/msr";
 import { breakEvenStatus, cardWorth } from "@/lib/worth";
@@ -168,6 +171,19 @@ export default async function DashboardPage() {
     available > 0 && fees > 0 && fees <= available
       ? Math.min(99, Math.max(1, Math.round((fees / available) * 100)))
       : null;
+
+  const pendingSyncCardIds = open
+    .filter(
+      (c) =>
+        updateCount(
+          catalogUpdates(
+            c.templateKey,
+            benefits.filter((b) => b.cardId === c.id),
+          ),
+        ) > 0,
+    )
+    .map((c) => c.id);
+  const news = buildCatalogNews(cards, pendingSyncCardIds);
 
   return (
     <div className="space-y-6">
@@ -572,6 +588,8 @@ export default async function DashboardPage() {
             }))}
             pointValues={pointValues}
           />
+
+          <LatestNewsCard news={news} today={today} />
 
           <AnnualFeesCard items={feesDue} today={today} initialCount={initialFeesCount} />
 

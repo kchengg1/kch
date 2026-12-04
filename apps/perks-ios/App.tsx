@@ -41,6 +41,7 @@ import { BiometricLockScreen } from "./src/screens/BiometricLockScreen";
 import { CardDetailModal } from "./src/screens/CardDetailModal";
 import { CardsScreen } from "./src/screens/CardsScreen";
 import { CatchUpModal } from "./src/screens/CatchUpModal";
+import { NewsModal } from "./src/screens/NewsModal";
 import { OffersScreen } from "./src/screens/OffersScreen";
 import { OverviewScreen } from "./src/screens/OverviewScreen";
 import { PeopleScreen } from "./src/screens/PeopleScreen";
@@ -117,6 +118,7 @@ function PerksShell() {
   const [catchUpCardId, setCatchUpCardId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [yearEndOpen, setYearEndOpen] = useState(false);
+  const [newsOpen, setNewsOpen] = useState(false);
 
   const tokenRef = useRef<string | null>(null);
   const serverRef = useRef<string>(serverUrl);
@@ -188,6 +190,19 @@ function PerksShell() {
 
   const handleYearEndOpenCard = useCallback((id: string) => {
     setYearEndOpen(false);
+    setSelectedCardId(id);
+  }, []);
+
+  const handleOpenNews = useCallback(() => {
+    setNewsOpen(true);
+  }, []);
+
+  const handleCloseNews = useCallback(() => {
+    setNewsOpen(false);
+  }, []);
+
+  const handleNewsOpenCard = useCallback((id: string) => {
+    setNewsOpen(false);
     setSelectedCardId(id);
   }, []);
 
@@ -732,6 +747,7 @@ function PerksShell() {
             onOpenCatchUp={handleOpenCatchUp}
             onOpenSettings={handleOpenSettings}
             onOpenYearEnd={handleOpenYearEnd}
+            onOpenNews={handleOpenNews}
             onOpenReferrals={handleOpenReferrals}
             onNavigateTab={handleTabChange}
           />
@@ -822,6 +838,17 @@ function PerksShell() {
           onAction={handleAction}
           onOpenCard={handleYearEndOpenCard}
           onOpenReferrals={handleYearEndOpenReferrals}
+        />
+      ) : null}
+
+      {newsOpen ? (
+        <NewsModal
+          visible
+          data={bootstrap}
+          busyKey={busyKey}
+          onClose={handleCloseNews}
+          onAction={handleAction}
+          onOpenCard={handleNewsOpenCard}
         />
       ) : null}
 
