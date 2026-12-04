@@ -108,6 +108,30 @@ final class MonitorStore {
         memoryBuffer.suffix(limit)
     }
 
+    func loadPreviewData(
+        cpuSamples: [CPUSample],
+        memorySamples: [MemorySample],
+        uptime: TimeInterval,
+        processes: ProcessSnapshot
+    ) {
+        cpuBuffer = HistoryRingBuffer<CPUSample>(capacity: MonitorStore.historyCapacity)
+        for sample in cpuSamples {
+            cpuBuffer.append(sample)
+        }
+        memoryBuffer = HistoryRingBuffer<MemorySample>(capacity: MonitorStore.historyCapacity)
+        for sample in memorySamples {
+            memoryBuffer.append(sample)
+        }
+        latestCPURaw = cpuSamples.last ?? .empty
+        latestMemoryRaw = memorySamples.last ?? .empty
+        latestCPU = latestCPURaw
+        latestMemory = latestMemoryRaw
+        cpuHistory = cpuBuffer.elements
+        memoryHistory = memoryBuffer.elements
+        self.uptime = uptime
+        self.processes = processes
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         self.identity = CPUSampler.readSystemIdentity()
