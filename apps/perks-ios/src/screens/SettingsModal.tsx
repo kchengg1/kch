@@ -5,6 +5,7 @@ import {
   Button,
   FaceIdIcon,
   FieldInput,
+  ModalSheetHeader,
   SectionCard,
   SegmentedBar,
   useTheme,
@@ -146,11 +147,8 @@ export const SettingsModal = React.memo(function SettingsModal({
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
-      <View style={[styles.root, { paddingTop: Platform.OS === "android" ? insets.top : 8 }]}>
-        <View style={styles.header}>
-          <Text style={styles.title}>Settings</Text>
-          <Button label="Done" size="sm" variant="secondary" onPress={onClose} />
-        </View>
+      <View style={[styles.root, { paddingTop: Platform.OS === "android" ? insets.top : 0 }]}>
+        <ModalSheetHeader title="Settings" onClose={onClose} />
 
         <ScrollView
           contentContainerStyle={[
@@ -158,6 +156,7 @@ export const SettingsModal = React.memo(function SettingsModal({
             { paddingBottom: Math.max(insets.bottom + 24, 32) },
           ]}
           keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
         >
           <SectionCard style={styles.cardGap}>
             <Text style={styles.sectionTitle}>Appearance</Text>

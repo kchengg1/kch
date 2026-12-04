@@ -15,6 +15,7 @@ import {
   Button,
   CardSwatch,
   CollapsibleSection,
+  ModalSheetHeader,
   NUM_STYLE,
   SectionCard,
   useThemedStyles,
@@ -134,24 +135,23 @@ export const YearEndModal = React.memo(function YearEndModal({
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
-      <View style={[styles.root, { paddingTop: Platform.OS === "android" ? insets.top : 8 }]}>
-        <View style={styles.header}>
-          <View style={styles.flexShrink}>
-            <Text style={styles.title}>Year-end checklist</Text>
-            <Text style={[styles.subtitle, NUM_STYLE]}>
-              {yearEnd.daysLeft < 0
-                ? "Calendar-year credits have reset."
-                : `${yearEnd.daysLeft === 0 ? "Today is" : `${yearEnd.daysLeft} day${yearEnd.daysLeft === 1 ? "" : "s"} until`} Dec 31`}
-            </Text>
-          </View>
-          <Button label="Done" size="sm" variant="secondary" onPress={onClose} />
-        </View>
+      <View style={[styles.root, { paddingTop: Platform.OS === "android" ? insets.top : 0 }]}>
+        <ModalSheetHeader
+          title="Year-end checklist"
+          subtitle={
+            yearEnd.daysLeft < 0
+              ? "Calendar-year credits have reset."
+              : `${yearEnd.daysLeft === 0 ? "Today is" : `${yearEnd.daysLeft} day${yearEnd.daysLeft === 1 ? "" : "s"} until`} Dec 31`
+          }
+          onClose={onClose}
+        />
 
         <ScrollView
           contentContainerStyle={[
             styles.content,
             { paddingBottom: Math.max(insets.bottom + 24, 32) },
           ]}
+          showsVerticalScrollIndicator={false}
         >
           {data.overview.catalogUpdateCards.length > 0 ? (
             <SectionCard style={styles.highlightCard}>

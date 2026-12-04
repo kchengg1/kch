@@ -14,6 +14,7 @@ import {
   Badge,
   Button,
   CardSwatch,
+  ModalSheetHeader,
   NUM_STYLE,
   SectionCard,
   useThemedStyles,
@@ -93,22 +94,19 @@ export const NewsModal = React.memo(function NewsModal({
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
-      <View style={[styles.root, { paddingTop: Platform.OS === "android" ? insets.top : 8 }]}>
-        <View style={styles.header}>
-          <View style={styles.flexShrink}>
-            <Text style={styles.title}>Card news</Text>
-            <Text style={[styles.subtitle, NUM_STYLE]}>
-              Catalog reviewed {formatDate(data.catalogReviewed, data.today)}
-            </Text>
-          </View>
-          <Button label="Done" size="sm" variant="secondary" onPress={onClose} />
-        </View>
+      <View style={[styles.root, { paddingTop: Platform.OS === "android" ? insets.top : 0 }]}>
+        <ModalSheetHeader
+          title="Card news"
+          subtitle={`Catalog reviewed ${formatDate(data.catalogReviewed, data.today)}`}
+          onClose={onClose}
+        />
 
         <ScrollView
           contentContainerStyle={[
             styles.content,
             { paddingBottom: Math.max(insets.bottom + 24, 32) },
           ]}
+          showsVerticalScrollIndicator={false}
         >
           {data.overview.catalogUpdateCards.length > 0 ? (
             <SectionCard style={styles.highlightCard}>

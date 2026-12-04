@@ -11,13 +11,17 @@ import {
 import * as Clipboard from "expo-clipboard";
 import { SwipeableOfferRow } from "../components/SwipeableOfferRow";
 import {
+  AppIcon,
   Badge,
   Button,
   CardSwatch,
   CollapsibleSection,
   FieldInput,
+  GlassSurface,
   NUM_STYLE,
   SectionCard,
+  useTabBarClearance,
+  useTheme,
   useThemedStyles,
   type ThemeColors,
 } from "../components/ui";
@@ -69,6 +73,7 @@ const OfferGroupCard = React.memo(function OfferGroupCard({
     optimistic: boolean,
   ) => void;
 }) {
+  const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const due = dueLabel(group.daysLeft);
 
@@ -121,11 +126,17 @@ const OfferGroupCard = React.memo(function OfferGroupCard({
               style={[styles.cardChip, added && styles.cardChipAdded]}
             >
               <CardSwatch style={item.cardStyle} />
+              <AppIcon
+                name={added ? "checkmark.circle.fill" : "plus.circle"}
+                size={13}
+                color={added ? colors.greenInk : colors.muted}
+                weight="semibold"
+                fallback={added ? "✓" : "+"}
+              />
               <Text
                 style={[styles.cardChipLabel, added && styles.cardChipLabelAdded]}
                 numberOfLines={1}
               >
-                {added ? "✓ " : "+ "}
                 {item.cardName}
               </Text>
             </Pressable>
@@ -178,7 +189,9 @@ export const OffersScreen = React.memo(function OffersScreen({
   onRefresh: () => void;
   onAction: (payload: MobileActionPayload, key: string) => Promise<void>;
 }) {
+  const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
+  const tabBarClearance = useTabBarClearance();
   const listRef = useRef<FlatList<MobileOfferGroup>>(null);
   const activeSwipeCountRef = useRef(0);
   const actionQueueRef = useRef<Promise<void>>(Promise.resolve());
@@ -403,8 +416,18 @@ export const OffersScreen = React.memo(function OffersScreen({
         initialNumToRender={8}
         maxToRenderPerBatch={8}
         windowSize={5}
-        contentContainerStyle={[styles.content, undoState && styles.contentWithToast]}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: tabBarClearance + (undoState ? 76 : 18) },
+        ]}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.primary}
+          />
+        }
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={styles.sectionStack}>
@@ -419,6 +442,7 @@ export const OffersScreen = React.memo(function OffersScreen({
               <Button
                 label={showPaste ? "Close" : "Paste offers"}
                 size="sm"
+                icon={showPaste ? undefined : "doc.on.clipboard"}
                 variant={showPaste ? "secondary" : "primary"}
                 onPress={() => setShowPaste((v) => !v)}
               />
@@ -750,29 +774,41 @@ export const OffersScreen = React.memo(function OffersScreen({
       />
 
       {undoState ? (
-        <View style={styles.undoToastWrap} pointerEvents="box-none">
-          <View style={styles.undoToast}>
-            <Text style={styles.undoToastText} numberOfLines={1}>
-              {undoState.label}
-            </Text>
-            <View style={styles.rowGap}>
-              <Pressable
-                accessibilityRole="button"
-                disabled={isRestoringUndo}
-                onPress={() => handleUndoRestore(undoState)}
-                style={({ pressed }) => [styles.undoActionBtn, pressed && styles.rowPressed]}
-              >
-                <Text style={styles.undoActionText}>{isRestoringUndo ? "Undoing…" : "Undo"}</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Dismiss undo notification"
-                onPress={() => setUndoState(null)}
-                style={({ pressed }) => [styles.undoCloseBtn, pressed && styles.rowPressed]}
-              >
-                <Text style={styles.undoCloseText}>✕</Text>
-              </Pressable>
-            </View>
+        <View
+          style={[styles.undoToastWrap, { bottom: tabBarClearance + 10 }]}
+          pointerEvents="box-none"
+        >
+          <View style={styles.undoToastShadow}>
+            <GlassSurface style={styles.undoToast} interactive>
+              <Text style={styles.undoToastText} numberOfLines={1}>
+                {undoState.label}
+              </Text>
+              <View style={styles.rowGap}>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={isRestoringUndo}
+                  onPress={() => handleUndoRestore(undoState)}
+                  style={({ pressed }) => [styles.undoActionBtn, pressed && styles.rowPressed]}
+                >
+                  <AppIcon
+                    name="arrow.uturn.backward"
+                    size={13}
+                    color={colors.primary}
+                    weight="bold"
+                    fallback="↺"
+                  />
+                  <Text style={styles.undoActionText}>{isRestoringUndo ? "Undoing…" : "Undo"}</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Dismiss undo notification"
+                  onPress={() => setUndoState(null)}
+                  style={({ pressed }) => [styles.undoCloseBtn, pressed && styles.rowPressed]}
+                >
+                  <AppIcon name="xmark" size={12} color={colors.muted} weight="bold" fallback="✕" />
+                </Pressable>
+              </View>
+            </GlassSurface>
           </View>
         </View>
       ) : null}
@@ -791,9 +827,6 @@ const makeStyles = (COLORS: ThemeColors) =>
       paddingTop: 14,
       paddingBottom: 28,
     },
-    contentWithToast: {
-      paddingBottom: 88,
-    },
     sectionStack: {
       gap: 14,
     },
@@ -811,10 +844,10 @@ const makeStyles = (COLORS: ThemeColors) =>
       flex: 1,
     },
     title: {
-      fontSize: 24,
+      fontSize: 26,
       fontWeight: "700",
       color: COLORS.ink,
-      letterSpacing: -0.3,
+      letterSpacing: -0.5,
     },
     subtitle: {
       fontSize: 13,
@@ -829,54 +862,55 @@ const makeStyles = (COLORS: ThemeColors) =>
       position: "absolute",
       left: 16,
       right: 16,
-      bottom: 12,
+      bottom: 92,
+      zIndex: 25,
+    },
+    undoToastShadow: {
+      borderRadius: 18,
+      shadowColor: COLORS.shadow,
+      shadowOpacity: COLORS.isDark ? 0.42 : 0.16,
+      shadowRadius: 18,
+      shadowOffset: { width: 0, height: 8 },
+      elevation: 8,
     },
     undoToast: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
       gap: 10,
-      backgroundColor: COLORS.heroBg,
-      borderRadius: 14,
-      paddingLeft: 14,
+      borderRadius: 18,
+      overflow: "hidden",
+      paddingLeft: 16,
       paddingRight: 8,
       paddingVertical: 8,
-      shadowColor: "#000000",
-      shadowOpacity: 0.22,
-      shadowRadius: 12,
-      shadowOffset: { width: 0, height: 4 },
-      elevation: 6,
     },
     undoToastText: {
-      fontSize: 13,
+      fontSize: 13.5,
       fontWeight: "600",
-      color: COLORS.heroInk,
+      color: COLORS.ink,
       flex: 1,
     },
     undoActionBtn: {
-      minHeight: 38,
+      minHeight: 36,
       paddingHorizontal: 12,
-      borderRadius: 9,
-      backgroundColor: COLORS.heroSurface,
+      borderRadius: 999,
+      backgroundColor: COLORS.primarySoft,
+      flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
+      gap: 5,
     },
     undoActionText: {
       fontSize: 13,
       fontWeight: "700",
-      color: COLORS.heroGold,
+      color: COLORS.primary,
     },
     undoCloseBtn: {
-      minWidth: 38,
-      minHeight: 38,
+      minWidth: 34,
+      minHeight: 34,
       alignItems: "center",
       justifyContent: "center",
-      borderRadius: 9,
-    },
-    undoCloseText: {
-      fontSize: 14,
-      fontWeight: "600",
-      color: COLORS.heroMuted,
+      borderRadius: 999,
     },
     rowGap: {
       flexDirection: "row",

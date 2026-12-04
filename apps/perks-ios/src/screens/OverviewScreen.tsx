@@ -8,14 +8,19 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import {
+  AppIcon,
   Badge,
   Button,
   CardSwatch,
   CollapsibleSection,
+  IconButton,
   Meter,
   NUM_STYLE,
+  SearchInput,
   SectionCard,
+  useTabBarClearance,
   useTheme,
   useThemedStyles,
   type ThemeColors,
@@ -125,6 +130,7 @@ const CreditActionRow = React.memo(function CreditActionRow({
           <Button
             label="Mark used"
             size="sm"
+            icon="checkmark"
             loading={busyKey === actionKey}
             onPress={() =>
               void onAction(
@@ -205,6 +211,7 @@ export const OverviewScreen = React.memo(function OverviewScreen({
 }) {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
+  const tabBarClearance = useTabBarClearance();
   const [spentDrafts, setSpentDrafts] = useState<Record<string, string>>({});
   const [editingBonusCardId, setEditingBonusCardId] = useState<string | null>(null);
   const [targetDrafts, setTargetDrafts] = useState<Record<string, string>>({});
@@ -261,120 +268,157 @@ export const OverviewScreen = React.memo(function OverviewScreen({
 
   return (
     <ScrollView
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { paddingBottom: tabBarClearance + 18 }]}
       refreshControl={
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
       }
       keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
     >
       <View style={styles.topHeader}>
         <View style={styles.brandRow}>
-          <View style={styles.brandBadge}>
+          <LinearGradient
+            colors={[colors.heroGradStart, colors.heroGradEnd]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.brandBadge}
+          >
             <Text style={styles.brandBadgeText}>P</Text>
-          </View>
+          </LinearGradient>
           <View style={styles.flexShrink}>
             <Text style={styles.screenTitle}>Hi, {firstName}</Text>
             <Text style={styles.screenSub}>{formatDate(data.today)}</Text>
           </View>
         </View>
         <View style={styles.headerButtons}>
-          <Button label="Catch up" size="sm" variant="secondary" onPress={onOpenCatchUp} />
-          <Button label="Settings" size="sm" variant="secondary" onPress={onOpenSettings} />
+          <IconButton
+            icon="tray.and.arrow.down"
+            label="Catch up from statement"
+            onPress={onOpenCatchUp}
+          />
+          <IconButton icon="gearshape" label="Settings" onPress={onOpenSettings} />
         </View>
       </View>
 
       {/* Sapphire Concierge Portfolio Hero */}
-      <View style={styles.heroCard}>
-        <View style={styles.heroTopRow}>
-          <View style={styles.flexShrink}>
-            <Text style={styles.heroEyebrow}>{year} CAPTURED</Text>
-            <View style={styles.heroValueRow}>
-              <Text style={[styles.heroValue, NUM_STYLE]}>{formatCents(captured)}</Text>
-              {data.overview.availableCents > 0 ? (
-                <View style={styles.heroPctPill}>
-                  <Text style={[styles.heroPctText, NUM_STYLE]}>{capturePct}%</Text>
+      <View style={styles.heroCardShadow}>
+        <LinearGradient
+          colors={[colors.heroGradStart, colors.heroGradMid, colors.heroGradEnd]}
+          locations={[0, 0.55, 1]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.heroCard}
+        >
+          <View style={styles.heroSpecular} />
+          <View style={styles.heroTopRow}>
+            <View style={styles.flexShrink}>
+              <Text style={styles.heroEyebrow}>{year} CAPTURED</Text>
+              <View style={styles.heroValueRow}>
+                <Text style={[styles.heroValue, NUM_STYLE]}>{formatCents(captured)}</Text>
+                {data.overview.availableCents > 0 ? (
+                  <View style={styles.heroPctPill}>
+                    <Text style={[styles.heroPctText, NUM_STYLE]}>{capturePct}%</Text>
+                  </View>
+                ) : null}
+              </View>
+              {breakEven ? (
+                <View
+                  style={[
+                    styles.heroBreakEvenPill,
+                    breakEven.state === "covered" && styles.heroBreakEvenCovered,
+                    breakEven.state === "behind" && styles.heroBreakEvenBehind,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.heroBreakEvenText,
+                      NUM_STYLE,
+                      breakEven.state === "covered" && styles.heroBreakEvenCoveredText,
+                      breakEven.state === "behind" && styles.heroBreakEvenBehindText,
+                    ]}
+                  >
+                    {breakEven.pct}% of fees ·{" "}
+                    {breakEven.state === "covered"
+                      ? "Covered"
+                      : breakEven.state === "on-pace"
+                        ? "On pace"
+                        : "Behind pace"}
+                  </Text>
                 </View>
               ) : null}
             </View>
-            {breakEven ? (
-              <View
-                style={[
-                  styles.heroBreakEvenPill,
-                  breakEven.state === "covered" && styles.heroBreakEvenCovered,
-                  breakEven.state === "behind" && styles.heroBreakEvenBehind,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.heroBreakEvenText,
-                    NUM_STYLE,
-                    breakEven.state === "covered" && styles.heroBreakEvenCoveredText,
-                    breakEven.state === "behind" && styles.heroBreakEvenBehindText,
-                  ]}
-                >
-                  {breakEven.pct}% of fees ·{" "}
-                  {breakEven.state === "covered"
-                    ? "Covered"
-                    : breakEven.state === "on-pace"
-                      ? "On pace"
-                      : "Behind pace"}
-                </Text>
+            <View style={styles.heroStatPill}>
+              <Text style={styles.heroPillLabel}>Expiring soon</Text>
+              <Text style={[styles.heroPillGold, NUM_STYLE]}>
+                {formatCents(data.overview.expiringThisMonthCents)}
+              </Text>
+              <Text style={styles.heroPillSub}>
+                {data.overview.expiringThisMonthCount === 0
+                  ? "All clear"
+                  : `${data.overview.expiringThisMonthCount} left`}
+              </Text>
+            </View>
+          </View>
+
+          {data.overview.availableCents > 0 ? (
+            <View style={styles.heroTrack}>
+              <View style={[styles.heroFill, { width: `${capturePct}%` }]} />
+              {heroFeeMarkerPct !== null ? (
+                <View
+                  pointerEvents="none"
+                  style={[styles.heroMarker, { left: `${heroFeeMarkerPct}%` }]}
+                />
+              ) : null}
+            </View>
+          ) : null}
+
+          <View style={styles.heroFootRow}>
+            <Text style={[styles.heroFootText, NUM_STYLE]} numberOfLines={1}>
+              of {formatCents(data.overview.availableCents)} tracked
+            </Text>
+            <Text style={[styles.heroFootText, NUM_STYLE]} numberOfLines={1}>
+              {fees > 0
+                ? captured >= fees
+                  ? `+${formatCents(captured - fees)} vs ${formatCents(fees)} fees`
+                  : `${formatCents(fees - captured)} to cover ${formatCents(fees)} fees`
+                : `${openCards.length} open cards`}
+            </Text>
+          </View>
+
+          {data.points.totalValueCents > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                tapHaptic();
+                onNavigateTab("points");
+              }}
+              style={({ pressed }) => [styles.heroPointsRow, pressed && { opacity: 0.72 }]}
+            >
+              <View style={styles.heroPointsLeft}>
+                <AppIcon
+                  name="sparkles"
+                  size={14}
+                  color={colors.heroGold}
+                  weight="semibold"
+                  fallback="✦"
+                />
+                <Text style={styles.heroPointsLabel}>Points stash</Text>
               </View>
-            ) : null}
-          </View>
-          <View style={styles.heroStatPill}>
-            <Text style={styles.heroPillLabel}>Expiring soon</Text>
-            <Text style={[styles.heroPillGold, NUM_STYLE]}>
-              {formatCents(data.overview.expiringThisMonthCents)}
-            </Text>
-            <Text style={styles.heroPillSub}>
-              {data.overview.expiringThisMonthCount === 0
-                ? "All clear"
-                : `${data.overview.expiringThisMonthCount} left`}
-            </Text>
-          </View>
-        </View>
-
-        {data.overview.availableCents > 0 ? (
-          <View style={styles.heroTrack}>
-            <View style={[styles.heroFill, { width: `${capturePct}%` }]} />
-            {heroFeeMarkerPct !== null ? (
-              <View
-                pointerEvents="none"
-                style={[styles.heroMarker, { left: `${heroFeeMarkerPct}%` }]}
-              />
-            ) : null}
-          </View>
-        ) : null}
-
-        <View style={styles.heroFootRow}>
-          <Text style={[styles.heroFootText, NUM_STYLE]} numberOfLines={1}>
-            of {formatCents(data.overview.availableCents)} tracked
-          </Text>
-          <Text style={[styles.heroFootText, NUM_STYLE]} numberOfLines={1}>
-            {fees > 0
-              ? captured >= fees
-                ? `+${formatCents(captured - fees)} vs ${formatCents(fees)} fees`
-                : `${formatCents(fees - captured)} to cover ${formatCents(fees)} fees`
-              : `${openCards.length} open cards`}
-          </Text>
-        </View>
-
-        {data.points.totalValueCents > 0 ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              tapHaptic();
-              onNavigateTab("points");
-            }}
-            style={styles.heroPointsRow}
-          >
-            <Text style={styles.heroPointsLabel}>Points stash</Text>
-            <Text style={[styles.heroPointsValue, NUM_STYLE]}>
-              {formatCents(data.points.totalValueCents)} →
-            </Text>
-          </Pressable>
-        ) : null}
+              <View style={styles.heroPointsRight}>
+                <Text style={[styles.heroPointsValue, NUM_STYLE]}>
+                  {formatCents(data.points.totalValueCents)}
+                </Text>
+                <AppIcon
+                  name="chevron.right"
+                  size={12}
+                  color={colors.heroMuted}
+                  weight="bold"
+                  fallback="›"
+                />
+              </View>
+            </Pressable>
+          ) : null}
+        </LinearGradient>
       </View>
 
       {data.yearEnd.inWindow ? (
@@ -466,18 +510,11 @@ export const OverviewScreen = React.memo(function OverviewScreen({
         <SectionCard style={styles.pickerCard}>
           <View style={styles.sectionTitleRow}>
             <Text style={styles.sectionHeading}>Which card?</Text>
-            {trimmedPick ? (
-              <Pressable onPress={() => setPickQuery("")}>
-                <Text style={styles.linkText}>Clear</Text>
-              </Pressable>
-            ) : null}
           </View>
-          <TextInput
+          <SearchInput
             value={pickQuery}
             onChangeText={setPickQuery}
             placeholder="Whole Foods, Hyatt, dining, gas..."
-            placeholderTextColor={colors.faint}
-            style={styles.inlineInput}
           />
           <View style={styles.quickCats}>
             {CATEGORIES.slice(0, 6).map((c) => {
@@ -1097,45 +1134,63 @@ const makeStyles = (COLORS: ThemeColors) =>
       flex: 1,
     },
     brandBadge: {
-      width: 32,
-      height: 32,
-      borderRadius: 10,
-      backgroundColor: COLORS.primary,
+      width: 36,
+      height: 36,
+      borderRadius: 11,
       alignItems: "center",
       justifyContent: "center",
       flexShrink: 0,
+      shadowColor: COLORS.heroGradStart,
+      shadowOpacity: 0.24,
+      shadowRadius: 6,
+      shadowOffset: { width: 0, height: 3 },
+      elevation: 3,
     },
     brandBadgeText: {
-      color: COLORS.primaryInk,
-      fontSize: 15,
+      color: "#ffffff",
+      fontSize: 16,
       fontWeight: "800",
     },
     screenTitle: {
-      fontSize: 22,
+      fontSize: 24,
       fontWeight: "700",
       color: COLORS.ink,
-      letterSpacing: -0.3,
+      letterSpacing: -0.5,
     },
     screenSub: {
-      fontSize: 12,
+      fontSize: 12.5,
       color: COLORS.muted,
       marginTop: 1,
     },
     headerButtons: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 6,
+      gap: 8,
+    },
+    heroCardShadow: {
+      borderRadius: 22,
+      shadowColor: COLORS.heroGradStart,
+      shadowOpacity: COLORS.isDark ? 0.45 : 0.24,
+      shadowRadius: 20,
+      shadowOffset: { width: 0, height: 10 },
+      elevation: 8,
     },
     heroCard: {
-      backgroundColor: COLORS.heroBg,
-      borderRadius: 18,
-      padding: 16,
-      gap: 12,
-      shadowColor: "#0f1f3d",
-      shadowOpacity: 0.16,
-      shadowRadius: 14,
-      shadowOffset: { width: 0, height: 6 },
-      elevation: 4,
+      borderRadius: 22,
+      padding: 18,
+      gap: 13,
+      overflow: "hidden",
+      position: "relative",
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: "rgba(255, 255, 255, 0.16)",
+    },
+    heroSpecular: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      height: 1,
+      backgroundColor: "rgba(255, 255, 255, 0.28)",
     },
     heroTopRow: {
       flexDirection: "row",
@@ -1146,39 +1201,41 @@ const makeStyles = (COLORS: ThemeColors) =>
     heroEyebrow: {
       fontSize: 10.5,
       fontWeight: "700",
-      letterSpacing: 0.9,
+      letterSpacing: 1.0,
       color: COLORS.heroMuted,
     },
     heroValueRow: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 8,
-      marginTop: 2,
+      gap: 9,
+      marginTop: 3,
     },
     heroValue: {
-      fontSize: 30,
+      fontSize: 34,
       fontWeight: "800",
       color: COLORS.heroInk,
-      letterSpacing: -0.6,
+      letterSpacing: -1.0,
     },
     heroPctPill: {
       backgroundColor: COLORS.heroSurface,
       borderRadius: 999,
-      paddingHorizontal: 8,
-      paddingVertical: 3,
+      paddingHorizontal: 8.5,
+      paddingVertical: 3.5,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: "rgba(255, 255, 255, 0.16)",
     },
     heroPctText: {
-      fontSize: 11,
+      fontSize: 11.5,
       fontWeight: "700",
       color: COLORS.heroGold,
     },
     heroBreakEvenPill: {
       alignSelf: "flex-start",
-      marginTop: 6,
+      marginTop: 7,
       backgroundColor: COLORS.heroSurface,
       borderRadius: 999,
-      paddingHorizontal: 9,
-      paddingVertical: 3,
+      paddingHorizontal: 9.5,
+      paddingVertical: 3.5,
     },
     heroBreakEvenCovered: {
       backgroundColor: "rgba(52, 211, 153, 0.22)",
@@ -1187,7 +1244,7 @@ const makeStyles = (COLORS: ThemeColors) =>
       backgroundColor: "rgba(251, 191, 36, 0.22)",
     },
     heroBreakEvenText: {
-      fontSize: 11,
+      fontSize: 11.5,
       fontWeight: "700",
       color: COLORS.heroInk,
     },
@@ -1199,32 +1256,34 @@ const makeStyles = (COLORS: ThemeColors) =>
     },
     heroStatPill: {
       backgroundColor: COLORS.heroSurface,
-      borderRadius: 12,
-      paddingHorizontal: 11,
-      paddingVertical: 8,
+      borderRadius: 14,
+      paddingHorizontal: 12,
+      paddingVertical: 9,
       alignItems: "flex-end",
-      minWidth: 102,
+      minWidth: 104,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: "rgba(255, 255, 255, 0.14)",
     },
     heroPillLabel: {
-      fontSize: 10,
+      fontSize: 10.5,
       fontWeight: "600",
       color: COLORS.heroMuted,
     },
     heroPillGold: {
-      fontSize: 16,
+      fontSize: 17,
       fontWeight: "800",
       color: COLORS.heroGold,
       marginTop: 1,
     },
     heroPillSub: {
-      fontSize: 10,
+      fontSize: 10.5,
       color: COLORS.heroMuted,
     },
     heroTrack: {
       position: "relative",
       height: 7,
       borderRadius: 999,
-      backgroundColor: "rgba(255,255,255,0.18)",
+      backgroundColor: "rgba(255,255,255,0.16)",
       overflow: "hidden",
     },
     heroFill: {
@@ -1237,7 +1296,7 @@ const makeStyles = (COLORS: ThemeColors) =>
       top: 0,
       bottom: 0,
       width: 2,
-      backgroundColor: "rgba(255,255,255,0.85)",
+      backgroundColor: "rgba(255,255,255,0.88)",
       marginLeft: -1,
     },
     heroFootRow: {
@@ -1246,7 +1305,7 @@ const makeStyles = (COLORS: ThemeColors) =>
       gap: 8,
     },
     heroFootText: {
-      fontSize: 11.5,
+      fontSize: 12,
       color: COLORS.heroMuted,
       flexShrink: 1,
     },
@@ -1254,17 +1313,27 @@ const makeStyles = (COLORS: ThemeColors) =>
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      borderTopWidth: 1,
-      borderTopColor: "rgba(255,255,255,0.14)",
-      paddingTop: 10,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: "rgba(255,255,255,0.18)",
+      paddingTop: 11,
+    },
+    heroPointsLeft: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
+    heroPointsRight: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
     },
     heroPointsLabel: {
-      fontSize: 12,
+      fontSize: 12.5,
       fontWeight: "600",
       color: COLORS.heroMuted,
     },
     heroPointsValue: {
-      fontSize: 13.5,
+      fontSize: 14,
       fontWeight: "700",
       color: COLORS.heroInk,
     },
@@ -1284,7 +1353,7 @@ const makeStyles = (COLORS: ThemeColors) =>
       color: COLORS.amberInk,
     },
     calloutDivider: {
-      borderTopWidth: 1,
+      borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: COLORS.amberBorder,
       paddingTop: 10,
     },
@@ -1301,7 +1370,7 @@ const makeStyles = (COLORS: ThemeColors) =>
       gap: 10,
     },
     sectionBlock: {
-      gap: 8,
+      gap: 9,
     },
     sectionTitleRow: {
       flexDirection: "row",
@@ -1310,22 +1379,23 @@ const makeStyles = (COLORS: ThemeColors) =>
       gap: 8,
     },
     sectionHeading: {
-      fontSize: 16,
+      fontSize: 17,
       fontWeight: "700",
       color: COLORS.ink,
+      letterSpacing: -0.25,
     },
     sectionMeta: {
-      fontSize: 12,
+      fontSize: 12.5,
       fontWeight: "600",
       color: COLORS.muted,
     },
     linkText: {
-      fontSize: 13,
+      fontSize: 13.5,
       fontWeight: "600",
       color: COLORS.primary,
     },
     expandRow: {
-      minHeight: 40,
+      minHeight: 42,
       alignItems: "center",
       justifyContent: "center",
       paddingVertical: 10,
@@ -1337,8 +1407,8 @@ const makeStyles = (COLORS: ThemeColors) =>
       gap: 4,
     },
     rowDivider: {
-      borderTopWidth: 1,
-      borderTopColor: COLORS.border,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: COLORS.hairline,
     },
     creditRow: {
       paddingVertical: 11,

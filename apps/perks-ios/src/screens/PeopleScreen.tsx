@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import {
+  AppIcon,
   Badge,
   Button,
   CardSwatch,
@@ -19,6 +20,8 @@ import {
   Meter,
   NUM_STYLE,
   SectionCard,
+  useTabBarClearance,
+  useTheme,
   useThemedStyles,
   type ThemeColors,
 } from "../components/ui";
@@ -41,6 +44,7 @@ const PersonCardItem = React.memo(function PersonCardItem({
   card: MobilePersonCard;
   year: string;
 }) {
+  const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const [expanded, setExpanded] = useState(false);
   const hasBreakdown = card.credits.used.length > 0 || card.credits.unused.length > 0;
@@ -76,7 +80,13 @@ const PersonCardItem = React.memo(function PersonCardItem({
               />
             ) : null}
             {hasBreakdown ? (
-              <Text style={styles.chevronText}>{expanded ? "Hide" : "Credits"}</Text>
+              <AppIcon
+                name={expanded ? "chevron.up" : "chevron.down"}
+                size={13}
+                color={colors.muted}
+                weight="bold"
+                fallback={expanded ? "⌃" : "⌄"}
+              />
             ) : null}
           </View>
         </View>
@@ -207,7 +217,9 @@ export const PeopleScreen = React.memo(function PeopleScreen({
   onRefresh: () => void;
   onRunRawAction: (payload: MobileActionPayload, key: string) => Promise<MobileActionResponse>;
 }) {
+  const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
+  const tabBarClearance = useTabBarClearance();
   const { leaderboard, others, invites, emailConfigured, testflightUrl } = data.people;
   const pendingInvites = useMemo(() => invites.filter((i) => !i.acceptedAt), [invites]);
   const joinedInvites = useMemo(() => invites.filter((i) => Boolean(i.acceptedAt)), [invites]);
@@ -282,9 +294,12 @@ export const PeopleScreen = React.memo(function PeopleScreen({
 
   return (
     <ScrollView
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { paddingBottom: tabBarClearance + 18 }]}
       keyboardShouldPersistTaps="handled"
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+      showsVerticalScrollIndicator={false}
+      refreshControl={
+        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
+      }
     >
       <View style={styles.headerRow}>
         <View style={styles.headerBlock}>
@@ -303,6 +318,7 @@ export const PeopleScreen = React.memo(function PeopleScreen({
                 : "Invite"
           }
           size="sm"
+          icon={inviteOpen ? undefined : "person.badge.plus"}
           variant={inviteOpen ? "secondary" : "primary"}
           onPress={() => {
             tapHaptic();
