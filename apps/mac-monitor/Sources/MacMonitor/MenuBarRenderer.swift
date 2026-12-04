@@ -51,10 +51,11 @@ enum MenuBarRenderer {
     private static let height: CGFloat = 22
     private static let graphWidth: CGFloat = 42
     private static let graphHeight: CGFloat = 18
-    private static let cpuTextBlockWidth: CGFloat = 25
+    private static let percentBlockWidth: CGFloat = 25
     private static let memTextBlockWidth: CGFloat = 52
+    private static let memSubGap: CGFloat = 4.5
     private static let labelGap: CGFloat = 3.5
-    private static let moduleGap: CGFloat = 7.5
+    private static let moduleGap: CGFloat = 8.0
     private static let horizontalPadding: CGFloat = 2.5
     private static let visibleSamples: Int = 34
 
@@ -80,10 +81,10 @@ enum MenuBarRenderer {
         let colorMode = store.colorMode
 
         let cpuModuleWidth = showCPU
-            ? (showLabels ? (cpuTextBlockWidth + labelGap) : 0) + graphWidth
+            ? (showLabels ? (percentBlockWidth + labelGap) : 0) + graphWidth
             : 0
         let memModuleWidth = showMemory
-            ? (showLabels ? (memTextBlockWidth + labelGap) : 0) + graphWidth
+            ? (showLabels ? (percentBlockWidth + memSubGap + memTextBlockWidth + labelGap) : 0) + graphWidth
             : 0
         let gapWidth = (showCPU && showMemory) ? moduleGap : 0
         let totalWidth = max(24, horizontalPadding * 2 + cpuModuleWidth + gapWidth + memModuleWidth)
@@ -104,10 +105,10 @@ enum MenuBarRenderer {
                             title: "CPU",
                             value: MetricFormatter.compactPercent(latestCPU.total),
                             x: cursorX,
-                            width: cpuTextBlockWidth,
+                            width: percentBlockWidth,
                             palette: palette
                         )
-                        cursorX += cpuTextBlockWidth + labelGap
+                        cursorX += percentBlockWidth + labelGap
                     }
                     let graphRect = NSRect(
                         x: cursorX,
@@ -125,6 +126,15 @@ enum MenuBarRenderer {
 
                 if showMemory {
                     if showLabels {
+                        drawStackedLabel(
+                            title: "MEM",
+                            value: MetricFormatter.compactPercent(latestMem.usedFraction),
+                            x: cursorX,
+                            width: percentBlockWidth,
+                            palette: palette
+                        )
+                        cursorX += percentBlockWidth + memSubGap
+
                         drawMemoryReadout(
                             used: MetricFormatter.compactGB(latestMem.usedBytes),
                             free: MetricFormatter.compactGB(latestMem.freeBytes),
