@@ -8,11 +8,11 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "backgroundColor": "#f2f4f8",
+    "backgroundColor": "#F2F2F7",
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#f2f4f8"
+      "backgroundColor": "#F2F2F7"
     },
     "ios": {
       "bundleIdentifier": "com.kchengg1.perks",

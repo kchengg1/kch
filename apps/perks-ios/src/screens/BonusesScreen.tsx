@@ -16,6 +16,7 @@ import {
   CardSwatch,
   CollapsibleSection,
   FieldInput,
+  LargeTitleHeader,
   NUM_STYLE,
   SectionCard,
   useTabBarClearance,
@@ -239,13 +240,10 @@ export const BonusesScreen = React.memo(function BonusesScreen({
         <View style={styles.headerContainer}>
           {headerSlot}
 
-          <View style={styles.headerBlock}>
-            <Text style={styles.title}>Bonuses & referrals</Text>
-            <Text style={styles.subtitle}>
-              Shared referral links, issuer rules, and sign-up bonus eligibility from your card
-              history.
-            </Text>
-          </View>
+          <LargeTitleHeader
+            title="Bonuses"
+            eyebrow={`${data.bonuses.fiveTwentyFour}/24 status · ${data.bonuses.offers.length} offers`}
+          />
 
           <View style={styles.sectionBlock}>
             <View style={styles.filterHeader}>

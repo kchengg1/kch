@@ -627,6 +627,96 @@ export function SectionCard({
   return <View style={[styles.sectionCard, style]}>{children}</View>;
 }
 
+/** Borderless Apple HIG inset-grouped container for list rows (zero outer padding). */
+export function GroupedCard({
+  children,
+  style,
+}: {
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  return <View style={[styles.groupedCard, style]}>{children}</View>;
+}
+
+/** Authentic iOS Large Title header (34pt Bold) with optional date eyebrow and right icon cluster. */
+export function LargeTitleHeader({
+  title,
+  eyebrow,
+  right,
+}: {
+  title: string;
+  eyebrow?: string;
+  right?: React.ReactNode;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <View style={styles.largeHeaderWrap}>
+      <View style={styles.largeHeaderLeft}>
+        {eyebrow ? (
+          <Text style={styles.largeHeaderEyebrow} numberOfLines={1}>
+            {eyebrow.toUpperCase()}
+          </Text>
+        ) : null}
+        <Text style={styles.largeHeaderTitle} numberOfLines={1}>
+          {title}
+        </Text>
+      </View>
+      {right ? <View style={styles.largeHeaderRight}>{right}</View> : null}
+    </View>
+  );
+}
+
+/** iOS inset-grouped section header (13pt uppercase secondary label outside the card). */
+export function SectionHeader({
+  title,
+  trailing,
+  onTrailingPress,
+}: {
+  title: string;
+  trailing?: string;
+  onTrailingPress?: () => void;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <View style={styles.sectionHeaderWrap}>
+      <Text style={styles.sectionHeaderLabel} numberOfLines={1}>
+        {title.toUpperCase()}
+      </Text>
+      {trailing ? (
+        onTrailingPress ? (
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={() => {
+              tapHaptic();
+              onTrailingPress();
+            }}
+          >
+            <Text style={styles.sectionHeaderAction}>{trailing}</Text>
+          </Pressable>
+        ) : (
+          <Text style={[styles.sectionHeaderTrailing, NUM_STYLE]}>{trailing}</Text>
+        )
+      ) : null}
+    </View>
+  );
+}
+
+/** True iOS hairline row divider with optional left inset (default 16pt). */
+export function HairlineDivider({ inset = 16 }: { inset?: number }) {
+  const styles = useThemedStyles(makeStyles);
+  return <View style={[styles.hairlineDivider, inset > 0 && { marginLeft: inset }]} />;
+}
+
+/** Standard iOS disclosure indicator chevron. */
+export const DisclosureChevron = React.memo(function DisclosureChevron() {
+  const { colors } = useTheme();
+  return (
+    <AppIcon name="chevron.right" size={13} color={colors.faint} weight="semibold" fallback="›" />
+  );
+});
+
 export function CollapsibleSection({
   title,
   countLabel,
@@ -960,9 +1050,9 @@ const TABS: {
   {
     key: "overview",
     label: "Overview",
-    icon: "rectangle.grid.2x2",
-    activeIcon: "rectangle.grid.2x2.fill",
-    fallback: "⊞",
+    icon: "house",
+    activeIcon: "house.fill",
+    fallback: "⌂",
   },
   {
     key: "cards",
@@ -1391,27 +1481,79 @@ const makeStyles = (COLORS: ThemeColors) =>
     },
     sectionCard: {
       backgroundColor: COLORS.card,
-      borderRadius: 18,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: COLORS.border,
+      borderRadius: 16,
       padding: 16,
-      shadowColor: COLORS.shadow,
-      shadowOpacity: COLORS.isDark ? 0.24 : 0.055,
-      shadowRadius: COLORS.isDark ? 12 : 14,
-      shadowOffset: { width: 0, height: COLORS.isDark ? 4 : 3 },
-      elevation: 2,
+    },
+    groupedCard: {
+      backgroundColor: COLORS.card,
+      borderRadius: 16,
+      overflow: "hidden",
+    },
+    largeHeaderWrap: {
+      flexDirection: "row",
+      alignItems: "flex-end",
+      justifyContent: "space-between",
+      gap: 12,
+      paddingTop: 4,
+      paddingBottom: 2,
+    },
+    largeHeaderLeft: {
+      flex: 1,
+      gap: 2,
+    },
+    largeHeaderEyebrow: {
+      fontSize: 12,
+      fontWeight: "600",
+      letterSpacing: 0.6,
+      color: COLORS.muted,
+    },
+    largeHeaderTitle: {
+      fontSize: 34,
+      fontWeight: "700",
+      letterSpacing: -0.6,
+      color: COLORS.ink,
+      lineHeight: 40,
+    },
+    largeHeaderRight: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      paddingBottom: 4,
+    },
+    sectionHeaderWrap: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 6,
+      paddingTop: 4,
+      paddingBottom: 6,
+      gap: 8,
+    },
+    sectionHeaderLabel: {
+      fontSize: 12.5,
+      fontWeight: "600",
+      letterSpacing: 0.45,
+      color: COLORS.muted,
+      flexShrink: 1,
+    },
+    sectionHeaderAction: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: COLORS.primary,
+    },
+    sectionHeaderTrailing: {
+      fontSize: 12.5,
+      fontWeight: "500",
+      color: COLORS.muted,
+    },
+    hairlineDivider: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: COLORS.hairline,
     },
     collapsibleWrap: {
-      borderRadius: 18,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: COLORS.border,
+      borderRadius: 16,
       backgroundColor: COLORS.card,
       overflow: "hidden",
-      shadowColor: COLORS.shadow,
-      shadowOpacity: COLORS.isDark ? 0.2 : 0.045,
-      shadowRadius: 10,
-      shadowOffset: { width: 0, height: 2 },
-      elevation: 1,
     },
     collapsibleHeader: {
       minHeight: 48,
@@ -1426,10 +1568,10 @@ const makeStyles = (COLORS: ThemeColors) =>
       opacity: 0.65,
     },
     collapsibleTitle: {
-      fontSize: 14.5,
+      fontSize: 16,
       fontWeight: "600",
       color: COLORS.ink,
-      letterSpacing: -0.1,
+      letterSpacing: -0.25,
       flex: 1,
     },
     collapsibleRight: {
@@ -1444,7 +1586,7 @@ const makeStyles = (COLORS: ThemeColors) =>
       paddingVertical: 2,
     },
     collapsibleCount: {
-      fontSize: 12,
+      fontSize: 13,
       fontWeight: "600",
       color: COLORS.muted,
       fontVariant: ["tabular-nums"],
@@ -1459,20 +1601,20 @@ const makeStyles = (COLORS: ThemeColors) =>
       gap: 6,
     },
     fieldLabel: {
-      fontSize: 12.5,
+      fontSize: 13,
       fontWeight: "600",
       color: COLORS.muted,
-      letterSpacing: 0.1,
+      letterSpacing: -0.05,
     },
     input: {
       minHeight: 44,
       borderWidth: 1,
-      borderColor: COLORS.border,
+      borderColor: "transparent",
       borderRadius: 12,
       backgroundColor: COLORS.subtle,
-      paddingHorizontal: 13,
+      paddingHorizontal: 14,
       paddingVertical: 10,
-      fontSize: 15,
+      fontSize: 16,
       color: COLORS.ink,
     },
     inputFocused: {
@@ -1484,14 +1626,14 @@ const makeStyles = (COLORS: ThemeColors) =>
       textAlignVertical: "top",
     },
     fieldHint: {
-      fontSize: 12,
+      fontSize: 12.5,
       color: COLORS.muted,
     },
     searchBox: {
       flexDirection: "row",
       alignItems: "center",
       gap: 8,
-      minHeight: 42,
+      minHeight: 40,
       paddingHorizontal: 12,
       borderRadius: 12,
       backgroundColor: COLORS.subtle,
@@ -1504,47 +1646,48 @@ const makeStyles = (COLORS: ThemeColors) =>
     },
     searchTextInput: {
       flex: 1,
-      fontSize: 15,
+      fontSize: 16,
       color: COLORS.ink,
-      paddingVertical: 8,
+      paddingVertical: 7,
     },
     segmentWrap: {
       position: "relative",
       flexDirection: "row",
       backgroundColor: COLORS.subtle,
-      borderRadius: 13,
-      padding: 3,
+      borderRadius: 10,
+      padding: 2.5,
     },
     segmentThumb: {
       position: "absolute",
-      top: 3,
-      bottom: 3,
-      left: 3,
-      borderRadius: 10,
-      backgroundColor: COLORS.card,
-      shadowColor: COLORS.shadow,
-      shadowOpacity: COLORS.isDark ? 0.35 : 0.1,
-      shadowRadius: 5,
-      shadowOffset: { width: 0, height: 1.5 },
+      top: 2.5,
+      bottom: 2.5,
+      left: 2.5,
+      borderRadius: 8,
+      backgroundColor: COLORS.isDark ? "#3A3A3C" : "#FFFFFF",
+      shadowColor: "#000000",
+      shadowOpacity: COLORS.isDark ? 0.35 : 0.12,
+      shadowRadius: 4,
+      shadowOffset: { width: 0, height: 1 },
       elevation: 2,
     },
     segmentBtn: {
       flex: 1,
-      minHeight: 35,
+      minHeight: 33,
       alignItems: "center",
       justifyContent: "center",
-      borderRadius: 10,
+      borderRadius: 8,
       paddingHorizontal: 8,
       zIndex: 1,
     },
     segmentLabel: {
-      fontSize: 13,
-      fontWeight: "600",
+      fontSize: 13.5,
+      fontWeight: "500",
       color: COLORS.muted,
+      letterSpacing: -0.1,
     },
     segmentLabelActive: {
       color: COLORS.ink,
-      fontWeight: "700",
+      fontWeight: "600",
     },
     toastWrap: {
       position: "absolute",

@@ -16,8 +16,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Badge,
   Button,
-  CardSwatch,
-  CardWalletHeader,
   CollapsibleSection,
   FieldInput,
   Meter,
@@ -28,6 +26,7 @@ import {
   useThemedStyles,
   type ThemeColors,
 } from "../components/ui";
+import { WalletCardFace } from "../components/WalletCard";
 import {
   CADENCE_OPTIONS,
   centsToInputDollars,
@@ -503,7 +502,6 @@ export const CardDetailModal = React.memo(function CardDetailModal({
           subtitle={`${card.annualFeeCents > 0 ? `${formatCents(card.annualFeeCents)}/yr` : "No fee"}${
             card.nextFeeOn ? ` · Renews ${formatDate(card.nextFeeOn, today)}` : ""
           }`}
-          leading={<CardSwatch style={card.style} size="md" />}
           onClose={onClose}
         />
 
@@ -516,15 +514,7 @@ export const CardDetailModal = React.memo(function CardDetailModal({
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.heroCardFrame}>
-            <CardWalletHeader
-              cardStyle={card.style}
-              issuer={`${card.issuer || "Card"}${card.business ? " · Business" : ""}`}
-              name={card.name}
-              feeLabel={
-                card.annualFeeCents > 0 ? `${formatCents(card.annualFeeCents)}/yr` : "$0/yr"
-              }
-              closed={card.closed}
-            />
+            <WalletCardFace card={card} />
           </View>
           <SectionCard style={styles.summaryStrip}>
             <View style={styles.summaryItem}>
@@ -1012,10 +1002,9 @@ const makeStyles = (COLORS: ThemeColors) =>
     },
     heroCardFrame: {
       borderRadius: 18,
-      overflow: "hidden",
       shadowColor: COLORS.shadow,
-      shadowOpacity: COLORS.isDark ? 0.4 : 0.16,
-      shadowRadius: 16,
+      shadowOpacity: COLORS.isDark ? 0.45 : 0.18,
+      shadowRadius: 18,
       shadowOffset: { width: 0, height: 8 },
       elevation: 6,
     },
