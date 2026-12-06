@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -8,24 +11,33 @@ import {
   Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
+  AppIcon,
   Badge,
   Button,
   CardSwatch,
-  CardWalletHeader,
   CollapsibleSection,
+  DisclosureChevron,
   FieldInput,
+  GroupedCard,
+  HairlineDivider,
+  IconButton,
+  LargeTitleHeader,
   Meter,
+  ModalSheetHeader,
   NUM_STYLE,
   ScalePressable,
   SearchInput,
   SectionCard,
+  SectionHeader,
   SegmentedBar,
   useTabBarClearance,
   useTheme,
   useThemedStyles,
   type ThemeColors,
 } from "../components/ui";
+import { WalletCardStack } from "../components/WalletCard";
 import { CATEGORIES, classify, EARN_REVIEWED, rankCards } from "../lib/earn";
 import { centsToInputDollars, formatCents, formatCpp, formatDate } from "../lib/format";
 import { tapHaptic } from "../lib/haptics";
@@ -39,84 +51,83 @@ import type {
 import { BonusesScreen } from "./BonusesScreen";
 
 const SUB_TABS: { key: CardsSubTabKey; label: string }[] = [
-  { key: "cards", label: "My cards" },
+  { key: "cards", label: "Wallet" },
   { key: "pick", label: "Which card?" },
-  { key: "bonuses", label: "Bonuses & links" },
+  { key: "bonuses", label: "Bonuses" },
 ];
 
-const CardListItem = React.memo(function CardListItem({
+type AddSheetTab = "catalog" | "custom" | "import";
+const ADD_SHEET_TABS: { key: AddSheetTab; label: string }[] = [
+  { key: "catalog", label: "Catalog" },
+  { key: "custom", label: "Custom" },
+  { key: "import", label: "Import" },
+];
+
+/** Copilot-style compact inset-grouped row for List view and Closed cards. */
+const CompactCardRow = React.memo(function CompactCardRow({
   card,
   today,
-  walletCard = false,
   onOpenCard,
 }: {
   card: MobileCard;
   today: string;
-  walletCard?: boolean;
   onOpenCard: (cardId: string) => void;
 }) {
+  const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
-  const feeLabel = card.annualFeeCents > 0 ? `${formatCents(card.annualFeeCents)}/yr` : "$0/yr";
-  const issuerLine = `${card.issuer || "Card"}${card.business ? " · Business" : ""}`;
+  const feeLabel = card.annualFeeCents > 0 ? `${formatCents(card.annualFeeCents)}/yr` : "No fee";
+  const hasCredits = !card.closed && card.availableCents > 0;
 
   return (
-    <ScalePressable
-      haptic
-      scaleTo={0.985}
-      onPress={() => onOpenCard(card.id)}
-      style={walletCard ? styles.walletItem : styles.cardItem}
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => {
+        tapHaptic();
+        onOpenCard(card.id);
+      }}
+      style={({ pressed }) => [styles.compactRow, pressed && styles.rowPressed]}
     >
-      {walletCard ? (
-        <CardWalletHeader
-          cardStyle={card.style}
-          issuer={issuerLine}
-          name={card.name}
-          feeLabel={feeLabel}
-          closed={card.closed}
-        />
-      ) : (
-        <View style={styles.cardTopRow}>
-          <View style={styles.cardIdentity}>
-            <CardSwatch style={card.style} size="md" />
-            <View style={styles.flexShrink}>
-              <Text style={styles.cardName}>{card.name}</Text>
-              <Text style={styles.cardSub}>
-                {issuerLine}
-                {card.openedOn ? ` · Opened ${formatDate(card.openedOn, today)}` : ""}
-              </Text>
-            </View>
-          </View>
-          <Text style={[styles.feeLabel, NUM_STYLE]}>{feeLabel}</Text>
+      <CardSwatch style={card.style} size="md" />
+      <View style={styles.compactBody}>
+        <View style={styles.compactTopLine}>
+          <Text style={styles.compactName} numberOfLines={1}>
+            {card.name}
+          </Text>
+          <Text style={[styles.compactAmount, NUM_STYLE]} numberOfLines={1}>
+            {hasCredits ? formatCents(card.capturedCents) : feeLabel}
+          </Text>
         </View>
-      )}
 
-      <View style={walletCard ? styles.walletBody : styles.cardBodyFlat}>
-        {!card.closed && card.availableCents > 0 ? (
-          <View style={styles.meterWrap}>
-            <View style={styles.meterFoot}>
-              <Text style={[styles.cardSub, NUM_STYLE]}>
-                <Text style={styles.capturedStrong}>{formatCents(card.capturedCents)}</Text> of{" "}
-                {formatCents(card.availableCents)} used
-              </Text>
-              {card.breakEven ? (
-                <Badge
-                  label={`${card.breakEven.pct}% · ${
+        <View style={styles.compactSubLine}>
+          <Text style={[styles.compactSub, NUM_STYLE]} numberOfLines={1}>
+            {card.closed
+              ? `${card.issuer || "Card"} · Closed`
+              : hasCredits
+                ? `of ${formatCents(card.availableCents)} · ${feeLabel}`
+                : `${card.issuer || "Card"}${card.openedOn ? ` · ${formatDate(card.openedOn, today)}` : ""}`}
+          </Text>
+          {!card.closed && card.breakEven ? (
+            <Text
+              style={[
+                styles.compactStatus,
+                NUM_STYLE,
+                {
+                  color:
                     card.breakEven.state === "covered"
-                      ? "Covered"
-                      : card.breakEven.state === "on-pace"
-                        ? "On pace"
-                        : "Behind"
-                  }`}
-                  tone={
-                    card.breakEven.state === "covered"
-                      ? "green"
+                      ? colors.greenInk
                       : card.breakEven.state === "behind"
-                        ? "amber"
-                        : "neutral"
-                  }
-                />
-              ) : null}
-            </View>
+                        ? colors.amberInk
+                        : colors.muted,
+                },
+              ]}
+            >
+              {card.breakEven.state === "covered" ? "Covered" : `${card.breakEven.pct}%`}
+            </Text>
+          ) : null}
+        </View>
+
+        {hasCredits ? (
+          <View style={styles.compactMeterWrap}>
             <Meter
               value={card.capturedCents}
               max={card.availableCents}
@@ -125,34 +136,15 @@ const CardListItem = React.memo(function CardListItem({
             />
           </View>
         ) : null}
-
-        <View style={styles.badgeWrap}>
-          {!card.closed && card.catalogUpdates.count > 0 ? (
-            <Badge
-              label={`${card.catalogUpdates.count} catalog update${card.catalogUpdates.count === 1 ? "" : "s"}`}
-              tone="amber"
-            />
-          ) : null}
-          {card.msr && card.msr.state === "active" ? (
-            <Badge label={`Bonus: ${formatCents(card.msr.leftCents)} left`} tone="amber" />
-          ) : null}
-          {card.msr && card.msr.state === "met" ? (
-            <Badge label="Bonus spend met" tone="green" />
-          ) : null}
-          {card.nextFeeOn && !card.closed ? (
-            <Badge label={`Fee ${formatDate(card.nextFeeOn, today)}`} tone="neutral" />
-          ) : null}
-          {card.closed ? <Badge label="Closed" tone="neutral" /> : null}
-        </View>
       </View>
-    </ScalePressable>
+      <DisclosureChevron />
+    </Pressable>
   );
 });
 
 const WhichCardPane = React.memo(function WhichCardPane({
   data,
   refreshing,
-  headerSlot,
   onRefresh,
   onOpenCard,
   onNavigateTab,
@@ -160,7 +152,6 @@ const WhichCardPane = React.memo(function WhichCardPane({
 }: {
   data: MobileBootstrap;
   refreshing: boolean;
-  headerSlot?: React.ReactNode;
   onRefresh: () => void;
   onOpenCard: (cardId: string) => void;
   onNavigateTab: (tab: TabKey) => void;
@@ -204,130 +195,138 @@ const WhichCardPane = React.memo(function WhichCardPane({
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
-      {headerSlot}
-
-      <View style={styles.headerBlock}>
-        <Text style={styles.title}>Which card?</Text>
-        <Text style={styles.subtitle}>
-          Type a merchant or pick a spending category to rank your open cards by estimated return.
-        </Text>
-      </View>
+      <LargeTitleHeader title="Which card?" />
 
       {openCards.length === 0 ? (
-        <SectionCard style={styles.panelGap}>
-          <Text style={styles.cardSub}>
-            Add at least one open card from the catalog to compare earn rates across categories.
-          </Text>
+        <SectionCard style={styles.emptyCard}>
+          <Text style={styles.emptyTitle}>No open cards yet</Text>
           <Button label="Add a card" size="sm" icon="plus" onPress={onAddFirstCard} />
         </SectionCard>
       ) : (
         <>
-          <SectionCard style={styles.panelGap}>
-            <Text style={styles.searchLabel}>Merchant or category</Text>
-            <SearchInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Whole Foods, Hyatt, Costco, dining, flights..."
-            />
-            <View style={styles.catGrid}>
-              {CATEGORIES.map((cat) => {
-                const active =
-                  trimmed.toLowerCase() === cat.label.toLowerCase() ||
-                  (!trimmed && cat.id === "other");
-                return (
-                  <Pressable
-                    key={cat.id}
-                    onPress={() => {
-                      tapHaptic();
-                      setQuery(cat.label);
-                    }}
-                    style={[styles.catChip, active && styles.catChipActive]}
-                  >
-                    <Text style={[styles.catChipText, active && styles.catChipTextActive]}>
-                      {cat.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </SectionCard>
+          <SearchInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Merchant or category (Hyatt, Costco, dining…)"
+          />
 
-          {matchingOffers.length > 0 ? (
-            <SectionCard style={styles.offerAlertCard}>
-              <Text style={styles.offerAlertTitle}>Saved card offers matching “{trimmed}”</Text>
-              {matchingOffers.map((o) => (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.catScroll}
+          >
+            {CATEGORIES.map((cat) => {
+              const active =
+                trimmed.toLowerCase() === cat.label.toLowerCase() ||
+                (!trimmed && cat.id === "other");
+              return (
                 <Pressable
-                  key={o.key}
-                  onPress={() => onNavigateTab("offers")}
-                  style={styles.offerAlertRow}
+                  key={cat.id}
+                  onPress={() => {
+                    tapHaptic();
+                    setQuery(cat.label);
+                  }}
+                  style={[styles.catChip, active && styles.catChipActive]}
                 >
-                  <Text style={styles.offerAlertText}>
-                    {o.merchant}: {o.details} →
+                  <Text style={[styles.catChipText, active && styles.catChipTextActive]}>
+                    {cat.label}
                   </Text>
                 </Pressable>
-              ))}
-            </SectionCard>
+              );
+            })}
+          </ScrollView>
+
+          {matchingOffers.length > 0 ? (
+            <View style={styles.sectionGroup}>
+              <SectionHeader title={`Saved offers · ${trimmed}`} />
+              <GroupedCard>
+                {matchingOffers.map((o, idx) => (
+                  <React.Fragment key={o.key}>
+                    {idx > 0 ? <HairlineDivider inset={16} /> : null}
+                    <Pressable
+                      onPress={() => {
+                        tapHaptic();
+                        onNavigateTab("offers");
+                      }}
+                      style={({ pressed }) => [styles.offerBannerRow, pressed && styles.rowPressed]}
+                    >
+                      <AppIcon name="tag.fill" size={14} color={colors.greenFill} />
+                      <View style={styles.flexShrink}>
+                        <Text style={styles.offerBannerTitle} numberOfLines={1}>
+                          {o.merchant}
+                        </Text>
+                        <Text style={styles.compactSub} numberOfLines={1}>
+                          {o.details}
+                        </Text>
+                      </View>
+                      <DisclosureChevron />
+                    </Pressable>
+                  </React.Fragment>
+                ))}
+              </GroupedCard>
+            </View>
           ) : null}
 
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>
-              Ranked for {categoryLabel}
-              {target.chain ? ` (${target.chain})` : ""}
-            </Text>
-            <Text style={[styles.cardSub, NUM_STYLE]}>{picks.length} cards</Text>
-          </View>
+          <View style={styles.sectionGroup}>
+            <SectionHeader
+              title={`${categoryLabel}${target.chain ? ` · ${target.chain}` : ""}`}
+              trailing={`${picks.length} cards`}
+            />
 
-          {picks.length === 0 ? (
-            <SectionCard>
-              <Text style={styles.cardSub}>
-                None of your open cards are linked to a built-in catalog template yet. Open a card
-                and sync its template to rank earn rates.
-              </Text>
-            </SectionCard>
-          ) : (
-            <View style={styles.cardStack}>
-              {picks.map((p, idx) => {
-                const card = cardById.get(p.cardId);
-                return (
-                  <Pressable
-                    key={p.cardId}
-                    accessibilityRole="button"
-                    onPress={() => {
-                      tapHaptic();
-                      onOpenCard(p.cardId);
-                    }}
-                  >
-                    <SectionCard style={styles.pickCard}>
-                      <View style={styles.cardTopRow}>
-                        <View style={styles.cardIdentity}>
-                          {card ? <CardSwatch style={card.style} size="md" /> : null}
-                          <View style={styles.flexShrink}>
-                            <Text style={styles.cardName}>{p.cardName}</Text>
-                            <Text style={[styles.cardSub, NUM_STYLE]}>
-                              {Number(p.x.toFixed(2))}x {p.currency}
-                              {p.currency !== "Cash back"
-                                ? ` · valued at ${formatCpp(p.centsPerPoint)}`
-                                : ""}
+            {picks.length === 0 ? (
+              <SectionCard>
+                <Text style={styles.compactSub}>
+                  Link a card to a built-in template in card details to rank earn rates.
+                </Text>
+              </SectionCard>
+            ) : (
+              <GroupedCard>
+                {picks.map((p, idx) => {
+                  const card = cardById.get(p.cardId);
+                  return (
+                    <React.Fragment key={p.cardId}>
+                      {idx > 0 ? <HairlineDivider inset={74} /> : null}
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => {
+                          tapHaptic();
+                          onOpenCard(p.cardId);
+                        }}
+                        style={({ pressed }) => [styles.pickRow, pressed && styles.rowPressed]}
+                      >
+                        {card ? <CardSwatch style={card.style} size="md" /> : null}
+                        <View style={styles.flexShrink}>
+                          <Text style={styles.compactName} numberOfLines={1}>
+                            {p.cardName}
+                          </Text>
+                          <Text style={[styles.compactSub, NUM_STYLE]} numberOfLines={1}>
+                            {Number(p.x.toFixed(2))}x {p.currency}
+                            {p.currency !== "Cash back" ? ` · ${formatCpp(p.centsPerPoint)}` : ""}
+                          </Text>
+                          {p.note ? (
+                            <Text style={styles.pickNote} numberOfLines={1}>
+                              {p.note}
                             </Text>
-                          </View>
+                          ) : null}
                         </View>
-                        <Badge label={`~${p.returnPct}%`} tone={idx === 0 ? "green" : "neutral"} />
-                      </View>
-                      {p.note ? <Text style={styles.pickNote}>{p.note}</Text> : null}
-                      {p.portal ? <Text style={styles.portalNote}>Portal: {p.portal}</Text> : null}
-                      {p.rotating ? (
-                        <Badge label="Has rotating 5% quarterly categories" tone="amber" />
-                      ) : null}
-                    </SectionCard>
-                  </Pressable>
-                );
-              })}
-            </View>
-          )}
+                        <View style={styles.pickRight}>
+                          <Badge
+                            label={`~${p.returnPct}%`}
+                            tone={idx === 0 ? "green" : "neutral"}
+                          />
+                          <DisclosureChevron />
+                        </View>
+                      </Pressable>
+                    </React.Fragment>
+                  );
+                })}
+              </GroupedCard>
+            )}
+          </View>
         </>
       )}
 
-      <Text style={styles.footNote}>Earn rates last reviewed {formatDate(EARN_REVIEWED)}.</Text>
+      <Text style={styles.footNote}>Earn rates reviewed {formatDate(EARN_REVIEWED)}</Text>
     </ScrollView>
   );
 });
@@ -359,11 +358,14 @@ export const CardsScreen = React.memo(function CardsScreen({
   onOpenCatchUp: () => void;
   onNavigateTab: (tab: TabKey) => void;
 }) {
+  const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const tabBarClearance = useTabBarClearance();
-  const [panel, setPanel] = useState<"none" | "add" | "import">("none");
-  const [addMode, setAddMode] = useState<"catalog" | "custom">("catalog");
+
+  const [viewMode, setViewMode] = useState<"wallet" | "list">("wallet");
+  const [addSheetOpen, setAddSheetOpen] = useState(false);
+  const [addSheetTab, setAddSheetTab] = useState<AddSheetTab>("catalog");
   const [catalogFilter, setCatalogFilter] = useState("");
   const [selectedTemplate, setSelectedTemplate] = useState<string>(data.catalog[0]?.key ?? "");
   const [customName, setCustomName] = useState("");
@@ -385,7 +387,8 @@ export const CardsScreen = React.memo(function CardsScreen({
 
   const handleAddFirstCard = useCallback(() => {
     onSubTabChange("cards");
-    setPanel("add");
+    setAddSheetTab("catalog");
+    setAddSheetOpen(true);
   }, [onSubTabChange]);
 
   const openCards = useMemo(() => data.cards.filter((c) => !c.closed), [data.cards]);
@@ -401,7 +404,7 @@ export const CardsScreen = React.memo(function CardsScreen({
 
   async function submitAddCard() {
     const payload: MobileActionPayload =
-      addMode === "catalog"
+      addSheetTab === "catalog"
         ? {
             type: "card.add",
             template: selectedTemplate,
@@ -418,7 +421,7 @@ export const CardsScreen = React.memo(function CardsScreen({
           };
 
     const newCardId = await onAction(payload, "card.add");
-    setPanel("none");
+    setAddSheetOpen(false);
     setCustomName("");
     setCustomIssuer("");
     setAnnualFee("");
@@ -442,7 +445,7 @@ export const CardsScreen = React.memo(function CardsScreen({
           importantForAccessibility={subTab === "cards" ? "auto" : "no-hide-descendants"}
         >
           <ScrollView
-            contentContainerStyle={[styles.content, { paddingBottom: tabBarClearance + 18 }]}
+            contentContainerStyle={[styles.content, { paddingBottom: tabBarClearance + 22 }]}
             refreshControl={
               <RefreshControl
                 refreshing={subTab === "cards" && refreshing}
@@ -453,195 +456,71 @@ export const CardsScreen = React.memo(function CardsScreen({
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
-            <View style={styles.headerRow}>
-              <View style={styles.flexShrink}>
-                <Text style={styles.title}>Cards</Text>
-                <Text style={styles.subtitle}>
-                  {openCards.length} open
-                  {closedCards.length > 0 ? ` · ${closedCards.length} closed` : ""}
-                </Text>
-              </View>
-              <View style={styles.buttonRow}>
-                <Button
-                  label={panel === "add" ? "Close" : "Add card"}
-                  size="sm"
-                  icon={panel === "add" ? undefined : "plus"}
-                  variant={panel === "add" ? "secondary" : "primary"}
-                  onPress={() => setPanel(panel === "add" ? "none" : "add")}
-                />
-                <Button
-                  label={panel === "import" ? "Close" : "Import"}
-                  size="sm"
-                  variant="secondary"
-                  onPress={() => setPanel(panel === "import" ? "none" : "import")}
-                />
-                <Button label="Catch up" size="sm" variant="secondary" onPress={onOpenCatchUp} />
-              </View>
-            </View>
-
-            {panel === "add" ? (
-              <SectionCard style={styles.panelGap}>
-                <View style={styles.modeSwitch}>
-                  <Pressable
-                    onPress={() => setAddMode("catalog")}
-                    style={[styles.modeBtn, addMode === "catalog" && styles.modeBtnActive]}
-                  >
-                    <Text style={[styles.modeText, addMode === "catalog" && styles.modeTextActive]}>
-                      Built-in card
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => setAddMode("custom")}
-                    style={[styles.modeBtn, addMode === "custom" && styles.modeBtnActive]}
-                  >
-                    <Text style={[styles.modeText, addMode === "custom" && styles.modeTextActive]}>
-                      Custom card
-                    </Text>
-                  </Pressable>
-                </View>
-
-                {addMode === "catalog" ? (
-                  <>
-                    <FieldInput
-                      label="Search built-in cards"
-                      value={catalogFilter}
-                      onChangeText={setCatalogFilter}
-                      placeholder="Platinum, Sapphire, Venture X..."
-                    />
-                    <View style={styles.templateList}>
-                      {filteredCatalog.slice(0, 14).map((t) => {
-                        const active = t.key === selectedTemplate;
-                        return (
-                          <Pressable
-                            key={t.key}
-                            onPress={() => {
-                              tapHaptic();
-                              setSelectedTemplate(t.key);
-                              setAnnualFee(centsToInputDollars(t.annualFeeCents));
-                            }}
-                            style={[styles.templateRow, active && styles.templateRowActive]}
-                          >
-                            <CardSwatch style={t.style} />
-                            <View style={styles.flexShrink}>
-                              <Text style={styles.templateName}>{t.name}</Text>
-                              <Text style={styles.cardSub}>
-                                {t.issuer} · {formatCents(t.annualFeeCents)}/yr
-                              </Text>
-                            </View>
-                            <Text style={styles.radioMark}>{active ? "●" : "○"}</Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  </>
-                ) : (
-                  <>
-                    <FieldInput
-                      label="Card name"
-                      value={customName}
-                      onChangeText={setCustomName}
-                      placeholder="Bilt Palladium"
-                    />
-                    <FieldInput
-                      label="Issuer"
-                      value={customIssuer}
-                      onChangeText={setCustomIssuer}
-                      placeholder="Chase, Amex, Citi..."
-                    />
-                    <View style={styles.switchRow}>
-                      <Text style={styles.switchLabel}>Business card</Text>
-                      <Switch value={business} onValueChange={setBusiness} />
-                    </View>
-                  </>
-                )}
-
-                <View style={styles.twoCol}>
-                  <View style={styles.flexShrink}>
-                    <FieldInput
-                      label="Opened date (optional)"
-                      value={openedOn}
-                      onChangeText={setOpenedOn}
-                      placeholder="YYYY-MM-DD"
-                      autoCapitalize="none"
-                    />
-                  </View>
-                  <View style={styles.flexShrink}>
-                    <FieldInput
-                      label="Annual fee ($)"
-                      value={annualFee}
-                      onChangeText={setAnnualFee}
-                      placeholder="95"
-                      keyboardType="decimal-pad"
-                    />
-                  </View>
-                </View>
-
-                <Button
-                  label="Add card"
-                  loading={busyKey === "card.add"}
-                  onPress={() => void submitAddCard()}
-                />
-              </SectionCard>
-            ) : null}
-
-            {panel === "import" ? (
-              <SectionCard style={styles.panelGap}>
-                <FieldInput
-                  label="Paste rows from your card spreadsheet"
-                  value={sheetText}
-                  onChangeText={setSheetText}
-                  multiline
-                  placeholder={
-                    "Amex Platinum\t2024-03-12\t$695\nChase Sapphire Preferred\t2023-08-01\t$95"
-                  }
-                  hint="Tab- or comma-separated lines with card name, open date, annual fee, or closed status."
-                />
-                <Button
-                  label="Import cards"
-                  loading={busyKey === "card.importSheet"}
-                  onPress={() =>
-                    void onAction(
-                      { type: "card.importSheet", sheet: sheetText },
-                      "card.importSheet",
-                    ).then(() => {
-                      setSheetText("");
-                      setPanel("none");
-                    })
-                  }
-                />
-              </SectionCard>
-            ) : null}
+            <LargeTitleHeader
+              title="Wallet"
+              eyebrow={`${openCards.length} open${closedCards.length > 0 ? ` · ${closedCards.length} closed` : ""}`}
+              right={
+                <>
+                  <IconButton
+                    icon={viewMode === "wallet" ? "list.bullet" : "rectangle.stack"}
+                    label={viewMode === "wallet" ? "Switch to list view" : "Switch to wallet stack"}
+                    onPress={() => setViewMode((v) => (v === "wallet" ? "list" : "wallet"))}
+                  />
+                  <IconButton
+                    icon="tray.and.arrow.down"
+                    label="Import statement"
+                    onPress={onOpenCatchUp}
+                  />
+                  <IconButton
+                    icon="plus"
+                    label="Add card"
+                    tone="primary"
+                    onPress={() => {
+                      setAddSheetTab("catalog");
+                      setAddSheetOpen(true);
+                    }}
+                  />
+                </>
+              }
+            />
 
             {openCards.length === 0 ? (
-              <SectionCard>
-                <Text style={styles.cardSub}>
-                  No open cards yet. Tap Add card above to pick from {data.catalog.length} built-in
-                  templates.
+              <SectionCard style={styles.emptyCard}>
+                <Text style={styles.emptyTitle}>Your wallet is empty</Text>
+                <Text style={styles.compactSub}>
+                  Pick from {data.catalog.length} built-in card templates or paste a sheet.
                 </Text>
+                <Button
+                  label="Add your first card"
+                  icon="plus"
+                  onPress={() => {
+                    setAddSheetTab("catalog");
+                    setAddSheetOpen(true);
+                  }}
+                />
               </SectionCard>
+            ) : viewMode === "wallet" ? (
+              <WalletCardStack cards={openCards} onOpenCard={onOpenCard} />
             ) : (
-              <View style={styles.cardStack}>
-                {openCards.map((card) => (
-                  <SectionCard key={card.id} style={styles.walletSectionCard}>
-                    <CardListItem
-                      card={card}
-                      today={data.today}
-                      walletCard
-                      onOpenCard={onOpenCard}
-                    />
-                  </SectionCard>
+              <GroupedCard>
+                {openCards.map((card, idx) => (
+                  <React.Fragment key={card.id}>
+                    {idx > 0 ? <HairlineDivider inset={74} /> : null}
+                    <CompactCardRow card={card} today={data.today} onOpenCard={onOpenCard} />
+                  </React.Fragment>
                 ))}
-              </View>
+              </GroupedCard>
             )}
 
             {closedCards.length > 0 ? (
               <CollapsibleSection title="Closed cards" countLabel={`${closedCards.length}`}>
                 {() => (
-                  <View style={styles.closedStack}>
+                  <View style={styles.closedList}>
                     {closedCards.map((card, idx) => (
-                      <View key={card.id} style={idx > 0 ? styles.rowDivider : undefined}>
-                        <CardListItem card={card} today={data.today} onOpenCard={onOpenCard} />
-                      </View>
+                      <React.Fragment key={card.id}>
+                        {idx > 0 ? <HairlineDivider inset={58} /> : null}
+                        <CompactCardRow card={card} today={data.today} onOpenCard={onOpenCard} />
+                      </React.Fragment>
                     ))}
                   </View>
                 )}
@@ -649,7 +528,7 @@ export const CardsScreen = React.memo(function CardsScreen({
             ) : null}
 
             <Text style={styles.footNote}>
-              Built-in card benefits last reviewed {formatDate(data.catalogReviewed)}.
+              Card catalog reviewed {formatDate(data.catalogReviewed)}
             </Text>
           </ScrollView>
         </View>
@@ -690,6 +569,163 @@ export const CardsScreen = React.memo(function CardsScreen({
           </View>
         ) : null}
       </View>
+
+      {/* Native iOS sheet for adding a card or importing a spreadsheet */}
+      <Modal
+        visible={addSheetOpen}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setAddSheetOpen(false)}
+      >
+        <KeyboardAvoidingView
+          style={[styles.sheetRoot, { paddingTop: Platform.OS === "android" ? insets.top : 0 }]}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          <ModalSheetHeader
+            title="Add Card"
+            onClose={() => setAddSheetOpen(false)}
+            closeLabel="Cancel"
+          />
+
+          <ScrollView
+            contentContainerStyle={[
+              styles.sheetContent,
+              { paddingBottom: Math.max(insets.bottom + 24, 32) },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <SegmentedBar<AddSheetTab>
+              options={ADD_SHEET_TABS}
+              value={addSheetTab}
+              onChange={setAddSheetTab}
+            />
+
+            {addSheetTab === "import" ? (
+              <SectionCard style={styles.panelGap}>
+                <FieldInput
+                  label="Paste spreadsheet rows"
+                  value={sheetText}
+                  onChangeText={setSheetText}
+                  multiline
+                  placeholder={
+                    "Amex Platinum\t2024-03-12\t$695\nChase Sapphire Preferred\t2023-08-01\t$95"
+                  }
+                  hint="Tab- or comma-separated lines with card name, open date, and annual fee."
+                />
+                <Button
+                  label="Import cards"
+                  loading={busyKey === "card.importSheet"}
+                  onPress={() =>
+                    void onAction(
+                      { type: "card.importSheet", sheet: sheetText },
+                      "card.importSheet",
+                    ).then(() => {
+                      setSheetText("");
+                      setAddSheetOpen(false);
+                    })
+                  }
+                />
+              </SectionCard>
+            ) : (
+              <>
+                {addSheetTab === "catalog" ? (
+                  <>
+                    <SearchInput
+                      value={catalogFilter}
+                      onChangeText={setCatalogFilter}
+                      placeholder="Search Platinum, Sapphire, Venture X…"
+                    />
+                    <GroupedCard>
+                      {filteredCatalog.slice(0, 14).map((t, idx) => {
+                        const active = t.key === selectedTemplate;
+                        return (
+                          <React.Fragment key={t.key}>
+                            {idx > 0 ? <HairlineDivider inset={62} /> : null}
+                            <ScalePressable
+                              haptic
+                              scaleTo={0.99}
+                              onPress={() => {
+                                setSelectedTemplate(t.key);
+                                setAnnualFee(centsToInputDollars(t.annualFeeCents));
+                              }}
+                              style={[styles.templateRow, active && styles.templateRowActive]}
+                            >
+                              <CardSwatch style={t.style} />
+                              <View style={styles.flexShrink}>
+                                <Text style={styles.templateName} numberOfLines={1}>
+                                  {t.name}
+                                </Text>
+                                <Text style={[styles.compactSub, NUM_STYLE]} numberOfLines={1}>
+                                  {t.issuer} · {formatCents(t.annualFeeCents)}/yr
+                                </Text>
+                              </View>
+                              {active ? (
+                                <AppIcon
+                                  name="checkmark.circle.fill"
+                                  size={20}
+                                  color={colors.primary}
+                                />
+                              ) : null}
+                            </ScalePressable>
+                          </React.Fragment>
+                        );
+                      })}
+                    </GroupedCard>
+                  </>
+                ) : (
+                  <SectionCard style={styles.panelGap}>
+                    <FieldInput
+                      label="Card name"
+                      value={customName}
+                      onChangeText={setCustomName}
+                      placeholder="Bilt Palladium"
+                    />
+                    <FieldInput
+                      label="Issuer"
+                      value={customIssuer}
+                      onChangeText={setCustomIssuer}
+                      placeholder="Chase, Amex, Citi…"
+                    />
+                    <View style={styles.switchRow}>
+                      <Text style={styles.switchLabel}>Business card</Text>
+                      <Switch value={business} onValueChange={setBusiness} />
+                    </View>
+                  </SectionCard>
+                )}
+
+                <SectionCard style={styles.panelGap}>
+                  <View style={styles.twoCol}>
+                    <View style={styles.flexShrink}>
+                      <FieldInput
+                        label="Opened (optional)"
+                        value={openedOn}
+                        onChangeText={setOpenedOn}
+                        placeholder="YYYY-MM-DD"
+                        autoCapitalize="none"
+                      />
+                    </View>
+                    <View style={styles.flexShrink}>
+                      <FieldInput
+                        label="Annual fee ($)"
+                        value={annualFee}
+                        onChangeText={setAnnualFee}
+                        placeholder="95"
+                        keyboardType="decimal-pad"
+                      />
+                    </View>
+                  </View>
+                  <Button
+                    label="Add card"
+                    loading={busyKey === "card.add"}
+                    onPress={() => void submitAddCard()}
+                  />
+                </SectionCard>
+              </>
+            )}
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 });
@@ -702,7 +738,7 @@ const makeStyles = (COLORS: ThemeColors) =>
     },
     subTabHeader: {
       paddingHorizontal: 16,
-      paddingTop: 12,
+      paddingTop: 10,
       paddingBottom: 6,
       backgroundColor: COLORS.bg,
     },
@@ -731,102 +767,166 @@ const makeStyles = (COLORS: ThemeColors) =>
     },
     content: {
       paddingHorizontal: 16,
-      paddingTop: 8,
-      paddingBottom: 28,
-      gap: 14,
+      paddingTop: 6,
+      gap: 16,
     },
-    headerBlock: {
+    flexShrink: {
+      flex: 1,
+    },
+    sectionGroup: {
+      gap: 0,
+    },
+    rowPressed: {
+      opacity: 0.65,
+    },
+    compactRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      gap: 12,
+    },
+    compactBody: {
+      flex: 1,
       gap: 3,
     },
-    headerRow: {
+    compactTopLine: {
       flexDirection: "row",
-      alignItems: "center",
+      alignItems: "baseline",
       justifyContent: "space-between",
-      flexWrap: "wrap",
-      gap: 10,
+      gap: 8,
     },
-    title: {
-      fontSize: 24,
-      fontWeight: "700",
+    compactName: {
+      fontSize: 16,
+      fontWeight: "600",
       color: COLORS.ink,
-      letterSpacing: -0.3,
+      letterSpacing: -0.25,
+      flex: 1,
     },
-    subtitle: {
-      fontSize: 13,
-      color: COLORS.muted,
-      marginTop: 2,
-      lineHeight: 18,
-    },
-    sectionHeaderRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-    },
-    sectionTitle: {
+    compactAmount: {
       fontSize: 16,
       fontWeight: "700",
       color: COLORS.ink,
+      letterSpacing: -0.2,
     },
-    buttonRow: {
+    compactSubLine: {
       flexDirection: "row",
-      flexWrap: "wrap",
-      gap: 6,
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+    },
+    compactSub: {
+      fontSize: 13,
+      color: COLORS.muted,
+      flex: 1,
+    },
+    compactStatus: {
+      fontSize: 12.5,
+      fontWeight: "600",
+    },
+    compactMeterWrap: {
+      marginTop: 4,
+    },
+    closedList: {
+      marginHorizontal: -16,
+      marginVertical: -16,
+    },
+    emptyCard: {
+      alignItems: "flex-start",
+      gap: 10,
+    },
+    emptyTitle: {
+      fontSize: 17,
+      fontWeight: "600",
+      color: COLORS.ink,
+    },
+    catScroll: {
+      flexDirection: "row",
+      gap: 7,
+      paddingVertical: 2,
+    },
+    catChip: {
+      minHeight: 34,
+      paddingHorizontal: 13,
+      borderRadius: 999,
+      backgroundColor: COLORS.card,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    catChipActive: {
+      backgroundColor: COLORS.primary,
+    },
+    catChipText: {
+      fontSize: 14,
+      fontWeight: "500",
+      color: COLORS.ink,
+    },
+    catChipTextActive: {
+      color: COLORS.primaryInk,
+      fontWeight: "600",
+    },
+    offerBannerRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      gap: 10,
+    },
+    offerBannerTitle: {
+      fontSize: 15,
+      fontWeight: "600",
+      color: COLORS.ink,
+    },
+    pickRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      gap: 12,
+    },
+    pickNote: {
+      fontSize: 12,
+      color: COLORS.muted,
+      marginTop: 2,
+    },
+    pickRight: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    footNote: {
+      fontSize: 12,
+      color: COLORS.faint,
+      textAlign: "center",
+      paddingTop: 4,
+    },
+    sheetRoot: {
+      flex: 1,
+      backgroundColor: COLORS.bg,
+    },
+    sheetContent: {
+      paddingHorizontal: 16,
+      paddingTop: 14,
+      gap: 16,
     },
     panelGap: {
       gap: 12,
     },
-    modeSwitch: {
-      flexDirection: "row",
-      backgroundColor: COLORS.subtle,
-      borderRadius: 10,
-      padding: 3,
-    },
-    modeBtn: {
-      flex: 1,
-      minHeight: 36,
-      alignItems: "center",
-      justifyContent: "center",
-      borderRadius: 8,
-    },
-    modeBtnActive: {
-      backgroundColor: COLORS.card,
-    },
-    modeText: {
-      fontSize: 13,
-      fontWeight: "600",
-      color: COLORS.muted,
-    },
-    modeTextActive: {
-      color: COLORS.ink,
-    },
-    templateList: {
-      maxHeight: 280,
-      borderWidth: 1,
-      borderColor: COLORS.border,
-      borderRadius: 12,
-      overflow: "hidden",
-    },
     templateRow: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 10,
-      paddingHorizontal: 10,
-      paddingVertical: 9,
-      borderBottomWidth: 1,
-      borderBottomColor: COLORS.border,
-      backgroundColor: COLORS.card,
+      paddingHorizontal: 14,
+      paddingVertical: 11,
+      gap: 12,
     },
     templateRowActive: {
       backgroundColor: COLORS.primarySoft,
     },
     templateName: {
-      fontSize: 14,
+      fontSize: 15.5,
       fontWeight: "600",
       color: COLORS.ink,
-    },
-    radioMark: {
-      fontSize: 15,
-      color: COLORS.primary,
+      letterSpacing: -0.2,
     },
     twoCol: {
       flexDirection: "row",
@@ -839,174 +939,7 @@ const makeStyles = (COLORS: ThemeColors) =>
       minHeight: 40,
     },
     switchLabel: {
-      fontSize: 14,
-      fontWeight: "500",
-      color: COLORS.ink,
-    },
-    cardStack: {
-      gap: 12,
-    },
-    walletSectionCard: {
-      padding: 0,
-      overflow: "hidden",
-    },
-    walletItem: {
-      gap: 0,
-    },
-    walletBody: {
-      padding: 13,
-      gap: 9,
-    },
-    cardBodyFlat: {
-      gap: 9,
-    },
-    capturedStrong: {
-      fontWeight: "700",
-      color: COLORS.ink,
-    },
-    closedStack: {
-      gap: 10,
-    },
-    rowDivider: {
-      borderTopWidth: 1,
-      borderTopColor: COLORS.border,
-      paddingTop: 10,
-    },
-    cardItem: {
-      gap: 10,
-    },
-    cardTopRow: {
-      flexDirection: "row",
-      alignItems: "flex-start",
-      justifyContent: "space-between",
-      gap: 10,
-    },
-    cardIdentity: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 10,
-      flex: 1,
-    },
-    flexShrink: {
-      flex: 1,
-    },
-    cardName: {
       fontSize: 16,
-      fontWeight: "700",
       color: COLORS.ink,
-    },
-    cardSub: {
-      fontSize: 13,
-      color: COLORS.muted,
-      marginTop: 1,
-    },
-    feeLabel: {
-      fontSize: 14,
-      fontWeight: "600",
-      color: COLORS.ink,
-    },
-    meterWrap: {
-      gap: 7,
-    },
-    meterFoot: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      flexWrap: "wrap",
-      gap: 6,
-    },
-    badgeWrap: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: 6,
-    },
-    searchHeaderRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-    },
-    searchLabel: {
-      fontSize: 13,
-      fontWeight: "600",
-      color: COLORS.muted,
-    },
-    clearLink: {
-      fontSize: 13,
-      fontWeight: "600",
-      color: COLORS.primary,
-    },
-    searchInput: {
-      minHeight: 42,
-      borderWidth: 1,
-      borderColor: COLORS.borderStrong,
-      borderRadius: 11,
-      paddingHorizontal: 12,
-      fontSize: 15,
-      color: COLORS.ink,
-      backgroundColor: COLORS.bg,
-    },
-    catGrid: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: 6,
-    },
-    catChip: {
-      minHeight: 32,
-      paddingHorizontal: 10,
-      paddingVertical: 5,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: COLORS.borderStrong,
-      backgroundColor: COLORS.card,
-      justifyContent: "center",
-    },
-    catChipActive: {
-      backgroundColor: COLORS.primary,
-      borderColor: COLORS.primary,
-    },
-    catChipText: {
-      fontSize: 12,
-      fontWeight: "600",
-      color: COLORS.ink,
-    },
-    catChipTextActive: {
-      color: COLORS.primaryInk,
-    },
-    offerAlertCard: {
-      backgroundColor: COLORS.greenBg,
-      borderColor: COLORS.greenBorder,
-      gap: 6,
-    },
-    offerAlertTitle: {
-      fontSize: 13,
-      fontWeight: "700",
-      color: COLORS.greenInk,
-    },
-    offerAlertRow: {
-      paddingVertical: 2,
-    },
-    offerAlertText: {
-      fontSize: 13,
-      fontWeight: "600",
-      color: COLORS.greenInk,
-    },
-    pickCard: {
-      gap: 8,
-    },
-    pickNote: {
-      fontSize: 13,
-      color: COLORS.muted,
-      lineHeight: 18,
-    },
-    portalNote: {
-      fontSize: 12,
-      color: COLORS.faint,
-      lineHeight: 17,
-    },
-    footNote: {
-      fontSize: 12,
-      color: COLORS.faint,
-      textAlign: "center",
-      marginTop: 4,
     },
   });

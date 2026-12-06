@@ -173,8 +173,8 @@ export const SwipeableOfferRow = React.memo(function SwipeableOfferRow({
     extrapolate: "clamp",
   });
 
-  const usedBg = isDark ? "#0f766e" : colors.greenFill;
-  const skipBg = isDark ? "#334155" : colors.muted;
+  const usedBg = colors.greenFill;
+  const skipBg = isDark ? "#48484A" : "#8E8E93";
 
   return (
     <View style={styles.container} onLayout={handleLayout}>
