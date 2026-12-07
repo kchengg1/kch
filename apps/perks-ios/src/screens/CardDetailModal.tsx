@@ -441,6 +441,11 @@ export const CardDetailModal = React.memo(function CardDetailModal({
   const [cardBusiness, setCardBusiness] = useState(() => card?.business ?? false);
   const [cardClosed, setCardClosed] = useState(() => card?.closed ?? false);
 
+  const [showRetentionForm, setShowRetentionForm] = useState(false);
+  const [retDesc, setRetDesc] = useState("");
+  const [retValue, setRetValue] = useState("");
+  const [retDate, setRetDate] = useState(today);
+
   const syncedCardRef = useRef<MobileCard | null>(card);
   useEffect(() => {
     if (!card || card === syncedCardRef.current) return;
@@ -577,6 +582,175 @@ export const CardDetailModal = React.memo(function CardDetailModal({
                   ? `Covers the ${formatCents(card.annualFeeCents)} fee by ${formatCents(card.breakEven.netCents)}.`
                   : `${formatCents(card.breakEven.remainingCents)} more to cover the ${formatCents(card.annualFeeCents)} fee.`}
               </Text>
+            </SectionCard>
+          ) : null}
+
+          {!card.closed && card.renewal ? (
+            <SectionCard style={styles.renewalCard}>
+              <View style={styles.benefitTopRow}>
+                <Text style={styles.sectionTitle}>Renewal scorecard</Text>
+                <Badge
+                  label={
+                    card.renewal.verdict === "keep"
+                      ? "Keep"
+                      : card.renewal.verdict === "retention"
+                        ? "Ask retention"
+                        : "Downgrade"
+                  }
+                  tone={
+                    card.renewal.verdict === "keep"
+                      ? "green"
+                      : card.renewal.verdict === "retention"
+                        ? "amber"
+                        : "red"
+                  }
+                />
+              </View>
+
+              <Text style={[styles.noteText, NUM_STYLE]}>
+                {formatCents(card.renewal.totalValueCents)} value −{" "}
+                {formatCents(card.renewal.annualFeeCents)} fee ={" "}
+                <Text
+                  style={{
+                    fontWeight: "700",
+                    color: card.renewal.netCents >= 0 ? colors.greenInk : colors.redInk,
+                  }}
+                >
+                  {formatSignedCents(card.renewal.netCents)}/yr
+                </Text>
+                {card.renewal.inRenewalWindow && card.renewal.daysUntilFee !== null
+                  ? ` · Fee in ${card.renewal.daysUntilFee === 0 ? "today" : `${card.renewal.daysUntilFee}d`}`
+                  : ""}
+              </Text>
+
+              <View style={styles.renewalGrid}>
+                <View style={styles.renewalCell}>
+                  <Text style={styles.summaryLabel}>Credits/worth</Text>
+                  <Text style={[styles.renewalCellVal, NUM_STYLE]}>
+                    {formatCents(card.renewal.creditsBasisCents)}
+                  </Text>
+                </View>
+                <View style={styles.renewalCell}>
+                  <Text style={styles.summaryLabel}>Used offers</Text>
+                  <Text style={[styles.renewalCellVal, NUM_STYLE]}>
+                    {formatCents(card.renewal.usedOffersCents)}
+                  </Text>
+                </View>
+                <View style={styles.renewalCell}>
+                  <Text style={styles.summaryLabel}>Used certs</Text>
+                  <Text style={[styles.renewalCellVal, NUM_STYLE]}>
+                    {formatCents(card.renewal.usedCertificatesCents)}
+                  </Text>
+                </View>
+                <View style={styles.renewalCell}>
+                  <Text style={styles.summaryLabel}>Retention</Text>
+                  <Text style={[styles.renewalCellVal, NUM_STYLE]}>
+                    {formatCents(card.renewal.retentionCents)}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.downgradeBox}>
+                <Text style={styles.downgradeTitle}>Downgrade / product-change paths</Text>
+                <Text style={styles.noteText}>{card.renewal.downgradeOptions.join(" · ")}</Text>
+                <Text style={styles.downgradeTip}>{card.renewal.downgradeNote}</Text>
+              </View>
+
+              {card.retentionOffers.length > 0 ? (
+                <View style={styles.retentionList}>
+                  {card.retentionOffers.map((r) => (
+                    <View key={r.id} style={styles.retentionRow}>
+                      <View style={styles.flexShrink}>
+                        <Text style={styles.standingName} numberOfLines={1}>
+                          {r.description}
+                        </Text>
+                        <Text style={[styles.noteText, NUM_STYLE]} numberOfLines={1}>
+                          {formatDate(r.receivedOn, today)}
+                          {r.valueCents > 0 ? ` · ${formatCents(r.valueCents)} value` : ""}
+                        </Text>
+                      </View>
+                      <Button
+                        label="Delete"
+                        size="sm"
+                        variant="ghost"
+                        loading={busyKey === `ret.del:${r.id}`}
+                        onPress={() =>
+                          void onAction({ type: "retention.delete", id: r.id }, `ret.del:${r.id}`)
+                        }
+                      />
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+
+              {showRetentionForm ? (
+                <View style={styles.formStack}>
+                  <FieldInput
+                    label="Retention offer"
+                    value={retDesc}
+                    onChangeText={setRetDesc}
+                    placeholder="35,000 MR after $4k spend or $200 credit"
+                  />
+                  <View style={styles.twoCol}>
+                    <View style={styles.flexShrink}>
+                      <FieldInput
+                        label="Est. value ($)"
+                        value={retValue}
+                        onChangeText={setRetValue}
+                        placeholder="200"
+                        keyboardType="decimal-pad"
+                      />
+                    </View>
+                    <View style={styles.flexShrink}>
+                      <FieldInput
+                        label="Date (YYYY-MM-DD)"
+                        value={retDate}
+                        onChangeText={setRetDate}
+                        placeholder={today}
+                        autoCapitalize="none"
+                      />
+                    </View>
+                  </View>
+                  <View style={styles.actionRow}>
+                    <Button
+                      label="Save retention"
+                      size="sm"
+                      loading={busyKey === `ret.add:${card.id}`}
+                      onPress={() =>
+                        void onAction(
+                          {
+                            type: "retention.add",
+                            cardId: card.id,
+                            description: retDesc,
+                            value: retValue || undefined,
+                            receivedOn: retDate || undefined,
+                          },
+                          `ret.add:${card.id}`,
+                        ).then(() => {
+                          setRetDesc("");
+                          setRetValue("");
+                          setShowRetentionForm(false);
+                        })
+                      }
+                    />
+                    <Button
+                      label="Cancel"
+                      size="sm"
+                      variant="ghost"
+                      onPress={() => setShowRetentionForm(false)}
+                    />
+                  </View>
+                </View>
+              ) : (
+                <View style={styles.actionRow}>
+                  <Button
+                    label="Log retention offer"
+                    size="sm"
+                    variant="secondary"
+                    onPress={() => setShowRetentionForm(true)}
+                  />
+                </View>
+              )}
             </SectionCard>
           ) : null}
 
@@ -1272,5 +1446,55 @@ const makeStyles = (COLORS: ThemeColors) =>
     standingRank: {
       color: COLORS.muted,
       fontWeight: "700",
+    },
+    renewalCard: {
+      gap: 10,
+    },
+    renewalGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+    },
+    renewalCell: {
+      width: "47%",
+      flexGrow: 1,
+      backgroundColor: COLORS.subtle,
+      borderRadius: 10,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+      gap: 2,
+    },
+    renewalCellVal: {
+      fontSize: 15,
+      fontWeight: "700",
+      color: COLORS.ink,
+    },
+    downgradeBox: {
+      backgroundColor: COLORS.subtle,
+      borderRadius: 12,
+      padding: 12,
+      gap: 4,
+    },
+    downgradeTitle: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: COLORS.ink,
+    },
+    downgradeTip: {
+      fontSize: 12,
+      lineHeight: 17,
+      color: COLORS.muted,
+    },
+    retentionList: {
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: COLORS.border,
+      paddingTop: 8,
+      gap: 8,
+    },
+    retentionRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
     },
   });

@@ -798,6 +798,29 @@ describe("parseMobileAction", () => {
     expect(parseMobileAction({ type: "certificate.delete", id: "cert-1" })).toEqual({
       action: { type: "certificate.delete", id: "cert-1" },
     });
+    expect(
+      parseMobileAction({
+        type: "retention.add",
+        cardId: "c1",
+        description: "$200 statement credit",
+        value: "$200",
+        receivedOn: "2026-12-01",
+      }),
+    ).toEqual({
+      action: {
+        type: "retention.add",
+        cardId: "c1",
+        description: "$200 statement credit",
+        valueCents: 20000,
+        receivedOn: "2026-12-01",
+      },
+    });
+    expect(parseMobileAction({ type: "retention.add", cardId: "c1", description: "" })).toEqual({
+      error: "Describe the retention offer (e.g. $200 credit).",
+    });
+    expect(parseMobileAction({ type: "retention.delete", id: "ret-1" })).toEqual({
+      action: { type: "retention.delete", id: "ret-1" },
+    });
     expect(parseMobileAction({ type: "unknown.op" })).toEqual({
       error: "Unknown action type: unknown.op.",
     });

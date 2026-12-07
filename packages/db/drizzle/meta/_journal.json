@@ -85,6 +85,13 @@
       "when": 1796614160583,
       "tag": "0011_perks_certificate",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796614756458,
+      "tag": "0012_perks_retention_offer",
+      "breakpoints": true
     }
   ]
 }

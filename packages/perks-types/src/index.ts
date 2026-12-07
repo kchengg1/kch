@@ -146,6 +146,45 @@ export type BreakEvenStatus = {
   state: "covered" | "on-pace" | "behind";
 };
 
+export type RenewalVerdict = "keep" | "retention" | "downgrade";
+
+export type MobileRetentionOffer = {
+  id: string;
+  cardId: string;
+  receivedOn: string;
+  valueCents: number;
+  description: string;
+};
+
+export type MobileRenewalScorecard = {
+  verdict: RenewalVerdict;
+  headline: string;
+  daysUntilFee: number | null;
+  inRenewalWindow: boolean;
+  creditsBasisCents: number;
+  usedOffersCents: number;
+  usedCertificatesCents: number;
+  retentionCents: number;
+  totalValueCents: number;
+  annualFeeCents: number;
+  netCents: number;
+  downgradeOptions: string[];
+  downgradeNote: string;
+};
+
+export type MobilePortfolioPnl = {
+  year: string;
+  creditsCents: number;
+  offersCents: number;
+  certificatesCents: number;
+  bonusesCents: number;
+  retentionCents: number;
+  totalValueCents: number;
+  annualFeesCents: number;
+  netProfitCents: number;
+  roiPct: number | null;
+};
+
 export type MobileCard = {
   id: string;
   name: string;
@@ -169,6 +208,8 @@ export type MobileCard = {
   msr: MsrStatus | null;
   worth: { advertisedCents: number; worthCents: number; netCents: number };
   breakEven: BreakEvenStatus | null;
+  renewal: MobileRenewalScorecard | null;
+  retentionOffers: MobileRetentionOffer[];
   catalogUpdates: MobileCardCatalogUpdates;
   standings: MobileCardStanding[];
   benefits: MobileBenefit[];
@@ -499,6 +540,7 @@ export type MobileBootstrap = {
     availableCents: number;
     annualFeesCents: number;
     breakEven: BreakEvenStatus | null;
+    pnl: MobilePortfolioPnl;
     soon: BenefitStatus[];
     later: BenefitStatus[];
     activeBonuses: {
@@ -529,6 +571,8 @@ export type MobileBootstrap = {
       capturedCents: number;
       worthCents: number;
       netCents: number;
+      verdict: RenewalVerdict;
+      inRenewalWindow: boolean;
     }[];
   };
   cards: MobileCard[];
@@ -712,6 +756,14 @@ export type MobileActionPayload =
     }
   | { type: "certificate.toggleUsed"; id: string; used: boolean }
   | { type: "certificate.delete"; id: string }
+  | {
+      type: "retention.add";
+      cardId: string;
+      description: string;
+      value?: string;
+      receivedOn?: string;
+    }
+  | { type: "retention.delete"; id: string }
   | {
       type: "referral.add";
       card?: string;
