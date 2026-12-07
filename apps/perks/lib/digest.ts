@@ -1,6 +1,6 @@
 import "server-only";
 import { sendEmail, type EmailContent } from "@kch/email";
-import { appConfig } from "@/app.config";
+import { appConfig } from "../app.config";
 import { formatCents } from "./money";
 import { msrStatus } from "./msr";
 import { sendPush } from "./push";
@@ -52,19 +52,24 @@ export function buildDigest(
   const spendLine = (s: DigestSpend) =>
     `Spend ${formatCents(s.leftCents)} more on ${s.cardName} by ${formatDate(s.deadline, today)} (${due(daysBetween(today, s.deadline))})${s.bonusText ? ` for ${s.bonusText}` : ""}`;
 
-  const subject =
+  const headline =
     spend.length > 0
       ? `${formatCents(spend[0]!.leftCents)} left to spend for your ${spend[0]!.cardName} bonus`
       : credits.length > 0
         ? `${formatCents(total)} in card credits to use soon`
         : `${offers.length} card offer${offers.length === 1 ? "" : "s"} expiring soon`;
+  const tag = `[${appConfig.name}]`;
+  const subject = `${tag} ${headline}`;
   const url = `${appConfig.url}/dashboard`;
+  const offersUrl = `${appConfig.url}/dashboard/offers`;
 
   const text = [
+    subject,
     spend.length ? `Sign-up bonuses:\n${spend.map((s) => `- ${spendLine(s)}`).join("\n")}` : "",
     credits.length ? `Credits to use:\n${credits.map((c) => `- ${creditLine(c)}`).join("\n")}` : "",
     offers.length ? `Offers expiring:\n${offers.map((o) => `- ${offerLine(o)}`).join("\n")}` : "",
     `Mark them off: ${url}`,
+    `Add your Amex/Chase offers to receive alerts before they expire: ${offersUrl}`,
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -76,11 +81,13 @@ export function buildDigest(
           .join("")}</ul>`
       : "";
   const html = `<div style="font-family:system-ui,sans-serif;font-size:14px;color:#1c2030;max-width:560px">
-<h2 style="font-size:18px;margin:0">${escape(subject)}</h2>
+<p style="margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:0.04em;color:#475569">${escape(tag)}</p>
+<h2 style="font-size:18px;margin:0">${escape(headline)}</h2>
 ${list("Sign-up bonuses", spend.map(spendLine))}
 ${list("Credits to use", credits.map(creditLine))}
 ${list("Offers expiring", offers.map(offerLine))}
 <p style="margin-top:24px"><a href="${url}">Open ${escape(appConfig.name)}</a> to mark them off.</p>
+<p style="margin-top:16px;padding:12px 14px;background:#f4f6fb;border-radius:8px;color:#334155">Add your Amex/Chase offers to receive alerts before they expire: <a href="${offersUrl}" style="color:#1e3a8a;font-weight:600">Add offers</a>.</p>
 </div>`;
 
   return { subject, html, text };
@@ -151,7 +158,7 @@ export async function sendDigest(
     expiring.length ? `${expiring.length} offer${expiring.length === 1 ? "" : "s"} expiring` : "",
   ].filter(Boolean);
   await sendPush(user.id, {
-    title: content.subject,
+    title: content.subject.replace(/^\[[^\]]+\]\s*/, ""),
     body: parts.join(" · "),
     url: "/dashboard",
     tag: "digest",
