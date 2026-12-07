@@ -100,16 +100,18 @@ export async function createFriendInvite(input: {
   }
 
   try {
+    const content = inviteEmail({
+      appName: appConfig.name,
+      inviterName: input.inviter.name,
+      inviteeName: name || undefined,
+      signupUrl: inviteUrl,
+      testflightUrl: configuredTestflightUrl() ?? undefined,
+    });
     await sendEmail({
       to: email,
       replyTo: input.inviter.email,
-      ...inviteEmail({
-        appName: appConfig.name,
-        inviterName: input.inviter.name,
-        inviteeName: name || undefined,
-        signupUrl: inviteUrl,
-        testflightUrl: configuredTestflightUrl() ?? undefined,
-      }),
+      ...content,
+      subject: `[${appConfig.name}] ${content.subject}`,
     });
     return {
       inviteId,
@@ -156,16 +158,18 @@ export async function resendFriendInvite(input: {
   }
 
   try {
+    const content = inviteEmail({
+      appName: appConfig.name,
+      inviterName: input.inviter.name,
+      inviteeName: row.name || undefined,
+      signupUrl: inviteUrl,
+      testflightUrl: configuredTestflightUrl() ?? undefined,
+    });
     await sendEmail({
       to: row.email,
       replyTo: input.inviter.email,
-      ...inviteEmail({
-        appName: appConfig.name,
-        inviterName: input.inviter.name,
-        inviteeName: row.name || undefined,
-        signupUrl: inviteUrl,
-        testflightUrl: configuredTestflightUrl() ?? undefined,
-      }),
+      ...content,
+      subject: `[${appConfig.name}] ${content.subject}`,
     });
     return {
       inviteId: row.id,
