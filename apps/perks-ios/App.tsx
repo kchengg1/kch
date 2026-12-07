@@ -119,6 +119,7 @@ function PerksShell() {
 
   const [activeTab, setActiveTab] = useState<TabKey>("overview");
   const [cardsSubTab, setCardsSubTab] = useState<CardsSubTabKey>("cards");
+  const [pointsSubTab, setPointsSubTab] = useState<"balances" | "certificates">("balances");
   const [shareTemplateKey, setShareTemplateKey] = useState<string | null>(null);
   const [mountedTabs, setMountedTabs] = useState<Record<TabKey, boolean>>(INITIAL_MOUNTED_TABS);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
@@ -165,6 +166,11 @@ function PerksShell() {
   const handleOpenWhichCard = useCallback(() => {
     setCardsSubTab("pick");
     handleTabChange("cards");
+  }, [handleTabChange]);
+
+  const handleOpenCertificates = useCallback(() => {
+    setPointsSubTab("certificates");
+    handleTabChange("points");
   }, [handleTabChange]);
 
   const handleOpenCard = useCallback((cardId: string) => {
@@ -756,6 +762,7 @@ function PerksShell() {
               onOpenNews={handleOpenNews}
               onOpenReferrals={handleOpenReferrals}
               onOpenWhichCard={handleOpenWhichCard}
+              onOpenCertificates={handleOpenCertificates}
               onNavigateTab={handleTabChange}
             />
           </TabPane>
@@ -792,6 +799,8 @@ function PerksShell() {
               data={bootstrap}
               refreshing={activeTab === "points" && refreshing}
               busyKey={activeTab === "points" ? busyKey : null}
+              subTab={pointsSubTab}
+              onSubTabChange={setPointsSubTab}
               onRefresh={triggerRefresh}
               onAction={handleAction}
             />

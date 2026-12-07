@@ -31,6 +31,7 @@ import { cardStyle } from "./card-style";
 import { CATALOG, CATALOG_REVIEWED, getTemplate, onStatement } from "./catalog";
 import { buildCatalogNews } from "./catalog-news";
 import { catalogUpdates, updateCount } from "./catalog-sync";
+import { buildCertificateList, type CertificateInput } from "./certificates";
 import { checkEligibility, fiveTwentyFour } from "./eligibility";
 import { creditBreakdown, groupStandings } from "./group-standings";
 import { buildInviteUrl, normalizeInviteEmail, normalizeInviteName } from "./invites";
@@ -247,6 +248,7 @@ export type MobileBootstrapInput = {
   hiddenMerchants: MobileHiddenMerchantInput[];
   points: MobilePointsInput[];
   redemptions: MobileRedemptionInput[];
+  certificates?: CertificateInput[];
   settings: {
     digestEnabled: boolean;
     lastDigestOn: string | null;
@@ -886,6 +888,10 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
     cards,
     catalogUpdateCards.map((c) => c.cardId),
   );
+  const certCardMap = new Map(
+    mobileCards.map((c) => [c.id, { id: c.id, name: c.name, style: c.style }]),
+  );
+  const certData = buildCertificateList(input.certificates ?? [], certCardMap, today);
 
   return {
     user,
@@ -914,6 +920,7 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
       untrackedSpendTargets,
       catalogUpdateCards,
       expiringOffers,
+      expiringCertificates: certData.expiringSoon,
       feesDue,
     },
     cards: sortedMobileCards,
@@ -933,6 +940,12 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
       balances: pointRows,
       redemptions: mappedRedemptions,
       programs: programOptions,
+      certificates: {
+        active: certData.active,
+        past: certData.past,
+        activeValueCents: certData.activeValueCents,
+        expiringSoonCount: certData.expiringSoon.length,
+      },
     },
     bonuses: {
       asOf: bonusData.asOf,
@@ -1053,6 +1066,25 @@ export type MobileAction =
       note: string;
     }
   | { type: "redemption.delete"; id: string }
+  | {
+      type: "certificate.add";
+      title: string;
+      valueCents: number;
+      expiresOn: string | null;
+      cardId: string | null;
+      notes: string;
+    }
+  | {
+      type: "certificate.update";
+      id: string;
+      title: string;
+      valueCents: number;
+      expiresOn: string | null;
+      cardId: string | null;
+      notes: string;
+    }
+  | { type: "certificate.toggleUsed"; id: string; used: boolean }
+  | { type: "certificate.delete"; id: string }
   | {
       type: "referral.add";
       templateKey: string | null;
@@ -1450,6 +1482,37 @@ export function parseMobileAction(raw: unknown): { action: MobileAction } | { er
     case "redemption.delete": {
       const id = str(body.id);
       if (!id) return { error: "Redemption id is required." };
+      return { action: { type, id } };
+    }
+    case "certificate.add":
+    case "certificate.update": {
+      const title = str(body.title).slice(0, 120);
+      if (!title) return { error: "Give the certificate or voucher a title." };
+      const valueRaw = str(body.value);
+      const valueCents = valueRaw ? parseDollars(valueRaw) : 0;
+      if (valueCents === null) return { error: "Estimated value should be a dollar amount." };
+      const expiresRaw = str(body.expiresOn);
+      const expiresOn = expiresRaw ? parseSheetDate(expiresRaw) : null;
+      if (expiresRaw && !expiresOn) return { error: "Expiration date is not valid." };
+      const cardId = str(body.cardId) || null;
+      const notes = str(body.notes).slice(0, 200);
+      if (type === "certificate.update") {
+        const id = str(body.id);
+        if (!id) return { error: "Certificate id is required." };
+        return { action: { type, id, title, valueCents, expiresOn, cardId, notes } };
+      }
+      return { action: { type, title, valueCents, expiresOn, cardId, notes } };
+    }
+    case "certificate.toggleUsed": {
+      const id = str(body.id);
+      if (!id || typeof body.used !== "boolean") {
+        return { error: "Certificate id and used flag are required." };
+      }
+      return { action: { type, id, used: body.used } };
+    }
+    case "certificate.delete": {
+      const id = str(body.id);
+      if (!id) return { error: "Certificate id is required." };
       return { action: { type, id } };
     }
     case "referral.add": {

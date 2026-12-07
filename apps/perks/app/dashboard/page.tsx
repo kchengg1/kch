@@ -8,6 +8,8 @@ import { LatestNewsCard } from "@/components/latest-news-card";
 import { Meter } from "@/components/meter";
 import { buildCatalogNews } from "@/lib/catalog-news";
 import { catalogUpdates, updateCount } from "@/lib/catalog-sync";
+import { cardStyle } from "@/lib/card-style";
+import { buildCertificateList } from "@/lib/certificates";
 import { formatCents } from "@/lib/money";
 import { msrStatus } from "@/lib/msr";
 import { breakEvenStatus, cardWorth } from "@/lib/worth";
@@ -15,6 +17,7 @@ import { groupOffers, merchantKey } from "@/lib/offer-groups";
 import { isWeakOffer } from "@/lib/offer-value";
 import {
   ensureSpendTargets,
+  listCertificates,
   listHiddenMerchants,
   listOffers,
   listPoints,
@@ -25,13 +28,14 @@ import {
 } from "@/lib/perks";
 import { balanceValueCents } from "@/lib/points";
 import { spentThisYear } from "@/lib/spend-targets";
-import { daysBetween } from "@/lib/periods";
+import { daysBetween, formatDate } from "@/lib/periods";
 import { requireSession } from "@/lib/session";
 import {
   markBonusReceivedAction,
   setMsrSpentAction,
   setSpendTargetAction,
   setSpendTargetTrackedAction,
+  toggleCertificateUsedAction,
 } from "./actions";
 import {
   actionable,
@@ -50,13 +54,15 @@ const OFFER_DAYS = 14;
 export default async function DashboardPage() {
   const { user } = await requireSession();
   const today = getToday();
-  const [{ cards, benefits, usage }, offers, hidden, referrals, points] = await Promise.all([
-    loadPortfolio(user.id),
-    listOffers(user.id),
-    listHiddenMerchants(user.id),
-    listReferrals(),
-    listPoints(user.id),
-  ]);
+  const [{ cards, benefits, usage }, offers, hidden, referrals, points, certificates] =
+    await Promise.all([
+      loadPortfolio(user.id),
+      listOffers(user.id),
+      listHiddenMerchants(user.id),
+      listReferrals(),
+      listPoints(user.id),
+      listCertificates(user.id),
+    ]);
   const shareable = shareableCards(cards, referrals, user.id);
   const sharedAny = referrals.some((r) => r.userId === user.id);
   const friendLinks = referrals.filter((r) => r.userId !== user.id).length;
@@ -104,6 +110,16 @@ export default async function DashboardPage() {
   );
 
   const cardById = new Map(cards.map((c) => [c.id, c]));
+  const expiringCertificates = buildCertificateList(
+    certificates,
+    new Map(
+      cards.map((c) => [
+        c.id,
+        { id: c.id, name: c.name, style: cardStyle(c.templateKey, c.issuer) },
+      ]),
+    ),
+    today,
+  ).expiringSoon;
   const expiringOffers = offers.filter(
     (o) =>
       (o.status === "available" || o.status === "added") &&
@@ -458,6 +474,67 @@ export default async function DashboardPage() {
                       </div>
                     </li>
                   ))}
+                </ul>
+              </Card>
+            </section>
+          )}
+
+          {expiringCertificates.length > 0 && (
+            <section>
+              <div className="flex items-baseline justify-between">
+                <h2 className="text-lg font-semibold">Certificates expiring soon</h2>
+                <Link
+                  href={"/dashboard/points?tab=certificates" as never}
+                  className="text-sm font-medium text-primary hover:underline"
+                >
+                  All certificates →
+                </Link>
+              </div>
+              <Card className="mt-3 py-2">
+                <ul className="divide-y">
+                  {expiringCertificates.map((c) => {
+                    const card = c.cardId ? cardById.get(c.cardId) : undefined;
+                    return (
+                      <li key={c.id} className="flex items-center justify-between gap-4 py-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                          {card && (
+                            <CardIcon
+                              templateKey={card.templateKey}
+                              issuer={card.issuer}
+                              className="shrink-0"
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <p className="flex flex-wrap items-center gap-2 font-medium">
+                              <span className="truncate">{c.title}</span>
+                              {c.daysLeft !== null && (
+                                <Badge
+                                  variant="outline"
+                                  className="border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                                >
+                                  {dueLabel(c.daysLeft)}
+                                </Badge>
+                              )}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {[
+                                c.cardName,
+                                c.expiresOn ? `Expires ${formatDate(c.expiresOn, today)}` : null,
+                                c.valueCents > 0 ? `~${formatCents(c.valueCents)}` : null,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </p>
+                          </div>
+                        </div>
+                        <form action={toggleCertificateUsedAction.bind(null, c.id, true)}>
+                          <Button type="submit" size="sm" variant="outline">
+                            Mark used
+                          </Button>
+                        </form>
+                      </li>
+                    );
+                  })}
                 </ul>
               </Card>
             </section>

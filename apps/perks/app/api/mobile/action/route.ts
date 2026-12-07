@@ -7,6 +7,7 @@ import {
   inArray,
   perksBenefit,
   perksCard,
+  perksCertificate,
   perksHiddenMerchant,
   perksOffer,
   perksPoints,
@@ -693,6 +694,50 @@ async function runAction(
       await db
         .delete(perksRedemption)
         .where(and(eq(perksRedemption.id, action.id), eq(perksRedemption.userId, user.id)));
+      return {};
+    }
+
+    case "certificate.add": {
+      const cardId = action.cardId ? ((await getCard(action.cardId, user.id))?.id ?? null) : null;
+      await db.insert(perksCertificate).values({
+        id: crypto.randomUUID(),
+        userId: user.id,
+        cardId,
+        title: action.title,
+        valueCents: action.valueCents,
+        expiresOn: action.expiresOn,
+        notes: action.notes,
+      });
+      return { message: `Added ${action.title}.` };
+    }
+
+    case "certificate.update": {
+      const cardId = action.cardId ? ((await getCard(action.cardId, user.id))?.id ?? null) : null;
+      await db
+        .update(perksCertificate)
+        .set({
+          cardId,
+          title: action.title,
+          valueCents: action.valueCents,
+          expiresOn: action.expiresOn,
+          notes: action.notes,
+        })
+        .where(and(eq(perksCertificate.id, action.id), eq(perksCertificate.userId, user.id)));
+      return { message: "Saved certificate." };
+    }
+
+    case "certificate.toggleUsed": {
+      await db
+        .update(perksCertificate)
+        .set({ usedOn: action.used ? today() : null })
+        .where(and(eq(perksCertificate.id, action.id), eq(perksCertificate.userId, user.id)));
+      return {};
+    }
+
+    case "certificate.delete": {
+      await db
+        .delete(perksCertificate)
+        .where(and(eq(perksCertificate.id, action.id), eq(perksCertificate.userId, user.id)));
       return {};
     }
 

@@ -222,6 +222,20 @@ export type MobilePointsBalance = {
   valueCents: number;
 };
 
+export type MobileCertificate = {
+  id: string;
+  cardId: string | null;
+  cardName: string | null;
+  cardStyle: CardStyle | null;
+  title: string;
+  valueCents: number;
+  expiresOn: string | null;
+  daysLeft: number | null;
+  notes: string;
+  usedOn: string | null;
+  status: "active" | "used" | "expired";
+};
+
 export type RedemptionCheck = {
   centsPerPoint: number;
   verdict: "points" | "cash" | "even";
@@ -504,6 +518,7 @@ export type MobileBootstrap = {
       summary: string[];
     }[];
     expiringOffers: MobileOfferGroup[];
+    expiringCertificates: MobileCertificate[];
     feesDue: {
       cardId: string;
       cardName: string;
@@ -545,6 +560,12 @@ export type MobileBootstrap = {
     balances: MobilePointsBalance[];
     redemptions: MobileRedemption[];
     programs: { program: string; centsPerPoint: number; defaultCentsPerPoint: number }[];
+    certificates: {
+      active: MobileCertificate[];
+      past: MobileCertificate[];
+      activeValueCents: number;
+      expiringSoonCount: number;
+    };
   };
   bonuses: {
     asOf: string;
@@ -672,6 +693,25 @@ export type MobileActionPayload =
       note?: string;
     }
   | { type: "redemption.delete"; id: string }
+  | {
+      type: "certificate.add";
+      title: string;
+      value?: string;
+      expiresOn?: string;
+      cardId?: string;
+      notes?: string;
+    }
+  | {
+      type: "certificate.update";
+      id: string;
+      title: string;
+      value?: string;
+      expiresOn?: string;
+      cardId?: string;
+      notes?: string;
+    }
+  | { type: "certificate.toggleUsed"; id: string; used: boolean }
+  | { type: "certificate.delete"; id: string }
   | {
       type: "referral.add";
       card?: string;

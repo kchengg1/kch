@@ -8,6 +8,7 @@ import {
   eq,
   perksBenefit,
   perksCard,
+  perksCertificate,
   perksHiddenMerchant,
   perksPoints,
   perksPushSubscription,
@@ -977,4 +978,78 @@ export async function revokeInviteAction(id: string): Promise<FormState> {
   const res = await revokeFriendInvite(id);
   refresh();
   return res;
+}
+
+/* ---- Certificates & vouchers ------------------------------------------- */
+
+export async function addCertificateAction(_prev: FormState, form: FormData): Promise<FormState> {
+  const { user } = await requireSession();
+  const title = text(form, "title").slice(0, 120);
+  if (!title) return { error: "Give the certificate or voucher a title." };
+  const valueRaw = text(form, "value");
+  const valueCents = valueRaw ? parseDollars(valueRaw) : 0;
+  if (valueCents === null) return { error: "Estimated value should be a dollar amount." };
+  const expiresRaw = text(form, "expiresOn");
+  const expiresOn = expiresRaw ? parseSheetDate(expiresRaw) : null;
+  if (expiresRaw && !expiresOn) return { error: "Expiration date is not valid." };
+  const rawCardId = text(form, "cardId");
+  const cardId = rawCardId ? ((await getCard(rawCardId, user.id))?.id ?? null) : null;
+  await db.insert(perksCertificate).values({
+    id: crypto.randomUUID(),
+    userId: user.id,
+    cardId,
+    title,
+    valueCents,
+    expiresOn,
+    notes: text(form, "notes").slice(0, 200),
+  });
+  refresh();
+  return { message: `Added ${title}.` };
+}
+
+export async function updateCertificateAction(
+  id: string,
+  _prev: FormState,
+  form: FormData,
+): Promise<FormState> {
+  const { user } = await requireSession();
+  const title = text(form, "title").slice(0, 120);
+  if (!title) return { error: "Give the certificate or voucher a title." };
+  const valueRaw = text(form, "value");
+  const valueCents = valueRaw ? parseDollars(valueRaw) : 0;
+  if (valueCents === null) return { error: "Estimated value should be a dollar amount." };
+  const expiresRaw = text(form, "expiresOn");
+  const expiresOn = expiresRaw ? parseSheetDate(expiresRaw) : null;
+  if (expiresRaw && !expiresOn) return { error: "Expiration date is not valid." };
+  const rawCardId = text(form, "cardId");
+  const cardId = rawCardId ? ((await getCard(rawCardId, user.id))?.id ?? null) : null;
+  await db
+    .update(perksCertificate)
+    .set({
+      cardId,
+      title,
+      valueCents,
+      expiresOn,
+      notes: text(form, "notes").slice(0, 200),
+    })
+    .where(and(eq(perksCertificate.id, id), eq(perksCertificate.userId, user.id)));
+  refresh();
+  return { message: "Saved." };
+}
+
+export async function toggleCertificateUsedAction(id: string, used: boolean) {
+  const { user } = await requireSession();
+  await db
+    .update(perksCertificate)
+    .set({ usedOn: used ? today() : null })
+    .where(and(eq(perksCertificate.id, id), eq(perksCertificate.userId, user.id)));
+  refresh();
+}
+
+export async function deleteCertificateAction(id: string) {
+  const { user } = await requireSession();
+  await db
+    .delete(perksCertificate)
+    .where(and(eq(perksCertificate.id, id), eq(perksCertificate.userId, user.id)));
+  refresh();
 }
