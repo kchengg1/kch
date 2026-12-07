@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("./push", () => ({ sendPush: vi.fn() }));
 vi.mock("./perks", () => ({
+  listCertificates: vi.fn(),
   listHiddenMerchants: vi.fn(),
   listOffers: vi.fn(),
   loadPortfolio: vi.fn(),
@@ -59,5 +60,27 @@ describe("buildDigest", () => {
     expect(email!.text).toContain(
       "Add your Amex/Chase offers to receive alerts before they expire:",
     );
+  });
+
+  it("includes expiring certificates in the digest email", () => {
+    const email = buildDigest(
+      [],
+      [],
+      "2026-12-26",
+      [],
+      [
+        {
+          title: "Hyatt Cat 1-4 Free Night",
+          valueCents: 35000,
+          expiresOn: "2027-01-15",
+          cardName: "World of Hyatt",
+        },
+      ],
+    );
+    expect(email).not.toBeNull();
+    expect(email!.subject).toBe("[Perks] 1 certificate expiring soon");
+    expect(email!.html).toContain("Certificates expiring");
+    expect(email!.html).toContain("Hyatt Cat 1-4 Free Night");
+    expect(email!.text).toContain("Hyatt Cat 1-4 Free Night (~$350) (World of Hyatt)");
   });
 });

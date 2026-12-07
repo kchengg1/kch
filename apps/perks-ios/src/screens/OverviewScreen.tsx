@@ -95,6 +95,7 @@ export const OverviewScreen = React.memo(function OverviewScreen({
   onOpenNews,
   onOpenReferrals,
   onOpenWhichCard,
+  onOpenCertificates,
   onNavigateTab,
 }: {
   data: MobileBootstrap;
@@ -109,6 +110,7 @@ export const OverviewScreen = React.memo(function OverviewScreen({
   onOpenNews: () => void;
   onOpenReferrals: (templateKey?: string) => void;
   onOpenWhichCard: () => void;
+  onOpenCertificates: () => void;
   onNavigateTab: (tab: TabKey) => void;
 }) {
   const { colors } = useTheme();
@@ -428,6 +430,69 @@ export const OverviewScreen = React.memo(function OverviewScreen({
           </View>
         ) : null}
       </View>
+
+      {/* Expiring Certificates & Vouchers */}
+      {data.overview.expiringCertificates.length > 0 ? (
+        <View style={styles.sectionBlock}>
+          <SectionHeader
+            title="Certificates expiring soon"
+            trailing="See all"
+            onTrailingPress={onOpenCertificates}
+          />
+          <GroupedCard>
+            {data.overview.expiringCertificates.map((c, idx) => {
+              const due = dueLabel(c.daysLeft);
+              return (
+                <React.Fragment key={c.id}>
+                  {idx > 0 ? <HairlineDivider inset={56} /> : null}
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      tapHaptic();
+                      onOpenCertificates();
+                    }}
+                    style={({ pressed }) => [styles.simpleRow, pressed && styles.rowPressed]}
+                  >
+                    {c.cardStyle ? (
+                      <CardSwatch style={c.cardStyle} />
+                    ) : (
+                      <View style={[styles.alertIconBox, { backgroundColor: colors.amberFill }]}>
+                        <AppIcon name="ticket.fill" size={14} color="#FFFFFF" />
+                      </View>
+                    )}
+                    <View style={styles.flexShrink}>
+                      <Text style={styles.rowTitle} numberOfLines={1}>
+                        {c.title}
+                      </Text>
+                      <Text style={[styles.rowSub, NUM_STYLE]} numberOfLines={1}>
+                        {[
+                          due,
+                          c.valueCents > 0 ? `~${formatCents(c.valueCents)}` : null,
+                          c.cardName,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </Text>
+                    </View>
+                    <Button
+                      label="Used"
+                      size="sm"
+                      variant="secondary"
+                      loading={busyKey === `cert.used:${c.id}`}
+                      onPress={() =>
+                        void onAction(
+                          { type: "certificate.toggleUsed", id: c.id, used: true },
+                          `cert.used:${c.id}`,
+                        )
+                      }
+                    />
+                  </Pressable>
+                </React.Fragment>
+              );
+            })}
+          </GroupedCard>
+        </View>
+      ) : null}
 
       {/* Active Sign-up Bonuses */}
       {data.overview.activeBonuses.length > 0 ? (

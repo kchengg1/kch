@@ -78,6 +78,13 @@
       "when": 1796263200000,
       "tag": "0010_perks_invite",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796614160583,
+      "tag": "0011_perks_certificate",
+      "breakpoints": true
     }
   ]
 }

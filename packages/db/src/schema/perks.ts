@@ -273,6 +273,27 @@ export const perksInvite = pgTable(
   (t) => [index("perks_invite_invited_by_idx").on(t.invitedByUserId)],
 );
 
+/** A free night certificate, airline travel credit, companion pass, or voucher. */
+export const perksCertificate = pgTable(
+  "perks_certificate",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    cardId: text("card_id").references(() => perksCard.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    /** Estimated dollar value, in cents. */
+    valueCents: integer("value_cents").notNull().default(0),
+    expiresOn: date("expires_on", { mode: "string" }),
+    notes: text("notes").notNull().default(""),
+    /** Set when the certificate/voucher has been redeemed or used. */
+    usedOn: date("used_on", { mode: "string" }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("perks_certificate_user_id_idx").on(t.userId)],
+);
+
 export const perksCardRelations = relations(perksCard, ({ many }) => ({
   benefits: many(perksBenefit),
 }));
@@ -297,3 +318,4 @@ export type PerksRedemption = typeof perksRedemption.$inferSelect;
 export type PerksReferral = typeof perksReferral.$inferSelect;
 export type PerksSpendTarget = typeof perksSpendTarget.$inferSelect;
 export type PerksInvite = typeof perksInvite.$inferSelect;
+export type PerksCertificate = typeof perksCertificate.$inferSelect;

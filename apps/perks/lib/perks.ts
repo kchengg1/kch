@@ -9,6 +9,7 @@ import {
   isNull,
   perksBenefit,
   perksCard,
+  perksCertificate,
   perksHiddenMerchant,
   perksInvite,
   perksPoints,
@@ -265,6 +266,14 @@ export async function listHiddenMerchants(userId: string) {
     .from(perksHiddenMerchant)
     .where(eq(perksHiddenMerchant.userId, userId))
     .orderBy(asc(perksHiddenMerchant.label));
+}
+
+export async function listCertificates(userId: string) {
+  return db
+    .select()
+    .from(perksCertificate)
+    .where(eq(perksCertificate.userId, userId))
+    .orderBy(asc(perksCertificate.expiresOn), desc(perksCertificate.createdAt));
 }
 
 export async function getSettings(userId: string) {

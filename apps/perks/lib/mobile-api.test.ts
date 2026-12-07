@@ -770,6 +770,34 @@ describe("parseMobileAction", () => {
     expect(parseMobileAction({ type: "invite.revoke", id: "" })).toEqual({
       error: "Invite id is required.",
     });
+    expect(
+      parseMobileAction({
+        type: "certificate.add",
+        title: "Hyatt Cat 1-4 Free Night",
+        value: "$350",
+        expiresOn: "2027-01-15",
+        cardId: "c1",
+        notes: "Anniversary night",
+      }),
+    ).toEqual({
+      action: {
+        type: "certificate.add",
+        title: "Hyatt Cat 1-4 Free Night",
+        valueCents: 35000,
+        expiresOn: "2027-01-15",
+        cardId: "c1",
+        notes: "Anniversary night",
+      },
+    });
+    expect(parseMobileAction({ type: "certificate.add", title: "" })).toEqual({
+      error: "Give the certificate or voucher a title.",
+    });
+    expect(parseMobileAction({ type: "certificate.toggleUsed", id: "cert-1", used: true })).toEqual(
+      { action: { type: "certificate.toggleUsed", id: "cert-1", used: true } },
+    );
+    expect(parseMobileAction({ type: "certificate.delete", id: "cert-1" })).toEqual({
+      action: { type: "certificate.delete", id: "cert-1" },
+    });
     expect(parseMobileAction({ type: "unknown.op" })).toEqual({
       error: "Unknown action type: unknown.op.",
     });
