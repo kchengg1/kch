@@ -12,6 +12,7 @@ import { cardStyle } from "@/lib/card-style";
 import { buildCertificateList } from "@/lib/certificates";
 import { formatCents } from "@/lib/money";
 import { msrStatus } from "@/lib/msr";
+import { buildPortfolioPnl, buildRenewalScorecard } from "@/lib/pnl";
 import { breakEvenStatus, cardWorth } from "@/lib/worth";
 import { groupOffers, merchantKey } from "@/lib/offer-groups";
 import { isWeakOffer } from "@/lib/offer-value";
@@ -22,11 +23,12 @@ import {
   listOffers,
   listPoints,
   listReferrals,
+  listRetentionOffers,
   listSpendTargets,
   loadPortfolio,
   today as getToday,
 } from "@/lib/perks";
-import { balanceValueCents } from "@/lib/points";
+import { balanceValueCents, defaultCentsPerPoint, effectiveCentsPerPointX100 } from "@/lib/points";
 import { spentThisYear } from "@/lib/spend-targets";
 import { daysBetween, formatDate } from "@/lib/periods";
 import { requireSession } from "@/lib/session";
@@ -54,15 +56,23 @@ const OFFER_DAYS = 14;
 export default async function DashboardPage() {
   const { user } = await requireSession();
   const today = getToday();
-  const [{ cards, benefits, usage }, offers, hidden, referrals, points, certificates] =
-    await Promise.all([
-      loadPortfolio(user.id),
-      listOffers(user.id),
-      listHiddenMerchants(user.id),
-      listReferrals(),
-      listPoints(user.id),
-      listCertificates(user.id),
-    ]);
+  const [
+    { cards, benefits, usage },
+    offers,
+    hidden,
+    referrals,
+    points,
+    certificates,
+    retentionOffers,
+  ] = await Promise.all([
+    loadPortfolio(user.id),
+    listOffers(user.id),
+    listHiddenMerchants(user.id),
+    listReferrals(),
+    listPoints(user.id),
+    listCertificates(user.id),
+    listRetentionOffers(user.id),
+  ]);
   const shareable = shareableCards(cards, referrals, user.id);
   const sharedAny = referrals.some((r) => r.userId === user.id);
   const friendLinks = referrals.filter((r) => r.userId !== user.id).length;
@@ -161,6 +171,17 @@ export default async function DashboardPage() {
     )
     .map((s) => {
       const worth = worthOf(s.card.id, s.card.annualFeeCents);
+      const cardRetentions = retentionOffers.filter((r) => r.cardId === s.card.id);
+      const renewal = buildRenewalScorecard({
+        card: s.card,
+        today,
+        capturedCents: s.capturedCents,
+        worthCents: worth.worthCents,
+        nextFeeOn: s.nextFeeOn,
+        offers,
+        certificates,
+        retentionOffers: cardRetentions,
+      });
       return {
         cardId: s.card.id,
         cardName: s.card.name,
@@ -170,7 +191,9 @@ export default async function DashboardPage() {
         nextFeeOn: s.nextFeeOn,
         daysUntilFee: s.nextFeeOn ? daysBetween(today, s.nextFeeOn) : null,
         worthCents: worth.worthCents,
-        netCents: worth.netCents,
+        netCents: renewal?.netCents ?? worth.netCents,
+        verdict: renewal?.verdict,
+        inRenewalWindow: renewal?.inRenewalWindow,
       };
     });
   const initialFeesCount = featuredFeeCount(feesDue);
@@ -181,6 +204,17 @@ export default async function DashboardPage() {
 
   const year = today.slice(0, 4);
   const portfolioBreakEven = breakEvenStatus(captured, fees, today);
+  const pointValMap = new Map(points.map((p) => [p.program, effectiveCentsPerPointX100(p) / 100]));
+  const pnl = buildPortfolioPnl({
+    today,
+    creditsCents: captured,
+    annualFeesCents: fees,
+    cards: open,
+    offers,
+    certificates,
+    retentionOffers,
+    valueOf: (program) => pointValMap.get(program) ?? defaultCentsPerPoint(program),
+  });
   const heroFeeMarkerPct =
     available > 0 && fees > 0 && fees <= available
       ? Math.min(99, Math.max(1, Math.round((fees / available) * 100)))
@@ -266,6 +300,24 @@ export default async function DashboardPage() {
                   : `${formatCents(fees - captured)} away from covering ${formatCents(fees)} annual fees`
                 : `${open.length} open card${open.length === 1 ? "" : "s"}`}
             </p>
+            {(pnl.totalValueCents > 0 || pnl.annualFeesCents > 0) && (
+              <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/80 tabular-nums">
+                <span className="rounded-md bg-white/12 px-2 py-0.5 font-semibold text-white">
+                  {year} Net P&amp;L: {pnl.netProfitCents >= 0 ? "+" : "−"}
+                  {formatCents(Math.abs(pnl.netProfitCents))}
+                  {pnl.roiPct !== null ? ` (${pnl.roiPct >= 0 ? "+" : ""}${pnl.roiPct}% ROI)` : ""}
+                </span>
+                <span>Credits {formatCents(pnl.creditsCents)}</span>
+                {pnl.offersCents > 0 && <span>· Offers {formatCents(pnl.offersCents)}</span>}
+                {pnl.certificatesCents > 0 && (
+                  <span>· Certs {formatCents(pnl.certificatesCents)}</span>
+                )}
+                {pnl.bonusesCents + pnl.retentionCents > 0 && (
+                  <span>· SUBs/Retention {formatCents(pnl.bonusesCents + pnl.retentionCents)}</span>
+                )}
+                {pnl.annualFeesCents > 0 && <span>− Fees {formatCents(pnl.annualFeesCents)}</span>}
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 sm:flex sm:shrink-0">

@@ -288,6 +288,48 @@ export const OverviewScreen = React.memo(function OverviewScreen({
                 : `${formatCents(fees - captured)} left to cover ${formatCents(fees)} annual fees`
               : `${openCards.length} open cards`}
           </Text>
+
+          {data.overview.pnl.totalValueCents > 0 || data.overview.pnl.annualFeesCents > 0 ? (
+            <View style={styles.pnlStrip}>
+              <View style={styles.pnlTopRow}>
+                <Text style={styles.pnlLabel}>{year} Net P&amp;L</Text>
+                <Text
+                  style={[
+                    styles.pnlNet,
+                    NUM_STYLE,
+                    {
+                      color:
+                        data.overview.pnl.netProfitCents >= 0 ? colors.greenInk : colors.redInk,
+                    },
+                  ]}
+                >
+                  {formatSignedCents(data.overview.pnl.netProfitCents)}
+                  {data.overview.pnl.roiPct !== null
+                    ? ` (${data.overview.pnl.roiPct >= 0 ? "+" : ""}${data.overview.pnl.roiPct}%)`
+                    : ""}
+                </Text>
+              </View>
+              <Text style={[styles.pnlSub, NUM_STYLE]} numberOfLines={2}>
+                {[
+                  `Credits ${formatCents(data.overview.pnl.creditsCents)}`,
+                  data.overview.pnl.offersCents > 0
+                    ? `Offers ${formatCents(data.overview.pnl.offersCents)}`
+                    : null,
+                  data.overview.pnl.certificatesCents > 0
+                    ? `Certs ${formatCents(data.overview.pnl.certificatesCents)}`
+                    : null,
+                  data.overview.pnl.bonusesCents + data.overview.pnl.retentionCents > 0
+                    ? `SUBs/Ret ${formatCents(data.overview.pnl.bonusesCents + data.overview.pnl.retentionCents)}`
+                    : null,
+                  data.overview.pnl.annualFeesCents > 0
+                    ? `− Fees ${formatCents(data.overview.pnl.annualFeesCents)}`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </Text>
+            </View>
+          ) : null}
         </SectionCard>
 
         <View style={styles.twoUpRow}>
@@ -831,17 +873,38 @@ export const OverviewScreen = React.memo(function OverviewScreen({
                             {fee.nextFeeOn
                               ? `${formatCents(fee.annualFeeCents)} · ${formatDate(fee.nextFeeOn, data.today)}`
                               : `${formatCents(fee.annualFeeCents)}/yr`}
+                            {fee.inRenewalWindow && fee.daysUntilFee !== null
+                              ? ` (${fee.daysUntilFee === 0 ? "today" : `${fee.daysUntilFee}d`})`
+                              : ""}
                           </Text>
                         </View>
-                        <Text
-                          style={[
-                            styles.rightAmount,
-                            NUM_STYLE,
-                            { color: fee.netCents >= 0 ? colors.greenInk : colors.redInk },
-                          ]}
-                        >
-                          {formatSignedCents(fee.netCents)}
-                        </Text>
+                        <View style={styles.feeRightCol}>
+                          <Badge
+                            label={
+                              fee.verdict === "retention"
+                                ? "Retention"
+                                : fee.verdict === "downgrade"
+                                  ? "Downgrade"
+                                  : "Keep"
+                            }
+                            tone={
+                              fee.verdict === "keep"
+                                ? "green"
+                                : fee.verdict === "retention"
+                                  ? "amber"
+                                  : "red"
+                            }
+                          />
+                          <Text
+                            style={[
+                              styles.feeNetSmall,
+                              NUM_STYLE,
+                              { color: fee.netCents >= 0 ? colors.greenInk : colors.redInk },
+                            ]}
+                          >
+                            {formatSignedCents(fee.netCents)}
+                          </Text>
+                        </View>
                         <DisclosureChevron />
                       </Pressable>
                     </React.Fragment>
@@ -905,6 +968,40 @@ const makeStyles = (COLORS: ThemeColors) =>
     widgetFoot: {
       fontSize: 13,
       color: COLORS.muted,
+    },
+    pnlStrip: {
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: COLORS.border,
+      paddingTop: 10,
+      gap: 3,
+    },
+    pnlTopRow: {
+      flexDirection: "row",
+      alignItems: "baseline",
+      justifyContent: "space-between",
+      gap: 8,
+    },
+    pnlLabel: {
+      fontSize: 12.5,
+      fontWeight: "600",
+      color: COLORS.muted,
+    },
+    pnlNet: {
+      fontSize: 15,
+      fontWeight: "700",
+      letterSpacing: -0.2,
+    },
+    pnlSub: {
+      fontSize: 12,
+      color: COLORS.muted,
+    },
+    feeRightCol: {
+      alignItems: "flex-end",
+      gap: 3,
+    },
+    feeNetSmall: {
+      fontSize: 12,
+      fontWeight: "600",
     },
     twoUpRow: {
       flexDirection: "row",

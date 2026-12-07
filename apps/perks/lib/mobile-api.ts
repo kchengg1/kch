@@ -33,6 +33,7 @@ import { buildCatalogNews } from "./catalog-news";
 import { catalogUpdates, updateCount } from "./catalog-sync";
 import { buildCertificateList, type CertificateInput } from "./certificates";
 import { checkEligibility, fiveTwentyFour } from "./eligibility";
+import { buildPortfolioPnl, buildRenewalScorecard, type PnlRetentionInput } from "./pnl";
 import { creditBreakdown, groupStandings } from "./group-standings";
 import { buildInviteUrl, normalizeInviteEmail, normalizeInviteName } from "./invites";
 import { formatCents, parseDollars } from "./money";
@@ -249,6 +250,7 @@ export type MobileBootstrapInput = {
   points: MobilePointsInput[];
   redemptions: MobileRedemptionInput[];
   certificates?: CertificateInput[];
+  retentionOffers?: PnlRetentionInput[];
   settings: {
     digestEnabled: boolean;
     lastDigestOn: string | null;
@@ -403,6 +405,20 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
 
     const standings =
       !card.closed && card.templateKey ? (standingsByTemplate.get(card.templateKey) ?? []) : [];
+    const cardRetentions = (input.retentionOffers ?? [])
+      .filter((r) => r.cardId === card.id)
+      .sort((a, b) => b.receivedOn.localeCompare(a.receivedOn));
+    const worth = cardWorth(cardBenefits, card.annualFeeCents, today);
+    const renewal = buildRenewalScorecard({
+      card,
+      today,
+      capturedCents: summary?.capturedCents ?? 0,
+      worthCents: worth.worthCents,
+      nextFeeOn: summary?.nextFeeOn ?? null,
+      offers,
+      certificates: input.certificates ?? [],
+      retentionOffers: cardRetentions,
+    });
 
     return {
       id: card.id,
@@ -425,8 +441,10 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
       capturedCents: summary?.capturedCents ?? 0,
       nextFeeOn: summary?.nextFeeOn ?? null,
       msr: msrStatus(card, today),
-      worth: cardWorth(cardBenefits, card.annualFeeCents, today),
+      worth,
       breakEven: breakEvenStatus(summary?.capturedCents ?? 0, card.annualFeeCents, today),
+      renewal,
+      retentionOffers: cardRetentions,
       catalogUpdates: cardCatalogUpdates,
       standings,
       benefits: mappedBenefits,
@@ -565,7 +583,9 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
       daysUntilFee: c.nextFeeOn ? daysBetween(today, c.nextFeeOn) : null,
       capturedCents: c.capturedCents,
       worthCents: c.worth.worthCents,
-      netCents: c.worth.netCents,
+      netCents: c.renewal?.netCents ?? c.worth.netCents,
+      verdict: c.renewal?.verdict ?? "keep",
+      inRenewalWindow: c.renewal?.inRenewalWindow ?? false,
     }));
 
   const isExpiredOffer = (o: MobileOfferInput) => o.expiresOn !== null && o.expiresOn < today;
@@ -892,6 +912,17 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
     mobileCards.map((c) => [c.id, { id: c.id, name: c.name, style: c.style }]),
   );
   const certData = buildCertificateList(input.certificates ?? [], certCardMap, today);
+  const pnlPointVal = new Map(points.map((p) => [p.program, effectiveCentsPerPointX100(p) / 100]));
+  const pnl = buildPortfolioPnl({
+    today,
+    creditsCents: capturedCents,
+    annualFeesCents,
+    cards: openCards,
+    offers,
+    certificates: input.certificates ?? [],
+    retentionOffers: input.retentionOffers ?? [],
+    valueOf: (program) => pnlPointVal.get(program) ?? defaultCentsPerPoint(program),
+  });
 
   return {
     user,
@@ -913,6 +944,7 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
       availableCents,
       annualFeesCents,
       breakEven: breakEvenStatus(capturedCents, annualFeesCents, today),
+      pnl,
       soon,
       later,
       activeBonuses,
@@ -1085,6 +1117,14 @@ export type MobileAction =
     }
   | { type: "certificate.toggleUsed"; id: string; used: boolean }
   | { type: "certificate.delete"; id: string }
+  | {
+      type: "retention.add";
+      cardId: string;
+      description: string;
+      valueCents: number;
+      receivedOn: string | null;
+    }
+  | { type: "retention.delete"; id: string }
   | {
       type: "referral.add";
       templateKey: string | null;
@@ -1513,6 +1553,24 @@ export function parseMobileAction(raw: unknown): { action: MobileAction } | { er
     case "certificate.delete": {
       const id = str(body.id);
       if (!id) return { error: "Certificate id is required." };
+      return { action: { type, id } };
+    }
+    case "retention.add": {
+      const cardId = str(body.cardId);
+      if (!cardId) return { error: "Card id is required." };
+      const description = str(body.description).slice(0, 160);
+      if (!description) return { error: "Describe the retention offer (e.g. $200 credit)." };
+      const valueRaw = str(body.value);
+      const valueCents = valueRaw ? parseDollars(valueRaw) : 0;
+      if (valueCents === null) return { error: "Value should be a dollar amount." };
+      const dateRaw = str(body.receivedOn);
+      const receivedOn = dateRaw ? parseSheetDate(dateRaw) : null;
+      if (dateRaw && !receivedOn) return { error: "Date is not valid." };
+      return { action: { type, cardId, description, valueCents, receivedOn } };
+    }
+    case "retention.delete": {
+      const id = str(body.id);
+      if (!id) return { error: "Retention offer id is required." };
       return { action: { type, id } };
     }
     case "referral.add": {

@@ -294,6 +294,26 @@ export const perksCertificate = pgTable(
   (t) => [index("perks_certificate_user_id_idx").on(t.userId)],
 );
 
+/** A retention offer accepted on a card (e.g. $200 credit or 35,000 points). */
+export const perksRetentionOffer = pgTable(
+  "perks_retention_offer",
+  {
+    id: text("id").primaryKey(),
+    cardId: text("card_id")
+      .notNull()
+      .references(() => perksCard.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    receivedOn: date("received_on", { mode: "string" }).notNull(),
+    /** Estimated dollar value, in cents. */
+    valueCents: integer("value_cents").notNull().default(0),
+    description: text("description").notNull().default(""),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("perks_retention_offer_user_id_idx").on(t.userId)],
+);
+
 export const perksCardRelations = relations(perksCard, ({ many }) => ({
   benefits: many(perksBenefit),
 }));
@@ -319,3 +339,4 @@ export type PerksReferral = typeof perksReferral.$inferSelect;
 export type PerksSpendTarget = typeof perksSpendTarget.$inferSelect;
 export type PerksInvite = typeof perksInvite.$inferSelect;
 export type PerksCertificate = typeof perksCertificate.$inferSelect;
+export type PerksRetentionOffer = typeof perksRetentionOffer.$inferSelect;

@@ -7,6 +7,7 @@ import { Badge, Card } from "@kch/ui";
 import { CardIcon } from "@/components/card-icon";
 import { formatCents } from "@/lib/money";
 import { formatDate } from "@/lib/periods";
+import type { RenewalVerdict } from "@kch/perks-types";
 
 export type AnnualFeeItem = {
   cardId: string;
@@ -18,6 +19,8 @@ export type AnnualFeeItem = {
   daysUntilFee: number | null;
   worthCents: number;
   netCents: number;
+  verdict?: RenewalVerdict;
+  inRenewalWindow?: boolean;
 };
 
 export function AnnualFeesCard({
@@ -55,15 +58,38 @@ export function AnnualFeesCard({
                 <CardIcon templateKey={item.templateKey} issuer={item.issuer} className="h-4 w-6" />
                 <span className="truncate">{item.cardName}</span>
               </Link>
-              <Badge variant={item.netCents >= 0 ? "success" : "secondary"}>
-                {item.netCents >= 0 ? "Keep" : "Review"}
+              <Badge
+                variant={
+                  (item.verdict ?? (item.netCents >= 0 ? "keep" : "downgrade")) === "keep"
+                    ? "success"
+                    : "outline"
+                }
+                className={
+                  item.verdict === "retention"
+                    ? "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                    : item.verdict === "downgrade" || (!item.verdict && item.netCents < 0)
+                      ? "border-destructive/40 bg-destructive/10 text-destructive"
+                      : undefined
+                }
+              >
+                {item.verdict === "retention"
+                  ? "Ask retention"
+                  : item.verdict === "downgrade"
+                    ? "Downgrade"
+                    : item.netCents >= 0
+                      ? "Keep"
+                      : "Review"}
               </Badge>
             </div>
             <p className="text-xs tabular-nums text-muted-foreground">
               {item.nextFeeOn
                 ? `${formatCents(item.annualFeeCents)} around ${formatDate(item.nextFeeOn, today)}`
-                : `${formatCents(item.annualFeeCents)}/yr · Add opened date`}{" "}
-              · worth {formatCents(item.worthCents)}/yr
+                : `${formatCents(item.annualFeeCents)}/yr · Add opened date`}
+              {item.inRenewalWindow && item.daysUntilFee !== null
+                ? ` (${item.daysUntilFee === 0 ? "today" : `${item.daysUntilFee}d`})`
+                : ""}{" "}
+              · net {item.netCents >= 0 ? "+" : "−"}
+              {formatCents(Math.abs(item.netCents))}/yr
             </p>
           </li>
         ))}

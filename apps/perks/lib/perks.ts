@@ -17,6 +17,7 @@ import {
   perksSpendTarget,
   user,
   perksRedemption,
+  perksRetentionOffer,
   perksOffer,
   perksSettings,
   perksUsage,
@@ -274,6 +275,14 @@ export async function listCertificates(userId: string) {
     .from(perksCertificate)
     .where(eq(perksCertificate.userId, userId))
     .orderBy(asc(perksCertificate.expiresOn), desc(perksCertificate.createdAt));
+}
+
+export async function listRetentionOffers(userId: string) {
+  return db
+    .select()
+    .from(perksRetentionOffer)
+    .where(eq(perksRetentionOffer.userId, userId))
+    .orderBy(desc(perksRetentionOffer.receivedOn), desc(perksRetentionOffer.createdAt));
 }
 
 export async function getSettings(userId: string) {

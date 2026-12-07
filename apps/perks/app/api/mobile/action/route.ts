@@ -13,6 +13,7 @@ import {
   perksPoints,
   perksRedemption,
   perksReferral,
+  perksRetentionOffer,
   perksSettings,
   perksSpendTarget,
   perksUsage,
@@ -738,6 +739,27 @@ async function runAction(
       await db
         .delete(perksCertificate)
         .where(and(eq(perksCertificate.id, action.id), eq(perksCertificate.userId, user.id)));
+      return {};
+    }
+
+    case "retention.add": {
+      const card = await getCard(action.cardId, user.id);
+      if (!card) return { error: "Card not found.", status: 404 };
+      await db.insert(perksRetentionOffer).values({
+        id: crypto.randomUUID(),
+        cardId: card.id,
+        userId: user.id,
+        receivedOn: action.receivedOn ?? today(),
+        valueCents: action.valueCents,
+        description: action.description,
+      });
+      return { message: `Logged retention offer on ${card.name}.` };
+    }
+
+    case "retention.delete": {
+      await db
+        .delete(perksRetentionOffer)
+        .where(and(eq(perksRetentionOffer.id, action.id), eq(perksRetentionOffer.userId, user.id)));
       return {};
     }
 

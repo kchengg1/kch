@@ -15,6 +15,7 @@ import {
   perksReferral,
   perksSpendTarget,
   perksRedemption,
+  perksRetentionOffer,
   perksOffer,
   perksSettings,
   perksUsage,
@@ -1051,5 +1052,43 @@ export async function deleteCertificateAction(id: string) {
   await db
     .delete(perksCertificate)
     .where(and(eq(perksCertificate.id, id), eq(perksCertificate.userId, user.id)));
+  refresh();
+}
+
+/* ---- Retention offers --------------------------------------------------- */
+
+export async function addRetentionOfferAction(
+  cardId: string,
+  _prev: FormState,
+  form: FormData,
+): Promise<FormState> {
+  const { user } = await requireSession();
+  const card = await getCard(cardId, user.id);
+  if (!card) return { error: "Card not found." };
+  const description = text(form, "description").slice(0, 160);
+  if (!description) return { error: "Describe the retention offer (e.g. $200 credit)." };
+  const valueRaw = text(form, "value");
+  const valueCents = valueRaw ? parseDollars(valueRaw) : 0;
+  if (valueCents === null) return { error: "Value should be a dollar amount." };
+  const dateRaw = text(form, "receivedOn");
+  const receivedOn = dateRaw ? parseSheetDate(dateRaw) : today();
+  if (dateRaw && !receivedOn) return { error: "Date is not valid." };
+  await db.insert(perksRetentionOffer).values({
+    id: crypto.randomUUID(),
+    cardId: card.id,
+    userId: user.id,
+    receivedOn: receivedOn ?? today(),
+    valueCents,
+    description,
+  });
+  refresh();
+  return { message: "Logged retention offer." };
+}
+
+export async function deleteRetentionOfferAction(id: string) {
+  const { user } = await requireSession();
+  await db
+    .delete(perksRetentionOffer)
+    .where(and(eq(perksRetentionOffer.id, id), eq(perksRetentionOffer.userId, user.id)));
   refresh();
 }
