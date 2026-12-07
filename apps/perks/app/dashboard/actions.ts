@@ -1092,3 +1092,55 @@ export async function deleteRetentionOfferAction(id: string) {
     .where(and(eq(perksRetentionOffer.id, id), eq(perksRetentionOffer.userId, user.id)));
   refresh();
 }
+
+/* ---- Spend profile & rotating 5% activations --------------------------- */
+
+export async function saveSpendProfileAction(spendProfile: Record<string, number>) {
+  const { user } = await requireSession();
+  const clean: Record<string, number> = {};
+  for (const [k, v] of Object.entries(spendProfile)) {
+    if (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 50000) {
+      clean[k.slice(0, 30)] = Math.round(v);
+    }
+  }
+  const spendProfileJson = JSON.stringify(clean);
+  await db.insert(perksSettings).values({ userId: user.id, spendProfileJson }).onConflictDoUpdate({
+    target: perksSettings.userId,
+    set: { spendProfileJson },
+  });
+  refresh();
+}
+
+export async function toggleRotatingAction(key: string, active: boolean) {
+  const { user } = await requireSession();
+  const cleanKey = key.trim().slice(0, 80);
+  if (!cleanKey) return;
+  const [row] = await db
+    .select()
+    .from(perksSettings)
+    .where(eq(perksSettings.userId, user.id))
+    .limit(1);
+  let map: Record<string, boolean> = {};
+  try {
+    const parsed = JSON.parse(row?.rotatingActivationsJson ?? "{}") as unknown;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      map = parsed as Record<string, boolean>;
+    }
+  } catch {
+    map = {};
+  }
+  if (active) {
+    map[cleanKey] = true;
+  } else {
+    delete map[cleanKey];
+  }
+  const rotatingActivationsJson = JSON.stringify(map);
+  await db
+    .insert(perksSettings)
+    .values({ userId: user.id, rotatingActivationsJson })
+    .onConflictDoUpdate({
+      target: perksSettings.userId,
+      set: { rotatingActivationsJson },
+    });
+  refresh();
+}

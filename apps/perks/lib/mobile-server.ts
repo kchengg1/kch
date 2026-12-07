@@ -21,6 +21,7 @@ import {
   listSpendTargets,
   loadGroupCards,
   loadPortfolio,
+  parseJsonRecord,
   today,
 } from "./perks";
 
@@ -91,6 +92,8 @@ export async function loadMobileBootstrap(user: MobileUser): Promise<MobileBoots
       lastDigestOn: settings.lastDigestOn,
       shareRankings: settings.shareRankings,
       lastActiveAt: lastActiveAt?.toISOString() ?? null,
+      spendProfile: parseJsonRecord<number>(settings.spendProfileJson),
+      rotatingActivations: parseJsonRecord<boolean>(settings.rotatingActivationsJson),
     },
     spendTargets,
     referrals,

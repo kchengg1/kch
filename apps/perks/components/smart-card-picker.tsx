@@ -1,18 +1,32 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { Gift, Search, Sparkles, Tag, X } from "lucide-react";
+import {
+  Gift,
+  RefreshCw,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+  Tag,
+  TrendingUp,
+  X,
+} from "lucide-react";
 import { Badge, Button, Card, Input, cn } from "@kch/ui";
 import { CardIcon } from "@/components/card-icon";
 import {
   CATEGORIES,
   EARN_REVIEWED,
+  SPEND_CATEGORIES,
+  analyzeWalletSpend,
   buildCheatSheet,
+  getRotatingQuarterInfo,
   recommendCards,
   type ActiveBonusInput,
   type CardLike,
+  type CatalogCandidate,
   type LiveOfferInput,
+  type SpendProfile,
   type UnusedCreditInput,
 } from "@/lib/earn";
 import { formatCents } from "@/lib/money";
@@ -37,6 +51,11 @@ export function SmartCardPicker({
   offers,
   activeBonuses,
   unknownCardNames,
+  initialSpendProfile,
+  initialRotatingActivations,
+  catalogCandidates,
+  onSaveSpendProfile,
+  onToggleRotating,
 }: {
   initialQuery: string;
   today: string;
@@ -46,15 +65,60 @@ export function SmartCardPicker({
   offers: LiveOfferInput[];
   activeBonuses: ActiveBonusInput[];
   unknownCardNames: string[];
+  initialSpendProfile: SpendProfile;
+  initialRotatingActivations: Record<string, boolean>;
+  catalogCandidates: CatalogCandidate[];
+  onSaveSpendProfile: (profile: Record<string, number>) => Promise<void>;
+  onToggleRotating: (key: string, active: boolean) => Promise<void>;
 }) {
   const [query, setQuery] = useState(initialQuery);
   const [prioritizeBonus, setPrioritizeBonus] = useState(false);
+  const [rotatingActivations, setRotatingActivations] = useState<Record<string, boolean>>(
+    initialRotatingActivations,
+  );
+  const [spendProfile, setSpendProfile] = useState<SpendProfile>(initialSpendProfile);
+  const [optimizerOpen, setOptimizerOpen] = useState(false);
+  const [savedNotice, setSavedNotice] = useState(false);
+  const [isPending, startTransition] = useTransition();
 
   const valueOf = useMemo(() => (program: string) => pointValues[program] ?? 1, [pointValues]);
+  const rotatingOptions = useMemo(
+    () => ({ today, activations: rotatingActivations }),
+    [today, rotatingActivations],
+  );
+
+  const rotatingCards = useMemo(() => {
+    const seen = new Set<string>();
+    const list: { card: CardLike; info: NonNullable<ReturnType<typeof getRotatingQuarterInfo>> }[] =
+      [];
+    for (const c of cards) {
+      if (c.closed || !c.templateKey || seen.has(c.templateKey)) continue;
+      const info = getRotatingQuarterInfo(c.templateKey, today);
+      if (!info) continue;
+      seen.add(c.templateKey);
+      list.push({ card: c, info });
+    }
+    return list;
+  }, [cards, today]);
 
   const trimmed = query.trim();
 
-  const cheatSheet = useMemo(() => buildCheatSheet(cards, valueOf), [cards, valueOf]);
+  const cheatSheet = useMemo(
+    () => buildCheatSheet(cards, valueOf, rotatingOptions),
+    [cards, valueOf, rotatingOptions],
+  );
+
+  const spendAnalysis = useMemo(
+    () =>
+      analyzeWalletSpend({
+        cards,
+        catalogCandidates,
+        spendProfile,
+        valueOf,
+        rotatingOptions,
+      }),
+    [cards, catalogCandidates, spendProfile, valueOf, rotatingOptions],
+  );
 
   const rec = useMemo(
     () =>
@@ -68,10 +132,37 @@ export function SmartCardPicker({
             activeBonuses,
             today,
             prioritizeBonus,
+            rotatingActivations,
           })
         : null,
-    [cards, trimmed, valueOf, credits, offers, activeBonuses, today, prioritizeBonus],
+    [
+      cards,
+      trimmed,
+      valueOf,
+      credits,
+      offers,
+      activeBonuses,
+      today,
+      prioritizeBonus,
+      rotatingActivations,
+    ],
   );
+
+  function handleToggleRotating(activationKey: string) {
+    const next = !rotatingActivations[activationKey];
+    setRotatingActivations((prev) => ({ ...prev, [activationKey]: next }));
+    startTransition(() => {
+      void onToggleRotating(activationKey, next);
+    });
+  }
+
+  function handleSaveSpendProfile() {
+    setSavedNotice(false);
+    startTransition(async () => {
+      await onSaveSpendProfile(spendProfile);
+      setSavedNotice(true);
+    });
+  }
 
   const primaryBonus = activeBonuses[0] ?? null;
   const winner = rec?.picks[0] ?? null;
@@ -183,53 +274,211 @@ export function SmartCardPicker({
         </Card>
       )}
 
+      {/* Quarterly 5% Rotating Category Activations */}
+      {rotatingCards.length > 0 && (
+        <Card className="p-4">
+          <div className="flex items-center gap-2 text-sm font-semibold">
+            <RefreshCw className="h-4 w-4 text-primary" />
+            <span>{rotatingCards[0]!.info.quarterLabel} 5% rotating categories</span>
+          </div>
+          <ul className="mt-2.5 divide-y">
+            {rotatingCards.map(({ card, info }) => {
+              const active = Boolean(rotatingActivations[info.activationKey]);
+              return (
+                <li
+                  key={info.activationKey}
+                  className="flex flex-wrap items-center justify-between gap-3 py-2 first:pt-0 last:pb-0"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <CardIcon templateKey={card.templateKey} issuer={card.issuer} />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium">{card.name}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        5% on {info.description} (up to $1,500/qtr)
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={active ? "default" : "outline"}
+                    onClick={() => handleToggleRotating(info.activationKey)}
+                  >
+                    {active ? "Activated ✓" : "Activate 5%"}
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
+
       {/* Default zero-typing Wallet Cheat Sheet */}
       {!rec && (
-        <section className="space-y-3">
-          <div className="flex items-baseline justify-between gap-2">
-            <h2 className="text-sm font-semibold text-foreground">Your wallet cheat sheet</h2>
-            <span className="text-xs text-muted-foreground">Tap any category for runner-ups</span>
-          </div>
+        <div className="space-y-6">
+          <section className="space-y-3">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="text-sm font-semibold text-foreground">Your wallet cheat sheet</h2>
+              <span className="text-xs text-muted-foreground">Tap any category for runner-ups</span>
+            </div>
 
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            {cheatSheet.map((item) => (
-              <button
-                key={item.category}
-                type="button"
-                onClick={() => setQuery(item.label)}
-                className="group flex items-center justify-between gap-3 rounded-xl border bg-card p-3.5 text-left transition-all hover:border-primary/40 hover:bg-muted/30"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  {item.pick ? (
-                    <CardIcon
-                      templateKey={item.pick.templateKey}
-                      issuer={item.pick.issuer}
-                      className="h-6 w-9 shrink-0"
-                    />
-                  ) : null}
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                      {item.shortLabel}
-                    </p>
-                    <p className="truncate text-sm font-semibold group-hover:text-primary">
-                      {item.pick ? item.pick.cardName : "No catalog card"}
-                    </p>
-                    {item.pick && (
-                      <p className="truncate text-xs text-muted-foreground tabular-nums">
-                        {fmtX(item.pick.x)} {item.pick.currency}
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {cheatSheet.map((item) => (
+                <button
+                  key={item.category}
+                  type="button"
+                  onClick={() => setQuery(item.label)}
+                  className="group flex items-center justify-between gap-3 rounded-xl border bg-card p-3.5 text-left transition-all hover:border-primary/40 hover:bg-muted/30"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    {item.pick ? (
+                      <CardIcon
+                        templateKey={item.pick.templateKey}
+                        issuer={item.pick.issuer}
+                        className="h-6 w-9 shrink-0"
+                      />
+                    ) : null}
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                        {item.shortLabel}
                       </p>
-                    )}
+                      <p className="truncate text-sm font-semibold group-hover:text-primary">
+                        {item.pick ? item.pick.cardName : "No catalog card"}
+                      </p>
+                      {item.pick && (
+                        <p className="truncate text-xs text-muted-foreground tabular-nums">
+                          {fmtX(item.pick.x)} {item.pick.currency}
+                        </p>
+                      )}
+                    </div>
                   </div>
+                  {item.pick && (
+                    <Badge variant="success" className="shrink-0 tabular-nums">
+                      ~{item.pick.returnPct}%
+                    </Badge>
+                  )}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {/* Interactive Monthly Spend Profile & Wallet Gap Optimizer */}
+          <Card className="space-y-4 p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <TrendingUp className="h-4 w-4 text-primary" />
+                  <h2 className="text-sm font-semibold">Wallet spend optimizer</h2>
                 </div>
-                {item.pick && (
-                  <Badge variant="success" className="shrink-0 tabular-nums">
-                    ~{item.pick.returnPct}%
-                  </Badge>
-                )}
-              </button>
-            ))}
-          </div>
-        </section>
+                <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+                  Your current wallet earns{" "}
+                  <span className="font-semibold text-foreground">
+                    ~{formatCents(spendAnalysis.annualRewardsCents)}/yr
+                  </span>{" "}
+                  ({spendAnalysis.blendedReturnPct}% blended) on{" "}
+                  {formatCents(spendAnalysis.annualSpendCents)}/yr spend.
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setOptimizerOpen((v) => !v)}
+              >
+                <SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" />
+                {optimizerOpen ? "Hide sliders" : "Adjust monthly spend"}
+              </Button>
+            </div>
+
+            {optimizerOpen && (
+              <div className="space-y-3 rounded-xl border bg-muted/20 p-4">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {SPEND_CATEGORIES.map((cat) => (
+                    <label key={cat.id} className="space-y-1 text-xs">
+                      <div className="flex items-center justify-between font-medium">
+                        <span>{cat.label}</span>
+                        <span className="tabular-nums text-foreground">
+                          ${spendProfile[cat.id].toLocaleString("en-US")}/mo
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={cat.maxMonthlyDollars}
+                        step={cat.step}
+                        value={spendProfile[cat.id]}
+                        onChange={(e) => {
+                          setSavedNotice(false);
+                          setSpendProfile((prev) => ({
+                            ...prev,
+                            [cat.id]: Number(e.target.value),
+                          }));
+                        }}
+                        className="w-full accent-primary"
+                      />
+                    </label>
+                  ))}
+                </div>
+                <div className="flex items-center gap-3 pt-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={isPending}
+                    onClick={handleSaveSpendProfile}
+                  >
+                    {isPending ? "Saving…" : "Save spend profile"}
+                  </Button>
+                  {savedNotice && (
+                    <span className="text-xs font-medium text-success">Saved to your account.</span>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {spendAnalysis.recommendations.length > 0 ? (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                  Biggest wallet upgrades for your spend
+                </p>
+                <ul className="divide-y rounded-xl border bg-card">
+                  {spendAnalysis.recommendations.map((r) => (
+                    <li
+                      key={r.templateKey}
+                      className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-3"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <CardIcon templateKey={r.templateKey} issuer={r.issuer} />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold">{r.name}</p>
+                          <p className="truncate text-xs text-muted-foreground">
+                            Upgrades {r.improvedCategories.join(", ")} ·{" "}
+                            {r.annualFeeCents > 0
+                              ? `${formatCents(r.annualFeeCents)}/yr fee`
+                              : "No annual fee"}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right tabular-nums">
+                        <p className="text-sm font-bold text-success">
+                          +{formatCents(r.extraAnnualRewardsCents)}/yr
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                          {r.netAnnualGainCents >= 0 ? "+" : "−"}
+                          {formatCents(Math.abs(r.netAnnualGainCents))} net after fee
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Your current wallet already covers the top earn multipliers across your spend
+                categories.
+              </p>
+            )}
+          </Card>
+        </div>
       )}
 
       {/* Smart search results */}

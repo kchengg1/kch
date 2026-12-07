@@ -1,6 +1,56 @@
 {
   "releases": [
     {
+      "id": "2026-12-06-catalog-expansion-rotating",
+      "date": "2026-12-06",
+      "title": "8 Popular Rewards Cards Added & Live 5% Rotating Calendar",
+      "summary": "Expanded the Perks catalog with 8 popular rewards cards (Bilt Mastercard, Amex Green, Hilton Honors Aspire, Marriott Bonvoy Brilliant, Citi Strata Premier, Capital One Savor, United Explorer, and Delta SkyMiles Platinum) and wired live Q1–Q4 5% rotating categories into Which Card.",
+      "sourceLabel": "Perks Catalog",
+      "sourceUrl": null,
+      "items": [
+        {
+          "id": "2026-12-06-new-card-bilt",
+          "cardKey": "bilt-mastercard",
+          "cardName": "Bilt Mastercard",
+          "changeType": "new_card",
+          "headline": "Added Bilt Mastercard ($0/yr)",
+          "detail": "Includes 3x dining, 2x travel, 1x rent with no fee, Rent Day double points, and cell phone protection.",
+          "effectiveOn": null,
+          "sources": []
+        },
+        {
+          "id": "2026-12-06-new-card-hilton-marriott",
+          "cardKey": "amex-hilton-aspire",
+          "cardName": "Hilton Honors Aspire",
+          "changeType": "new_card",
+          "headline": "Added Hilton Aspire, Marriott Bonvoy Brilliant & Amex Green",
+          "detail": "Added full statement credit tracking, anniversary free nights, CLEAR Plus credits, and earn multipliers for Hilton Aspire ($550), Marriott Bonvoy Brilliant ($650), and Amex Green ($150).",
+          "effectiveOn": null,
+          "sources": []
+        },
+        {
+          "id": "2026-12-06-new-card-travel-everyday",
+          "cardKey": "citi-strata-premier",
+          "cardName": "Citi Strata Premier",
+          "changeType": "new_card",
+          "headline": "Added Citi Strata Premier, Capital One Savor, United Explorer & Delta Platinum",
+          "detail": "Full benefits, earn multipliers, and renewal downgrade paths now available in the catalog and Wallet Spend Optimizer.",
+          "effectiveOn": null,
+          "sources": []
+        },
+        {
+          "id": "2026-12-06-rotating-5pct-calendar",
+          "cardKey": "chase-freedom-flex",
+          "cardName": "Chase Freedom Flex",
+          "changeType": "earn_changed",
+          "headline": "Live Q1–Q4 5% rotating category activation in Which Card",
+          "detail": "Toggle current-quarter 5% activation for Chase Freedom Flex, Chase Freedom, and Discover it to automatically boost them in Which Card and your Wallet Cheat Sheet.",
+          "effectiveOn": null,
+          "sources": []
+        }
+      ]
+    },
+    {
       "id": "2026-11-16-doc-2026-review",
       "date": "2026-11-16",
       "title": "Doctor of Credit 2026 Catalog Review",

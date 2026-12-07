@@ -81,6 +81,30 @@ export const DOWNGRADE_PATHS: Record<string, { options: string[]; note: string }
     options: ["Citi AAdvantage MileUp ($0)", "Citi Custom Cash ($0)"],
     note: "Easy product change to MileUp or Custom Cash ($0) keeps your account history open.",
   },
+  "amex-green": {
+    options: ["Ask Amex chat for a retention offer"],
+    note: "No $0 downgrade path on Amex charge cards; evaluate CLEAR Plus credit + 3x transit/travel against the $150 fee.",
+  },
+  "amex-hilton-aspire": {
+    options: ["Hilton Honors Surpass ($150)", "Hilton Honors Card ($0)"],
+    note: "Easy downgrade to the $0 Hilton Honors card keeps account history open, though the uncapped Free Night + $600 credits usually beat $550.",
+  },
+  "amex-marriott-bonvoy-brilliant": {
+    options: ["Marriott Bonvoy Bevy ($250)", "Amex Marriott Bonvoy ($95)"],
+    note: "Weigh the $300 dining credit + 85k Free Night against $650; ask Amex chat for a retention offer first.",
+  },
+  "citi-strata-premier": {
+    options: ["Citi Custom Cash ($0)", "Citi Double Cash ($0)"],
+    note: "Easy $0 downgrade to Custom Cash or Double Cash preserves your credit line and age.",
+  },
+  "chase-united-explorer": {
+    options: ["Chase United Gateway ($0)"],
+    note: "Product change to the $0 United Gateway card if you no longer use the checked bag and Club passes.",
+  },
+  "amex-delta-platinum": {
+    options: ["Delta SkyMiles Blue ($0)", "Delta SkyMiles Gold ($150)"],
+    note: "Downgrade to Delta SkyMiles Blue ($0) to keep credit history open with no annual fee.",
+  },
 };
 
 function currencyFromBonusText(bonusText: string, templateKey: string | null): string | null {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCheatSheet, classify, recommendCards } from "./earn";
+import { analyzeWalletSpend, buildCheatSheet, classify, rankCards, recommendCards } from "./earn";
 
 const wallet = [
   {
@@ -90,5 +90,63 @@ describe("iOS earn mirror", () => {
       reason: "offer",
       effectiveReturnPct: 14.5,
     });
+  });
+
+  it("supports rotating 5% activations and monthly spend gap analysis", () => {
+    const rot = rankCards(
+      [
+        {
+          id: "cff",
+          name: "Chase Freedom Flex",
+          templateKey: "chase-freedom-flex",
+          issuer: "Chase",
+          closed: false,
+        },
+        {
+          id: "csp",
+          name: "Chase Sapphire Preferred",
+          templateKey: "chase-sapphire-preferred",
+          issuer: "Chase",
+          closed: false,
+        },
+      ],
+      { category: "drugstores" },
+      valueOf,
+      { today: "2026-12-06", activations: { "chase-freedom-flex:2026-Q4": true } },
+    );
+    expect(rot[0]).toMatchObject({ cardId: "cff", x: 5, returnPct: 7.5 });
+
+    const analysis = analyzeWalletSpend({
+      cards: [
+        {
+          id: "dc",
+          name: "Citi Double Cash",
+          templateKey: "citi-double-cash",
+          issuer: "Citi",
+          closed: false,
+        },
+      ],
+      catalogCandidates: [
+        { key: "amex-gold", name: "Amex Gold", issuer: "Amex", annualFeeCents: 32500 },
+        {
+          key: "capital-one-savor",
+          name: "Capital One Savor",
+          issuer: "Capital One",
+          annualFeeCents: 0,
+        },
+      ],
+      spendProfile: {
+        dining: 600,
+        groceries: 600,
+        flights: 100,
+        hotels: 100,
+        transit: 50,
+        gas: 100,
+        other: 500,
+      },
+      valueOf,
+    });
+    expect(analysis.blendedReturnPct).toBe(2);
+    expect(analysis.recommendations[0]?.templateKey).toBe("amex-gold");
   });
 });

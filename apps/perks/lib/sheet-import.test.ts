@@ -36,6 +36,7 @@ describe("parseCardSheet", () => {
         "Capital One Venture X\t12/27/2021\t\t\t\t$395.00\tCapital One\tPersonal\tNo",
         "Capital One Venture X Business\t2/2/2024\t\t2/23/2025\t\t$395.00\tCapital One\tBusiness\tYes",
         "Amex Delta Platinum\t4/27/2021\t\t\t\t$250.00\tAmerican Express\tPersonal\tYes",
+        "Local Credit Union Visa\t4/27/2021\t\t\t\t$0.00\tLocal Credit Union\tPersonal\tNo",
       ),
     );
     expect(cards.map((c) => c.templateKey)).toEqual([
@@ -46,6 +47,7 @@ describe("parseCardSheet", () => {
       "chase-hyatt",
       "capital-one-venture-x",
       "capital-one-venture-x-business",
+      "amex-delta-platinum",
       null,
     ]);
   });

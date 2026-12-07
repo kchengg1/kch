@@ -1,18 +1,28 @@
 import type { Metadata } from "next";
 import { CardsNav } from "@/components/dashboard-nav";
 import { SmartCardPicker } from "@/components/smart-card-picker";
+import { CATALOG } from "@/lib/catalog";
 import {
   EARN,
+  normalizeSpendProfile,
   type ActiveBonusInput,
   type LiveOfferInput,
   type UnusedCreditInput,
 } from "@/lib/earn";
 import { msrStatus } from "@/lib/msr";
 import { offerReturn } from "@/lib/offer-value";
-import { listOffers, listPoints, loadPortfolio, today as getToday } from "@/lib/perks";
+import {
+  getSettings,
+  listOffers,
+  listPoints,
+  loadPortfolio,
+  parseJsonRecord,
+  today as getToday,
+} from "@/lib/perks";
 import { defaultCentsPerPoint, effectiveCentsPerPointX100 } from "@/lib/points";
 import { requireSession } from "@/lib/session";
 import { actionable, buildStatuses } from "@/lib/summary";
+import { saveSpendProfileAction, toggleRotatingAction } from "../actions";
 
 export const metadata: Metadata = { title: "Which card?" };
 
@@ -26,11 +36,22 @@ export default async function PickPage({
   const query = q.trim().slice(0, 80);
   const today = getToday();
 
-  const [{ cards, benefits, usage }, points, offers] = await Promise.all([
+  const [{ cards, benefits, usage }, points, offers, settings] = await Promise.all([
     loadPortfolio(user.id),
     listPoints(user.id),
     listOffers(user.id),
+    getSettings(user.id),
   ]);
+  const initialSpendProfile = normalizeSpendProfile(
+    parseJsonRecord<number>(settings.spendProfileJson),
+  );
+  const initialRotatingActivations = parseJsonRecord<boolean>(settings.rotatingActivationsJson);
+  const catalogCandidates = CATALOG.map((c) => ({
+    key: c.key,
+    name: c.name,
+    issuer: c.issuer,
+    annualFeeCents: Math.round(c.annualFee * 100),
+  }));
 
   const pointValues: Record<string, number> = {};
   for (const earn of Object.values(EARN)) {
@@ -118,6 +139,11 @@ export default async function PickPage({
         offers={liveOffers}
         activeBonuses={activeBonuses}
         unknownCardNames={unknownCardNames}
+        initialSpendProfile={initialSpendProfile}
+        initialRotatingActivations={initialRotatingActivations}
+        catalogCandidates={catalogCandidates}
+        onSaveSpendProfile={saveSpendProfileAction}
+        onToggleRotating={toggleRotatingAction}
       />
     </div>
   );

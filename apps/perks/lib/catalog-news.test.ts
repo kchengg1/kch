@@ -66,30 +66,30 @@ describe("buildCatalogNews", () => {
 
     expect(news.latestDate).toBe(CATALOG_NEWS_RELEASES[0]!.date);
     expect(news.releases.length).toBe(CATALOG_NEWS_RELEASES.length);
+    expect(news.latestMyCardsCount).toBe(news.releases[0]!.myCardsCount);
 
-    const latest = news.releases[0]!;
-    expect(latest.myCardsCount).toBeGreaterThan(0);
-    expect(news.latestMyCardsCount).toBe(latest.myCardsCount);
+    const docReview = news.releases.find((r) => r.id === "2026-11-16-doc-2026-review")!;
+    expect(docReview.myCardsCount).toBeGreaterThan(0);
 
     // Every item affecting the user should appear before non-matching items.
-    const firstNonUserIdx = latest.items.findIndex((i) => !i.affectsUser);
+    const firstNonUserIdx = docReview.items.findIndex((i) => !i.affectsUser);
     if (firstNonUserIdx !== -1) {
-      expect(latest.items.slice(firstNonUserIdx).every((i) => !i.affectsUser)).toBe(true);
+      expect(docReview.items.slice(firstNonUserIdx).every((i) => !i.affectsUser)).toBe(true);
     }
 
-    const platItem = latest.items.find((i) => i.cardKey === "amex-platinum");
+    const platItem = docReview.items.find((i) => i.cardKey === "amex-platinum");
     expect(platItem?.affectsUser).toBe(true);
     expect(platItem?.userCardId).toBe("card-plat");
     expect(platItem?.hasPendingSync).toBe(true);
 
     // Fallback template matching by card name works when templateKey is null.
-    const csrItem = latest.items.find((i) => i.cardKey === "chase-sapphire-reserve");
+    const csrItem = docReview.items.find((i) => i.cardKey === "chase-sapphire-reserve");
     expect(csrItem?.affectsUser).toBe(true);
     expect(csrItem?.userCardId).toBe("card-csr-unlinked");
     expect(csrItem?.hasPendingSync).toBe(false);
 
     // Closed cards do not count as affecting the user.
-    const ihgItem = latest.items.find((i) => i.cardKey === "chase-ihg-premier");
+    const ihgItem = docReview.items.find((i) => i.cardKey === "chase-ihg-premier");
     expect(ihgItem?.affectsUser).toBe(false);
     expect(ihgItem?.userCardId).toBeNull();
   });
@@ -98,7 +98,7 @@ describe("buildCatalogNews", () => {
 describe("buildReleaseFromFindings & prependNewsRelease", () => {
   it("ignores low-confidence findings and produces a valid release", () => {
     const release = buildReleaseFromFindings({
-      date: "2026-12-03",
+      date: "2027-01-15",
       summary: "Amex Platinum added a $200 dining credit.",
       findings: [
         {
@@ -132,14 +132,14 @@ describe("buildReleaseFromFindings & prependNewsRelease", () => {
     });
 
     expect(release).not.toBeNull();
-    expect(release!.id).toBe("2026-12-03-doc-monitor");
+    expect(release!.id).toBe("2027-01-15-doc-monitor");
     expect(release!.items).toHaveLength(2);
     expect(release!.items[0]!.id).not.toBe(release!.items[1]!.id);
     expect(release!.items[0]!.sources).toHaveLength(1);
     expect(release!.items[1]!.sources).toEqual([]);
 
     const updated = prependNewsRelease({ releases: CATALOG_NEWS_RELEASES }, release!);
-    expect(updated.releases[0]!.id).toBe("2026-12-03-doc-monitor");
+    expect(updated.releases[0]!.id).toBe("2027-01-15-doc-monitor");
     expect(updated.releases).toHaveLength(CATALOG_NEWS_RELEASES.length + 1);
 
     // Prepending the same release ID replaces rather than duplicating.

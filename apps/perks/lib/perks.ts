@@ -291,7 +291,28 @@ export async function getSettings(userId: string) {
     .from(perksSettings)
     .where(eq(perksSettings.userId, userId))
     .limit(1);
-  return row ?? { userId, digestEnabled: true, lastDigestOn: null, shareRankings: true };
+  return (
+    row ?? {
+      userId,
+      digestEnabled: true,
+      lastDigestOn: null,
+      shareRankings: true,
+      spendProfileJson: "{}",
+      rotatingActivationsJson: "{}",
+    }
+  );
+}
+
+export function parseJsonRecord<T>(raw: string | null | undefined): Record<string, T> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, T>)
+      : {};
+  } catch {
+    return {};
+  }
 }
 
 /**

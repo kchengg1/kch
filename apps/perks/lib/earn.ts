@@ -5,7 +5,7 @@
  * are kept in `portal` as a tip rather than ranked, since most spending
  * doesn't go through a portal.
  */
-export const EARN_REVIEWED = "2026-11-15";
+export const EARN_REVIEWED = "2026-12-06";
 
 export const CATEGORIES = [
   { id: "dining", label: "Dining" },
@@ -293,6 +293,91 @@ export const EARN: Record<string, CardEarn> = {
     rotating: true,
     rates: [{ cat: "everything", x: 1 }],
   },
+  "bilt-mastercard": {
+    currency: "Bilt Rewards",
+    rates: [
+      { cat: "dining", x: 3 },
+      { cat: "flights", x: 2 },
+      { cat: "hotels", x: 2 },
+      { cat: "travel", x: 2 },
+      { cat: "everything", x: 1, note: "1x on rent with no fee (requires 5 transactions/month)" },
+    ],
+  },
+  "amex-green": {
+    currency: MR,
+    rates: [
+      { cat: "dining", x: 3 },
+      { cat: "flights", x: 3 },
+      { cat: "hotels", x: 3 },
+      { cat: "travel", x: 3 },
+      { cat: "transit", x: 3 },
+      { cat: "everything", x: 1 },
+    ],
+  },
+  "amex-hilton-aspire": {
+    currency: "Hilton Honors",
+    rates: [
+      { cat: "hotels", x: 14, chain: "hilton", note: "At Hilton properties, plus member points" },
+      { cat: "flights", x: 7, note: "Booked directly with airlines or via Amex Travel" },
+      { cat: "dining", x: 7, note: "U.S. restaurants" },
+      { cat: "travel", x: 7, note: "Select car rentals" },
+      { cat: "everything", x: 3 },
+    ],
+  },
+  "amex-marriott-bonvoy-brilliant": {
+    currency: "Marriott Bonvoy",
+    rates: [
+      {
+        cat: "hotels",
+        x: 6,
+        chain: "marriott",
+        note: "At Marriott properties, plus member points",
+      },
+      { cat: "dining", x: 3 },
+      { cat: "flights", x: 3, note: "Booked directly with airlines" },
+      { cat: "everything", x: 2 },
+    ],
+  },
+  "citi-strata-premier": {
+    currency: "Citi ThankYou",
+    rates: [
+      { cat: "dining", x: 3 },
+      { cat: "groceries", x: 3 },
+      { cat: "gas", x: 3, note: "Gas stations and EV charging" },
+      { cat: "flights", x: 3 },
+      { cat: "hotels", x: 3 },
+      { cat: "everything", x: 1 },
+    ],
+    portal: "10x on hotels, car rentals and attractions via Citi Travel",
+  },
+  "capital-one-savor": {
+    currency: CASH,
+    rates: [
+      { cat: "dining", x: 3 },
+      { cat: "groceries", x: 3, note: "Excludes superstores like Walmart and Target" },
+      { cat: "streaming", x: 3 },
+      { cat: "everything", x: 1 },
+    ],
+  },
+  "chase-united-explorer": {
+    currency: "United MileagePlus",
+    rates: [
+      { cat: "flights", x: 2, chain: "united", note: "United Airlines purchases" },
+      { cat: "dining", x: 2 },
+      { cat: "hotels", x: 2, note: "Booked directly with the hotel" },
+      { cat: "everything", x: 1 },
+    ],
+  },
+  "amex-delta-platinum": {
+    currency: "Delta SkyMiles",
+    rates: [
+      { cat: "flights", x: 3, chain: "delta", note: "Delta Air Lines directly" },
+      { cat: "hotels", x: 3, note: "Booked directly with hotels" },
+      { cat: "dining", x: 2 },
+      { cat: "groceries", x: 2, note: "Supermarkets worldwide" },
+      { cat: "everything", x: 1 },
+    ],
+  },
 };
 
 /** Merchants people type, mapped to a category and, for loyalty cards, a chain. */
@@ -309,7 +394,9 @@ const MERCHANTS: [RegExp, Category, string?][] = [
   [/american airlines|\baa\.com|\baadvantage/i, "flights", "american"],
   [/alaska air|hawaiian air/i, "flights", "alaska"],
   [/air canada/i, "flights", "air canada"],
-  [/delta|united|southwest|jetblue|airline|airways|\bflight/i, "flights"],
+  [/\bdelta\b/i, "flights", "delta"],
+  [/\bunited\b/i, "flights", "united"],
+  [/southwest|jetblue|airline|airways|\bflight/i, "flights"],
   [/\blyft\b/i, "transit", "lyft"],
   [/uber ?eats/i, "dining"],
   [/uber|taxi|subway|\bmta\b|metro|transit|parking|toll/i, "transit"],
@@ -390,6 +477,79 @@ export type Pick = {
   rotating?: boolean;
 };
 
+export type RotatingQuarterInfo = {
+  quarterKey: string;
+  quarterLabel: string;
+  activationKey: string;
+  categories: Category[];
+  description: string;
+};
+
+export type RotatingOptions = {
+  today: string;
+  /** Map or Set of activated keys (`"<templateKey>:<YYYY-QN>"`). */
+  activations?: Record<string, boolean> | Set<string>;
+};
+
+const ROTATING_SCHEDULE: Record<
+  string,
+  Record<1 | 2 | 3 | 4, { categories: Category[]; description: string }>
+> = {
+  "chase-freedom-flex": {
+    1: { categories: ["groceries", "streaming"], description: "Groceries & streaming" },
+    2: { categories: ["dining", "hotels"], description: "Dining & hotels" },
+    3: { categories: ["gas", "transit"], description: "Gas, EV charging & transit" },
+    4: { categories: ["drugstores", "wholesale"], description: "Drugstores & warehouse clubs" },
+  },
+  "chase-freedom": {
+    1: { categories: ["groceries", "streaming"], description: "Groceries & streaming" },
+    2: { categories: ["dining", "hotels"], description: "Dining & hotels" },
+    3: { categories: ["gas", "transit"], description: "Gas, EV charging & transit" },
+    4: { categories: ["drugstores", "wholesale"], description: "Drugstores & warehouse clubs" },
+  },
+  "discover-it": {
+    1: { categories: ["dining", "drugstores"], description: "Restaurants & drugstores" },
+    2: { categories: ["gas", "wholesale"], description: "Gas stations & wholesale clubs" },
+    3: { categories: ["groceries", "streaming"], description: "Groceries & streaming" },
+    4: { categories: ["wholesale", "drugstores"], description: "Target, Amazon & drugstores" },
+  },
+};
+
+export function currentQuarterNumber(today: string): 1 | 2 | 3 | 4 {
+  const month = Number(today.slice(5, 7)) || 1;
+  if (month <= 3) return 1;
+  if (month <= 6) return 2;
+  if (month <= 9) return 3;
+  return 4;
+}
+
+export function currentQuarterKey(today: string): string {
+  return `${today.slice(0, 4)}-Q${currentQuarterNumber(today)}`;
+}
+
+export function getRotatingQuarterInfo(
+  templateKey: string | null | undefined,
+  today: string,
+): RotatingQuarterInfo | null {
+  if (!templateKey || !ROTATING_SCHEDULE[templateKey]) return null;
+  const q = currentQuarterNumber(today);
+  const quarterKey = `${today.slice(0, 4)}-Q${q}`;
+  const entry = ROTATING_SCHEDULE[templateKey]![q];
+  return {
+    quarterKey,
+    quarterLabel: `Q${q}`,
+    activationKey: `${templateKey}:${quarterKey}`,
+    categories: entry.categories,
+    description: entry.description,
+  };
+}
+
+function isRotatingActivated(activationKey: string, options?: RotatingOptions): boolean {
+  if (!options?.activations) return false;
+  if (options.activations instanceof Set) return options.activations.has(activationKey);
+  return Boolean(options.activations[activationKey]);
+}
+
 /**
  * Ranks open cards for a purchase. `valueOf` gives the owner's cents per
  * point for a program. Chase cards that only earn cash back on their own get
@@ -399,6 +559,7 @@ export function rankCards(
   cards: CardLike[],
   query: { category: Category; chain?: string },
   valueOf: (program: string) => number,
+  rotatingOptions?: RotatingOptions,
 ): Pick[] {
   const open = cards.filter((c) => !c.closed && c.templateKey && EARN[c.templateKey]);
   const premiumChase = open.some((c) =>
@@ -408,9 +569,26 @@ export function rankCards(
   );
   const picks: Pick[] = open.map((card) => {
     const earn = EARN[card.templateKey!]!;
+    const rotInfo = rotatingOptions?.today
+      ? getRotatingQuarterInfo(card.templateKey, rotatingOptions.today)
+      : null;
+    const rotActive = Boolean(
+      rotInfo && isRotatingActivated(rotInfo.activationKey, rotatingOptions),
+    );
+    const effectiveRates: EarnRate[] =
+      rotActive && rotInfo
+        ? [
+            ...earn.rates,
+            ...rotInfo.categories.map((cat) => ({
+              cat,
+              x: 5,
+              note: `${rotInfo.quarterLabel} 5% rotating category (up to $1,500/qtr)`,
+            })),
+          ]
+        : earn.rates;
     const applies = (r: EarnRate) =>
       (r.cat === query.category || r.cat === "everything") && (!r.chain || r.chain === query.chain);
-    const best = earn.rates
+    const best = effectiveRates
       .filter(applies)
       .sort(
         (a, b) => b.x - a.x || Number(a.cat === "everything") - Number(b.cat === "everything"),
@@ -431,7 +609,7 @@ export function rankCards(
       returnPct: Math.round(best.x * centsPerPoint * 100) / 100,
       note: best.cat === "everything" ? undefined : best.note,
       portal: earn.portal,
-      rotating: earn.rotating,
+      rotating: earn.rotating && !rotActive,
     };
   });
   return picks.sort(
@@ -450,12 +628,13 @@ export type CheatSheetItem = {
 export function buildCheatSheet(
   cards: CardLike[],
   valueOf: (program: string) => number,
+  rotatingOptions?: RotatingOptions,
 ): CheatSheetItem[] {
   return CHEAT_SHEET_CATEGORIES.map((cat) => ({
     category: cat.id,
     label: cat.label,
     shortLabel: cat.shortLabel,
-    pick: rankCards(cards, { category: cat.id }, valueOf)[0] ?? null,
+    pick: rankCards(cards, { category: cat.id }, valueOf, rotatingOptions)[0] ?? null,
   }));
 }
 
@@ -783,6 +962,7 @@ export function recommendCards({
   activeBonuses = [],
   today,
   prioritizeBonus = false,
+  rotatingActivations,
 }: {
   cards: CardLike[];
   query: string;
@@ -792,6 +972,7 @@ export function recommendCards({
   activeBonuses?: ActiveBonusInput[];
   today?: string;
   prioritizeBonus?: boolean;
+  rotatingActivations?: Record<string, boolean> | Set<string>;
 }): SmartRecommendation {
   const trimmed = query.trim();
   const target = classify(trimmed || "other");
@@ -799,7 +980,12 @@ export function recommendCards({
   const categoryLabel =
     CATEGORIES.find((c) => c.id === target.category)?.label ?? "Everything else";
 
-  const basePicks = rankCards(cards, target, valueOf);
+  const basePicks = rankCards(
+    cards,
+    target,
+    valueOf,
+    today ? { today, activations: rotatingActivations } : undefined,
+  );
   const matchedCredits = trimmed ? matchUnusedCredits(trimmed, target, credits) : [];
   const matchedOffers = trimmed ? matchLiveOffers(trimmed, offers, today) : [];
 
@@ -924,5 +1110,181 @@ export function recommendCards({
     matchedCredits,
     matchedOffers,
     activeBonuses,
+  };
+}
+
+/* ---- Monthly Spend Profile & Wallet Gap Optimizer ----------------------- */
+
+export type SpendCategoryId =
+  "dining" | "groceries" | "flights" | "hotels" | "transit" | "gas" | "other";
+
+export const SPEND_CATEGORIES: readonly {
+  id: SpendCategoryId;
+  label: string;
+  maxMonthlyDollars: number;
+  step: number;
+}[] = [
+  { id: "dining", label: "Dining", maxMonthlyDollars: 2500, step: 50 },
+  { id: "groceries", label: "Groceries", maxMonthlyDollars: 2500, step: 50 },
+  { id: "flights", label: "Flights", maxMonthlyDollars: 2000, step: 50 },
+  { id: "hotels", label: "Hotels", maxMonthlyDollars: 2000, step: 50 },
+  { id: "transit", label: "Transit & rides", maxMonthlyDollars: 1000, step: 25 },
+  { id: "gas", label: "Gas & EV", maxMonthlyDollars: 1000, step: 25 },
+  { id: "other", label: "Everyday spend", maxMonthlyDollars: 5000, step: 100 },
+] as const;
+
+export type SpendProfile = Record<SpendCategoryId, number>;
+
+export const DEFAULT_SPEND_PROFILE: SpendProfile = {
+  dining: 450,
+  groceries: 500,
+  flights: 200,
+  hotels: 150,
+  transit: 100,
+  gas: 150,
+  other: 1000,
+};
+
+export function normalizeSpendProfile(raw?: Record<string, unknown> | null): SpendProfile {
+  const out: SpendProfile = { ...DEFAULT_SPEND_PROFILE };
+  if (!raw) return out;
+  for (const cat of SPEND_CATEGORIES) {
+    const v = raw[cat.id];
+    if (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 50000) {
+      out[cat.id] = Math.round(v);
+    }
+  }
+  return out;
+}
+
+export type CatalogCandidate = {
+  key: string;
+  name: string;
+  issuer: string;
+  annualFeeCents: number;
+};
+
+export type WalletGapRecommendation = {
+  templateKey: string;
+  name: string;
+  issuer: string;
+  annualFeeCents: number;
+  /** Extra annual rewards value gained over your current wallet, in cents. */
+  extraAnnualRewardsCents: number;
+  /** Extra annual rewards minus the card's annual fee, in cents. */
+  netAnnualGainCents: number;
+  /** Categories where this card beats your current wallet. */
+  improvedCategories: string[];
+};
+
+export type WalletSpendAnalysis = {
+  annualSpendCents: number;
+  annualRewardsCents: number;
+  blendedReturnPct: number;
+  byCategory: {
+    category: SpendCategoryId;
+    label: string;
+    monthlyDollars: number;
+    annualSpendCents: number;
+    annualRewardsCents: number;
+    bestCardName: string | null;
+    returnPct: number;
+  }[];
+  recommendations: WalletGapRecommendation[];
+};
+
+/**
+ * Estimates annual rewards earned by the user's open wallet on their monthly
+ * spend profile and ranks missing catalog cards by incremental net value.
+ */
+export function analyzeWalletSpend({
+  cards,
+  catalogCandidates,
+  spendProfile,
+  valueOf,
+  rotatingOptions,
+}: {
+  cards: CardLike[];
+  catalogCandidates: CatalogCandidate[];
+  spendProfile: SpendProfile;
+  valueOf: (program: string) => number;
+  rotatingOptions?: RotatingOptions;
+}): WalletSpendAnalysis {
+  const open = cards.filter((c) => !c.closed);
+  const heldKeys = new Set(open.map((c) => c.templateKey).filter(Boolean));
+
+  const byCategory = SPEND_CATEGORIES.map((cat) => {
+    const monthlyDollars = Math.max(0, spendProfile[cat.id] ?? 0);
+    const annualSpendCents = Math.round(monthlyDollars * 12 * 100);
+    const best = rankCards(open, { category: cat.id }, valueOf, rotatingOptions)[0] ?? null;
+    const returnPct = best?.returnPct ?? 0;
+    const annualRewardsCents = Math.round((annualSpendCents * returnPct) / 100);
+    return {
+      category: cat.id,
+      label: cat.label,
+      monthlyDollars,
+      annualSpendCents,
+      annualRewardsCents,
+      bestCardName: best?.cardName ?? null,
+      returnPct,
+    };
+  });
+
+  const annualSpendCents = byCategory.reduce((n, r) => n + r.annualSpendCents, 0);
+  const annualRewardsCents = byCategory.reduce((n, r) => n + r.annualRewardsCents, 0);
+  const blendedReturnPct =
+    annualSpendCents > 0 ? Math.round((annualRewardsCents / annualSpendCents) * 10000) / 100 : 0;
+
+  const recommendations: WalletGapRecommendation[] = [];
+  for (const cand of catalogCandidates) {
+    if (heldKeys.has(cand.key) || !EARN[cand.key]) continue;
+    const simulatedWallet: CardLike[] = [
+      ...open,
+      {
+        id: `__sim:${cand.key}`,
+        name: cand.name,
+        templateKey: cand.key,
+        issuer: cand.issuer,
+        closed: false,
+      },
+    ];
+    let simRewardsCents = 0;
+    const improvedCategories: string[] = [];
+    for (const row of byCategory) {
+      if (row.annualSpendCents <= 0) continue;
+      const best =
+        rankCards(simulatedWallet, { category: row.category }, valueOf, rotatingOptions)[0] ?? null;
+      const simCatRewards = Math.round((row.annualSpendCents * (best?.returnPct ?? 0)) / 100);
+      simRewardsCents += simCatRewards;
+      if (simCatRewards > row.annualRewardsCents) {
+        improvedCategories.push(row.label);
+      }
+    }
+    const extraAnnualRewardsCents = simRewardsCents - annualRewardsCents;
+    if (extraAnnualRewardsCents <= 0) continue;
+    recommendations.push({
+      templateKey: cand.key,
+      name: cand.name,
+      issuer: cand.issuer,
+      annualFeeCents: cand.annualFeeCents,
+      extraAnnualRewardsCents,
+      netAnnualGainCents: extraAnnualRewardsCents - cand.annualFeeCents,
+      improvedCategories,
+    });
+  }
+
+  recommendations.sort(
+    (a, b) =>
+      b.netAnnualGainCents - a.netAnnualGainCents ||
+      b.extraAnnualRewardsCents - a.extraAnnualRewardsCents ||
+      a.name.localeCompare(b.name),
+  );
+
+  return {
+    annualSpendCents,
+    annualRewardsCents,
+    blendedReturnPct,
+    byCategory,
+    recommendations: recommendations.slice(0, 2),
   };
 }

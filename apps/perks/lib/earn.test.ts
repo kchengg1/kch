@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import { CATALOG } from "./catalog";
 import {
   EARN,
+  analyzeWalletSpend,
   buildCheatSheet,
   classify,
+  getRotatingQuarterInfo,
   matchLiveOffers,
   matchUnusedCredits,
   rankCards,
@@ -281,5 +283,62 @@ describe("wallet-aware recommendations", () => {
       cardId: "capital-one-venture-x",
       reason: "bonus",
     });
+  });
+
+  it("boosts activated 5% rotating quarterly categories into #1", () => {
+    const rotWallet = [
+      card("chase-freedom-flex"),
+      card("chase-sapphire-preferred"),
+      card("amex-gold"),
+    ];
+    const q4Info = getRotatingQuarterInfo("chase-freedom-flex", "2026-12-06");
+    expect(q4Info).toMatchObject({
+      quarterKey: "2026-Q4",
+      activationKey: "chase-freedom-flex:2026-Q4",
+    });
+
+    const inactive = rankCards(rotWallet, { category: "drugstores" }, value, {
+      today: "2026-12-06",
+      activations: {},
+    });
+    expect(inactive[0]).toMatchObject({ cardId: "chase-freedom-flex", x: 3, returnPct: 4.5 });
+
+    const active = rankCards(rotWallet, { category: "drugstores" }, value, {
+      today: "2026-12-06",
+      activations: { "chase-freedom-flex:2026-Q4": true },
+    });
+    expect(active[0]).toMatchObject({ cardId: "chase-freedom-flex", x: 5, returnPct: 7.5 });
+  });
+
+  it("computes annual wallet spend return and top missing catalog recommendations", () => {
+    const simpleWallet = [card("citi-double-cash")];
+    const analysis = analyzeWalletSpend({
+      cards: simpleWallet,
+      catalogCandidates: CATALOG.map((c) => ({
+        key: c.key,
+        name: c.name,
+        issuer: c.issuer,
+        annualFeeCents: Math.round(c.annualFee * 100),
+      })),
+      spendProfile: {
+        dining: 800,
+        groceries: 800,
+        flights: 100,
+        hotels: 100,
+        transit: 50,
+        gas: 100,
+        other: 500,
+      },
+      valueOf: value,
+    });
+
+    // $2,450/mo = $29,400/yr at flat 2% = $588/yr
+    expect(analysis.annualSpendCents).toBe(2940000);
+    expect(analysis.annualRewardsCents).toBe(58800);
+    expect(analysis.blendedReturnPct).toBe(2);
+    expect(analysis.recommendations.length).toBeGreaterThan(0);
+    // High dining + grocery spend should recommend Amex Gold or Citi Strata Premier near the top!
+    expect(analysis.recommendations[0]!.netAnnualGainCents).toBeGreaterThan(0);
+    expect(analysis.recommendations[0]!.improvedCategories).toContain("Dining");
   });
 });

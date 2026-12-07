@@ -251,6 +251,10 @@ export const perksSettings = pgTable("perks_settings", {
   /** Show this person's credit totals to others holding the same card. */
   shareRankings: boolean("share_rankings").notNull().default(true),
   lastDigestOn: date("last_digest_on", { mode: "string" }),
+  /** JSON map of monthly spend in dollars by category for the Wallet Spend Optimizer. */
+  spendProfileJson: text("spend_profile_json").notNull().default("{}"),
+  /** JSON map of activated 5% rotating quarters, keyed by "<templateKey>:<YYYY-QN>". */
+  rotatingActivationsJson: text("rotating_activations_json").notNull().default("{}"),
 });
 
 /** An in-app invitation letting a friend create a Perks account without editing ALLOWED_EMAILS. */
