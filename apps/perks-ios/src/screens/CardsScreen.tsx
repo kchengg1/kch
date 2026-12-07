@@ -41,15 +41,26 @@ import {
 } from "../components/ui";
 import { WalletCardStack } from "../components/WalletCard";
 import {
+  analyzeWalletSpend,
   buildCheatSheet,
   CATEGORIES,
   EARN_REVIEWED,
+  getRotatingQuarterInfo,
+  normalizeSpendProfile,
   recommendCards,
+  SPEND_CATEGORIES,
   type ActiveBonusInput,
   type LiveOfferInput,
+  type SpendProfile,
   type UnusedCreditInput,
 } from "../lib/earn";
-import { centsToInputDollars, formatCents, formatCpp, formatDate } from "../lib/format";
+import {
+  centsToInputDollars,
+  formatCents,
+  formatCpp,
+  formatDate,
+  formatSignedCents,
+} from "../lib/format";
 import { tapHaptic } from "../lib/haptics";
 import type {
   CardsSubTabKey,
@@ -171,26 +182,47 @@ function shortCurrency(currency: string): string {
 const WhichCardPane = React.memo(function WhichCardPane({
   data,
   refreshing,
+  busyKey,
   onRefresh,
+  onAction,
   onOpenCard,
   onNavigateTab,
   onAddFirstCard,
 }: {
   data: MobileBootstrap;
   refreshing: boolean;
+  busyKey: string | null;
   onRefresh: () => void;
+  onAction: (payload: MobileActionPayload, key: string) => Promise<void>;
   onOpenCard: (cardId: string) => void;
   onNavigateTab: (tab: TabKey) => void;
   onAddFirstCard: () => void;
 }) {
+  const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const tabBarClearance = useTabBarClearance();
   const [query, setQuery] = useState("");
   const [prioritizeBonus, setPrioritizeBonus] = useState(false);
+  const [spendSheetOpen, setSpendSheetOpen] = useState(false);
+  const [spendDraft, setSpendDraft] = useState<SpendProfile>(() =>
+    normalizeSpendProfile(data.settings.spendProfile),
+  );
+  const [rotatingMap, setRotatingMap] = useState<Record<string, boolean>>(
+    () => data.settings.rotatingActivations ?? {},
+  );
+
+  useEffect(() => {
+    setSpendDraft(normalizeSpendProfile(data.settings.spendProfile));
+  }, [data.settings.spendProfile]);
+
+  useEffect(() => {
+    setRotatingMap(data.settings.rotatingActivations ?? {});
+  }, [data.settings.rotatingActivations]);
 
   const openCards = useMemo(() => data.cards.filter((c) => !c.closed), [data.cards]);
   const cardById = useMemo(() => new Map(openCards.map((c) => [c.id, c])), [openCards]);
+  const catalogByKey = useMemo(() => new Map(data.catalog.map((c) => [c.key, c])), [data.catalog]);
   const valueByProgram = useMemo(
     () => new Map(data.points.programs.map((p) => [p.program, p.centsPerPoint])),
     [data.points.programs],
@@ -199,6 +231,26 @@ const WhichCardPane = React.memo(function WhichCardPane({
     (program: string) => valueByProgram.get(program) ?? 1,
     [valueByProgram],
   );
+  const rotatingOptions = useMemo(
+    () => ({ today: data.today, activations: rotatingMap }),
+    [data.today, rotatingMap],
+  );
+
+  const rotatingCards = useMemo(() => {
+    const seen = new Set<string>();
+    const list: {
+      card: MobileCard;
+      info: NonNullable<ReturnType<typeof getRotatingQuarterInfo>>;
+    }[] = [];
+    for (const card of openCards) {
+      if (!card.templateKey || seen.has(card.templateKey)) continue;
+      const info = getRotatingQuarterInfo(card.templateKey, data.today);
+      if (!info) continue;
+      seen.add(card.templateKey);
+      list.push({ card, info });
+    }
+    return list;
+  }, [openCards, data.today]);
 
   const unusedCredits = useMemo<UnusedCreditInput[]>(
     () =>
@@ -247,7 +299,26 @@ const WhichCardPane = React.memo(function WhichCardPane({
   );
 
   const trimmed = query.trim();
-  const cheatSheet = useMemo(() => buildCheatSheet(openCards, valueOf), [openCards, valueOf]);
+  const cheatSheet = useMemo(
+    () => buildCheatSheet(openCards, valueOf, rotatingOptions),
+    [openCards, valueOf, rotatingOptions],
+  );
+  const spendAnalysis = useMemo(
+    () =>
+      analyzeWalletSpend({
+        cards: openCards,
+        catalogCandidates: data.catalog.map((c) => ({
+          key: c.key,
+          name: c.name,
+          issuer: c.issuer,
+          annualFeeCents: c.annualFeeCents,
+        })),
+        spendProfile: spendDraft,
+        valueOf,
+        rotatingOptions,
+      }),
+    [openCards, data.catalog, spendDraft, valueOf, rotatingOptions],
+  );
   const rec = useMemo(
     () =>
       trimmed
@@ -260,6 +331,7 @@ const WhichCardPane = React.memo(function WhichCardPane({
             activeBonuses,
             today: data.today,
             prioritizeBonus,
+            rotatingActivations: rotatingMap,
           })
         : null,
     [
@@ -271,6 +343,7 @@ const WhichCardPane = React.memo(function WhichCardPane({
       activeBonuses,
       data.today,
       prioritizeBonus,
+      rotatingMap,
     ],
   );
 
@@ -369,45 +442,163 @@ const WhichCardPane = React.memo(function WhichCardPane({
             </SectionCard>
           ) : null}
 
-          {/* Zero-typing Wallet Cheat Sheet */}
-          {!rec ? (
+          {/* Quarterly 5% Rotating Categories */}
+          {rotatingCards.length > 0 ? (
             <View style={styles.sectionGroup}>
-              <SectionHeader title="Wallet cheat sheet" trailing="Tap a category" />
-              <View style={styles.cheatGrid}>
-                {cheatSheet.map((item) => {
-                  const card = item.pick ? cardById.get(item.pick.cardId) : null;
+              <SectionHeader title={`${rotatingCards[0]!.info.quarterLabel} 5% rotating`} />
+              <GroupedCard>
+                {rotatingCards.map(({ card, info }, idx) => {
+                  const active = Boolean(rotatingMap[info.activationKey]);
                   return (
-                    <ScalePressable
-                      key={item.category}
-                      haptic
-                      scaleTo={0.975}
-                      onPress={() => setQuery(item.label)}
-                      style={styles.cheatTile}
-                    >
-                      <View style={styles.cheatTileTop}>
-                        <Text style={styles.cheatCat} numberOfLines={1}>
-                          {item.shortLabel.toUpperCase()}
-                        </Text>
-                        {item.pick ? (
-                          <Text style={[styles.cheatPct, NUM_STYLE]}>~{item.pick.returnPct}%</Text>
-                        ) : null}
+                    <React.Fragment key={info.activationKey}>
+                      {idx > 0 ? <HairlineDivider inset={62} /> : null}
+                      <View style={styles.offerBannerRow}>
+                        <CardSwatch style={card.style} />
+                        <View style={styles.flexShrink}>
+                          <Text style={styles.offerBannerTitle} numberOfLines={1}>
+                            {card.name}
+                          </Text>
+                          <Text style={styles.compactSub} numberOfLines={1}>
+                            5% on {info.description}
+                          </Text>
+                        </View>
+                        <Button
+                          label={active ? "Active ✓" : "Activate"}
+                          size="sm"
+                          variant={active ? "primary" : "secondary"}
+                          loading={busyKey === `rot:${info.activationKey}`}
+                          onPress={() => {
+                            const next = !active;
+                            setRotatingMap((prev) => ({ ...prev, [info.activationKey]: next }));
+                            void onAction(
+                              {
+                                type: "settings.toggleRotating",
+                                key: info.activationKey,
+                                active: next,
+                              },
+                              `rot:${info.activationKey}`,
+                            );
+                          }}
+                        />
                       </View>
-                      <View style={styles.cheatCardRow}>
-                        {card ? <CardSwatch style={card.style} size="sm" /> : null}
-                        <Text style={styles.cheatCardName} numberOfLines={1}>
-                          {item.pick ? item.pick.cardName : "None"}
-                        </Text>
-                      </View>
-                      <Text style={[styles.cheatRate, NUM_STYLE]} numberOfLines={1}>
-                        {item.pick
-                          ? `${Number(item.pick.x.toFixed(1))}x ${shortCurrency(item.pick.currency)}`
-                          : "No catalog card"}
-                      </Text>
-                    </ScalePressable>
+                    </React.Fragment>
                   );
                 })}
-              </View>
+              </GroupedCard>
             </View>
+          ) : null}
+
+          {/* Zero-typing Wallet Cheat Sheet */}
+          {!rec ? (
+            <>
+              <View style={styles.sectionGroup}>
+                <SectionHeader title="Wallet cheat sheet" trailing="Tap a category" />
+                <View style={styles.cheatGrid}>
+                  {cheatSheet.map((item) => {
+                    const card = item.pick ? cardById.get(item.pick.cardId) : null;
+                    return (
+                      <ScalePressable
+                        key={item.category}
+                        haptic
+                        scaleTo={0.975}
+                        onPress={() => setQuery(item.label)}
+                        style={styles.cheatTile}
+                      >
+                        <View style={styles.cheatTileTop}>
+                          <Text style={styles.cheatCat} numberOfLines={1}>
+                            {item.shortLabel.toUpperCase()}
+                          </Text>
+                          {item.pick ? (
+                            <Text style={[styles.cheatPct, NUM_STYLE]}>
+                              ~{item.pick.returnPct}%
+                            </Text>
+                          ) : null}
+                        </View>
+                        <View style={styles.cheatCardRow}>
+                          {card ? <CardSwatch style={card.style} size="sm" /> : null}
+                          <Text style={styles.cheatCardName} numberOfLines={1}>
+                            {item.pick ? item.pick.cardName : "None"}
+                          </Text>
+                        </View>
+                        <Text style={[styles.cheatRate, NUM_STYLE]} numberOfLines={1}>
+                          {item.pick
+                            ? `${Number(item.pick.x.toFixed(1))}x ${shortCurrency(item.pick.currency)}`
+                            : "No catalog card"}
+                        </Text>
+                      </ScalePressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              {/* Monthly Spend Optimizer summary & top wallet upgrades */}
+              <View style={styles.sectionGroup}>
+                <SectionHeader
+                  title="Spend optimizer"
+                  trailing="Adjust spend"
+                  onTrailingPress={() => setSpendSheetOpen(true)}
+                />
+                <SectionCard style={styles.optimizerCard}>
+                  <View style={styles.optimizerTopRow}>
+                    <View style={styles.flexShrink}>
+                      <Text style={styles.cheatCat}>PROJECTED ANNUAL REWARDS</Text>
+                      <Text style={[styles.optimizerTotal, NUM_STYLE]}>
+                        ~{formatCents(spendAnalysis.annualRewardsCents)}/yr
+                      </Text>
+                      <Text style={[styles.compactSub, NUM_STYLE]}>
+                        {spendAnalysis.blendedReturnPct}% blended on{" "}
+                        {formatCents(spendAnalysis.annualSpendCents)}/yr spend
+                      </Text>
+                    </View>
+                    <Button
+                      label="Edit spend"
+                      size="sm"
+                      variant="secondary"
+                      onPress={() => setSpendSheetOpen(true)}
+                    />
+                  </View>
+
+                  {spendAnalysis.recommendations.length > 0 ? (
+                    <View style={styles.optimizerGapList}>
+                      <Text style={styles.cheatCat}>TOP WALLET UPGRADES</Text>
+                      {spendAnalysis.recommendations.map((r, idx) => {
+                        const catEntry = catalogByKey.get(r.templateKey);
+                        return (
+                          <React.Fragment key={r.templateKey}>
+                            {idx > 0 ? <HairlineDivider inset={46} /> : null}
+                            <View style={styles.optimizerGapRow}>
+                              {catEntry ? <CardSwatch style={catEntry.style} size="sm" /> : null}
+                              <View style={styles.flexShrink}>
+                                <Text style={styles.offerBannerTitle} numberOfLines={1}>
+                                  {r.name}
+                                </Text>
+                                <Text style={styles.compactSub} numberOfLines={1}>
+                                  Upgrades {r.improvedCategories.join(", ")}
+                                </Text>
+                              </View>
+                              <View style={styles.optimizerGapRight}>
+                                <Text
+                                  style={[
+                                    styles.optimizerGain,
+                                    { color: colors.greenInk },
+                                    NUM_STYLE,
+                                  ]}
+                                >
+                                  +{formatCents(r.extraAnnualRewardsCents)}/yr
+                                </Text>
+                                <Text style={[styles.cheatRate, NUM_STYLE]}>
+                                  {formatSignedCents(r.netAnnualGainCents)} net
+                                </Text>
+                              </View>
+                            </View>
+                          </React.Fragment>
+                        );
+                      })}
+                    </View>
+                  ) : null}
+                </SectionCard>
+              </View>
+            </>
           ) : (
             <>
               <View style={styles.resultHeaderRow}>
@@ -707,6 +898,94 @@ const WhichCardPane = React.memo(function WhichCardPane({
       )}
 
       <Text style={styles.footNote}>Earn rates reviewed {formatDate(EARN_REVIEWED)}</Text>
+
+      {/* Native iOS Monthly Spend Profile editor sheet */}
+      <Modal
+        visible={spendSheetOpen}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setSpendSheetOpen(false)}
+      >
+        <KeyboardAvoidingView
+          style={[styles.sheetRoot, { paddingTop: Platform.OS === "android" ? insets.top : 0 }]}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          <ModalSheetHeader
+            title="Monthly Spend Profile"
+            subtitle={`~${formatCents(spendAnalysis.annualRewardsCents)}/yr (${spendAnalysis.blendedReturnPct}% blended)`}
+            closeLabel="Done"
+            onClose={() => setSpendSheetOpen(false)}
+          />
+          <ScrollView
+            contentContainerStyle={[
+              styles.sheetContent,
+              { paddingBottom: Math.max(insets.bottom + 24, 32) },
+            ]}
+            showsVerticalScrollIndicator={false}
+          >
+            <GroupedCard>
+              {SPEND_CATEGORIES.map((cat, idx) => {
+                const amt = spendDraft[cat.id];
+                return (
+                  <React.Fragment key={cat.id}>
+                    {idx > 0 ? <HairlineDivider inset={16} /> : null}
+                    <View style={styles.stepperRow}>
+                      <View style={styles.flexShrink}>
+                        <Text style={styles.offerBannerTitle}>{cat.label}</Text>
+                        <Text style={[styles.compactSub, NUM_STYLE]}>
+                          ${amt.toLocaleString("en-US")}/mo · ${(amt * 12).toLocaleString("en-US")}
+                          /yr
+                        </Text>
+                      </View>
+                      <View style={styles.stepperControls}>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Decrease ${cat.label}`}
+                          onPress={() => {
+                            tapHaptic();
+                            setSpendDraft((prev) => ({
+                              ...prev,
+                              [cat.id]: Math.max(0, prev[cat.id] - cat.step),
+                            }));
+                          }}
+                          style={styles.stepBtn}
+                        >
+                          <Text style={styles.stepBtnText}>−</Text>
+                        </Pressable>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Increase ${cat.label}`}
+                          onPress={() => {
+                            tapHaptic();
+                            setSpendDraft((prev) => ({
+                              ...prev,
+                              [cat.id]: Math.min(cat.maxMonthlyDollars, prev[cat.id] + cat.step),
+                            }));
+                          }}
+                          style={styles.stepBtn}
+                        >
+                          <Text style={styles.stepBtnText}>+</Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                  </React.Fragment>
+                );
+              })}
+            </GroupedCard>
+
+            <Button
+              label="Save spend profile"
+              loading={busyKey === "settings.spendProfile"}
+              onPress={() =>
+                void onAction(
+                  { type: "settings.saveSpendProfile", spendProfile: spendDraft },
+                  "settings.spendProfile",
+                ).then(() => setSpendSheetOpen(false))
+              }
+            />
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </Modal>
     </ScrollView>
   );
 });
@@ -923,7 +1202,9 @@ export const CardsScreen = React.memo(function CardsScreen({
             <WhichCardPane
               data={data}
               refreshing={subTab === "pick" && refreshing}
+              busyKey={subTab === "pick" ? busyKey : null}
               onRefresh={onRefresh}
+              onAction={onVoidAction}
               onOpenCard={onOpenCard}
               onNavigateTab={onNavigateTab}
               onAddFirstCard={handleAddFirstCard}
@@ -1334,6 +1615,67 @@ const makeStyles = (COLORS: ThemeColors) =>
     cheatRate: {
       fontSize: 12,
       color: COLORS.muted,
+    },
+    optimizerCard: {
+      gap: 12,
+    },
+    optimizerTopRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+    optimizerTotal: {
+      fontSize: 22,
+      fontWeight: "700",
+      color: COLORS.ink,
+      letterSpacing: -0.4,
+      marginTop: 2,
+    },
+    optimizerGapList: {
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: COLORS.border,
+      paddingTop: 10,
+      gap: 8,
+    },
+    optimizerGapRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      paddingVertical: 4,
+    },
+    optimizerGapRight: {
+      alignItems: "flex-end",
+      gap: 1,
+    },
+    optimizerGain: {
+      fontSize: 14,
+      fontWeight: "700",
+    },
+    stepperRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 14,
+      paddingVertical: 11,
+      gap: 12,
+    },
+    stepperControls: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    stepBtn: {
+      width: 36,
+      height: 36,
+      borderRadius: 10,
+      backgroundColor: COLORS.subtle,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    stepBtnText: {
+      fontSize: 20,
+      fontWeight: "600",
+      color: COLORS.ink,
     },
     resultHeaderRow: {
       flexDirection: "row",

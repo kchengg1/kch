@@ -85,6 +85,39 @@ const BY_TEMPLATE: Record<string, CardStyle> = {
   },
   "chase-ihg-premier": { from: "#4a4f57", to: "#16191d", chip: METAL, label: "Charcoal finish" },
   "discover-it": { from: "#f7a24b", to: "#d0600d", chip: METAL, label: "Orange finish" },
+  "bilt-mastercard": {
+    from: "#23252a",
+    to: "#090a0d",
+    chip: SILVERCHIP,
+    label: "Matte black finish",
+  },
+  "amex-green": { from: "#2f8f5b", to: "#124c2e", chip: METAL, label: "Green finish" },
+  "amex-hilton-aspire": {
+    from: "#274375",
+    to: "#0e1d3b",
+    chip: SILVERCHIP,
+    label: "Sapphire blue finish",
+  },
+  "amex-marriott-bonvoy-brilliant": {
+    from: "#2d2a32",
+    to: "#110f14",
+    chip: METAL,
+    label: "Obsidian finish",
+  },
+  "citi-strata-premier": { from: "#2a69b5", to: "#0e3163", chip: SILVERCHIP, label: "Blue finish" },
+  "capital-one-savor": { from: "#c96d3b", to: "#7c3518", chip: METAL, label: "Copper finish" },
+  "chase-united-explorer": {
+    from: "#2457a0",
+    to: "#0c2856",
+    chip: SILVERCHIP,
+    label: "United blue finish",
+  },
+  "amex-delta-platinum": {
+    from: "#9aa5b8",
+    to: "#4e5b70",
+    chip: SILVERCHIP,
+    label: "Delta platinum finish",
+  },
 };
 
 const BY_ISSUER: [RegExp, CardStyle][] = [

@@ -256,6 +256,8 @@ export type MobileBootstrapInput = {
     lastDigestOn: string | null;
     shareRankings?: boolean;
     lastActiveAt?: string | null;
+    spendProfile?: Record<string, number>;
+    rotatingActivations?: Record<string, boolean>;
   };
   spendTargets?: MobileSpendTargetInput[];
   referrals?: MobileReferralInput[];
@@ -997,6 +999,8 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
       lastDigestOn: settings.lastDigestOn,
       shareRankings,
       lastActiveAt: settings.lastActiveAt ?? null,
+      spendProfile: settings.spendProfile ?? {},
+      rotatingActivations: settings.rotatingActivations ?? {},
     },
   };
 }
@@ -1140,6 +1144,8 @@ export type MobileAction =
   | { type: "invite.revoke"; id: string }
   | { type: "settings.setDigest"; enabled: boolean }
   | { type: "settings.setShareRankings"; enabled: boolean }
+  | { type: "settings.saveSpendProfile"; spendProfile: Record<string, number> }
+  | { type: "settings.toggleRotating"; key: string; active: boolean }
   | { type: "settings.sendDigestNow" };
 
 /**
@@ -1634,6 +1640,26 @@ export function parseMobileAction(raw: unknown): { action: MobileAction } | { er
     case "settings.setShareRankings": {
       if (typeof body.enabled !== "boolean") return { error: "Enabled flag must be boolean." };
       return { action: { type, enabled: body.enabled } };
+    }
+    case "settings.saveSpendProfile": {
+      const raw = body.spendProfile;
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        return { error: "Spend profile must be an object." };
+      }
+      const clean: Record<string, number> = {};
+      for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+        if (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 50000) {
+          clean[k.slice(0, 30)] = Math.round(v);
+        }
+      }
+      return { action: { type, spendProfile: clean } };
+    }
+    case "settings.toggleRotating": {
+      const key = str(body.key).slice(0, 80);
+      if (!key || typeof body.active !== "boolean") {
+        return { error: "Rotating key and active flag are required." };
+      }
+      return { action: { type, key, active: body.active } };
     }
     case "settings.sendDigestNow":
       return { action: { type } };

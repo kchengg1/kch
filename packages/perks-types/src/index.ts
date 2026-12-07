@@ -634,6 +634,10 @@ export type MobileBootstrap = {
     shareRankings: boolean;
     /** ISO timestamp of the user's last authenticated activity, or null if never recorded. */
     lastActiveAt: string | null;
+    /** Monthly spend in whole dollars by category for the Wallet Spend Optimizer. */
+    spendProfile: Record<string, number>;
+    /** Activated rotating 5% quarters keyed by "<templateKey>:<YYYY-QN>". */
+    rotatingActivations: Record<string, boolean>;
   };
 };
 
@@ -779,6 +783,8 @@ export type MobileActionPayload =
   | { type: "invite.revoke"; id: string }
   | { type: "settings.setDigest"; enabled: boolean }
   | { type: "settings.setShareRankings"; enabled: boolean }
+  | { type: "settings.saveSpendProfile"; spendProfile: Record<string, number> }
+  | { type: "settings.toggleRotating"; key: string; active: boolean }
   | { type: "settings.sendDigestNow" };
 
 export type MobileActionResponse = {

@@ -567,11 +567,12 @@ describe("buildMobileBootstrap", () => {
 
     expect(snap.news.releases.length).toBeGreaterThan(0);
     expect(snap.news.latestDate).toBe(snap.news.releases[0]!.date);
-    expect(snap.news.latestMyCardsCount).toBeGreaterThan(0);
+    expect(snap.news.myCardsChangeCount).toBeGreaterThan(0);
 
-    const latestPlatItem = snap.news.releases[0]!.items.find(
-      (item) => item.cardKey === "amex-platinum",
+    const platRelease = snap.news.releases.find((r) =>
+      r.items.some((item) => item.cardKey === "amex-platinum"),
     );
+    const latestPlatItem = platRelease?.items.find((item) => item.cardKey === "amex-platinum");
     expect(latestPlatItem).toBeDefined();
     expect(latestPlatItem!.affectsUser).toBe(true);
     expect(latestPlatItem!.userCardId).toBe("plat");
@@ -820,6 +821,30 @@ describe("parseMobileAction", () => {
     });
     expect(parseMobileAction({ type: "retention.delete", id: "ret-1" })).toEqual({
       action: { type: "retention.delete", id: "ret-1" },
+    });
+    expect(
+      parseMobileAction({
+        type: "settings.saveSpendProfile",
+        spendProfile: { dining: 600.4, groceries: 500 },
+      }),
+    ).toEqual({
+      action: {
+        type: "settings.saveSpendProfile",
+        spendProfile: { dining: 600, groceries: 500 },
+      },
+    });
+    expect(
+      parseMobileAction({
+        type: "settings.toggleRotating",
+        key: "chase-freedom-flex:2026-Q4",
+        active: true,
+      }),
+    ).toEqual({
+      action: {
+        type: "settings.toggleRotating",
+        key: "chase-freedom-flex:2026-Q4",
+        active: true,
+      },
     });
     expect(parseMobileAction({ type: "unknown.op" })).toEqual({
       error: "Unknown action type: unknown.op.",

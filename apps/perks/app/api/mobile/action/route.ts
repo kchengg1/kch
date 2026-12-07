@@ -31,11 +31,13 @@ import {
   addTemplateBenefits,
   getBenefit,
   getCard,
+  getSettings,
   listHiddenMerchants,
   listOffers,
   listPoints,
   loadPortfolio,
   otherUserIds,
+  parseJsonRecord,
   today,
 } from "@/lib/perks";
 import { currentPeriod, isCadence, periodsThisYear } from "@/lib/periods";
@@ -853,6 +855,37 @@ async function runAction(
         .onConflictDoUpdate({
           target: perksSettings.userId,
           set: { shareRankings: action.enabled },
+        });
+      return {};
+    }
+
+    case "settings.saveSpendProfile": {
+      const spendProfileJson = JSON.stringify(action.spendProfile);
+      await db
+        .insert(perksSettings)
+        .values({ userId: user.id, spendProfileJson })
+        .onConflictDoUpdate({
+          target: perksSettings.userId,
+          set: { spendProfileJson },
+        });
+      return { message: "Saved spend profile." };
+    }
+
+    case "settings.toggleRotating": {
+      const current = await getSettings(user.id);
+      const map = parseJsonRecord<boolean>(current.rotatingActivationsJson);
+      if (action.active) {
+        map[action.key] = true;
+      } else {
+        delete map[action.key];
+      }
+      const rotatingActivationsJson = JSON.stringify(map);
+      await db
+        .insert(perksSettings)
+        .values({ userId: user.id, rotatingActivationsJson })
+        .onConflictDoUpdate({
+          target: perksSettings.userId,
+          set: { rotatingActivationsJson },
         });
       return {};
     }
