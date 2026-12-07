@@ -12,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { LinearGradient } from "expo-linear-gradient";
 import {
   AppIcon,
   Badge,
@@ -23,6 +24,7 @@ import {
   GroupedCard,
   HairlineDivider,
   IconButton,
+  isLightHex,
   LargeTitleHeader,
   Meter,
   ModalSheetHeader,
@@ -38,7 +40,15 @@ import {
   type ThemeColors,
 } from "../components/ui";
 import { WalletCardStack } from "../components/WalletCard";
-import { CATEGORIES, classify, EARN_REVIEWED, rankCards } from "../lib/earn";
+import {
+  buildCheatSheet,
+  CATEGORIES,
+  EARN_REVIEWED,
+  recommendCards,
+  type ActiveBonusInput,
+  type LiveOfferInput,
+  type UnusedCreditInput,
+} from "../lib/earn";
 import { centsToInputDollars, formatCents, formatCpp, formatDate } from "../lib/format";
 import { tapHaptic } from "../lib/haptics";
 import type {
@@ -142,6 +152,22 @@ const CompactCardRow = React.memo(function CompactCardRow({
   );
 });
 
+function shortDue(daysLeft: number | null): string | null {
+  if (daysLeft === null) return null;
+  if (daysLeft <= 0) return "ends today";
+  if (daysLeft === 1) return "1d left";
+  return `${daysLeft}d left`;
+}
+
+function shortCurrency(currency: string): string {
+  if (currency === "American Express Membership Rewards") return "Amex MR";
+  if (currency === "Chase Ultimate Rewards") return "Chase UR";
+  if (currency === "Capital One Venture Rewards") return "Venture";
+  if (currency === "Alaska / Hawaiian Atmos Rewards") return "Atmos";
+  if (currency === "American AAdvantage") return "AAdvantage";
+  return currency;
+}
+
 const WhichCardPane = React.memo(function WhichCardPane({
   data,
   refreshing,
@@ -160,31 +186,98 @@ const WhichCardPane = React.memo(function WhichCardPane({
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const tabBarClearance = useTabBarClearance();
-  const [query, setQuery] = useState("Dining");
+  const [query, setQuery] = useState("");
+  const [prioritizeBonus, setPrioritizeBonus] = useState(false);
+
   const openCards = useMemo(() => data.cards.filter((c) => !c.closed), [data.cards]);
   const cardById = useMemo(() => new Map(openCards.map((c) => [c.id, c])), [openCards]);
   const valueByProgram = useMemo(
     () => new Map(data.points.programs.map((p) => [p.program, p.centsPerPoint])),
     [data.points.programs],
   );
+  const valueOf = useCallback(
+    (program: string) => valueByProgram.get(program) ?? 1,
+    [valueByProgram],
+  );
+
+  const unusedCredits = useMemo<UnusedCreditInput[]>(
+    () =>
+      [...data.overview.soon, ...data.overview.later].map((s) => ({
+        benefitId: s.benefit.id,
+        benefitName: s.benefit.name,
+        benefitNotes: s.benefit.notes,
+        cardId: s.card.id,
+        cardName: s.card.name,
+        remainingCents: s.remainingCents,
+        daysLeft: s.daysLeft,
+        deadline: s.deadline,
+      })),
+    [data.overview.soon, data.overview.later],
+  );
+
+  const liveOffers = useMemo<LiveOfferInput[]>(
+    () =>
+      [...data.offers.strong, ...data.offers.weak].flatMap((g) =>
+        g.items.map((item) => ({
+          id: item.id,
+          cardId: item.cardId,
+          merchant: g.merchant,
+          details: g.details,
+          status: item.status,
+          expiresOn: g.expiresOn,
+          rate: g.rate,
+          maxCents: g.maxCents,
+        })),
+      ),
+    [data.offers.strong, data.offers.weak],
+  );
+
+  const activeBonuses = useMemo<ActiveBonusInput[]>(
+    () =>
+      data.overview.activeBonuses.map((b) => ({
+        cardId: b.cardId,
+        cardName: b.cardName,
+        leftCents: b.msr.leftCents,
+        targetCents: b.msr.requiredCents,
+        spentCents: b.msr.spentCents,
+        daysLeft: b.msr.daysLeft,
+        bonusText: b.bonusText || null,
+      })),
+    [data.overview.activeBonuses],
+  );
 
   const trimmed = query.trim();
-  const target = useMemo(() => classify(trimmed || "other"), [trimmed]);
-  const categoryLabel =
-    CATEGORIES.find((c) => c.id === target.category)?.label ?? "Everything else";
-  const picks = useMemo(
-    () => rankCards(openCards, target, (program) => valueByProgram.get(program) ?? 1),
-    [openCards, target, valueByProgram],
-  );
-  const matchingOffers = useMemo(
+  const cheatSheet = useMemo(() => buildCheatSheet(openCards, valueOf), [openCards, valueOf]);
+  const rec = useMemo(
     () =>
-      trimmed.length >= 3
-        ? [...data.offers.strong, ...data.offers.weak].filter((g) =>
-            g.merchant.toLowerCase().includes(trimmed.toLowerCase()),
-          )
-        : [],
-    [data.offers.strong, data.offers.weak, trimmed],
+      trimmed
+        ? recommendCards({
+            cards: openCards,
+            query: trimmed,
+            valueOf,
+            credits: unusedCredits,
+            offers: liveOffers,
+            activeBonuses,
+            today: data.today,
+            prioritizeBonus,
+          })
+        : null,
+    [
+      openCards,
+      trimmed,
+      valueOf,
+      unusedCredits,
+      liveOffers,
+      activeBonuses,
+      data.today,
+      prioritizeBonus,
+    ],
   );
+
+  const primaryBonus = activeBonuses[0] ?? null;
+  const winner = rec?.picks[0] ?? null;
+  const winnerCard = winner ? cardById.get(winner.cardId) : null;
+  const runnerUps = rec ? rec.picks.slice(1) : [];
 
   return (
     <ScrollView
@@ -207,7 +300,7 @@ const WhichCardPane = React.memo(function WhichCardPane({
           <SearchInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Merchant or category (Hyatt, Costco, dining…)"
+            placeholder="Store or category (Uber, Whole Foods, Hyatt…)"
           />
 
           <ScrollView
@@ -218,13 +311,13 @@ const WhichCardPane = React.memo(function WhichCardPane({
             {CATEGORIES.map((cat) => {
               const active =
                 trimmed.toLowerCase() === cat.label.toLowerCase() ||
-                (!trimmed && cat.id === "other");
+                trimmed.toLowerCase() === cat.id.toLowerCase();
               return (
                 <Pressable
                   key={cat.id}
                   onPress={() => {
                     tapHaptic();
-                    setQuery(cat.label);
+                    setQuery(active ? "" : cat.label);
                   }}
                   style={[styles.catChip, active && styles.catChipActive]}
                 >
@@ -236,93 +329,380 @@ const WhichCardPane = React.memo(function WhichCardPane({
             })}
           </ScrollView>
 
-          {matchingOffers.length > 0 ? (
-            <View style={styles.sectionGroup}>
-              <SectionHeader title={`Saved offers · ${trimmed}`} />
-              <GroupedCard>
-                {matchingOffers.map((o, idx) => (
-                  <React.Fragment key={o.key}>
-                    {idx > 0 ? <HairlineDivider inset={16} /> : null}
-                    <Pressable
-                      onPress={() => {
-                        tapHaptic();
-                        onNavigateTab("offers");
-                      }}
-                      style={({ pressed }) => [styles.offerBannerRow, pressed && styles.rowPressed]}
-                    >
-                      <AppIcon name="tag.fill" size={14} color={colors.greenFill} />
-                      <View style={styles.flexShrink}>
-                        <Text style={styles.offerBannerTitle} numberOfLines={1}>
-                          {o.merchant}
-                        </Text>
-                        <Text style={styles.compactSub} numberOfLines={1}>
-                          {o.details}
-                        </Text>
-                      </View>
-                      <DisclosureChevron />
-                    </Pressable>
-                  </React.Fragment>
-                ))}
-              </GroupedCard>
-            </View>
+          {/* Active sign-up bonus toggle banner */}
+          {primaryBonus ? (
+            <SectionCard
+              style={[
+                styles.bonusBanner,
+                prioritizeBonus && { backgroundColor: colors.primarySoft },
+              ]}
+            >
+              <View style={styles.bonusBannerTop}>
+                <View style={styles.bonusIconBox}>
+                  <AppIcon
+                    name="sparkles"
+                    size={15}
+                    color={prioritizeBonus ? colors.primary : colors.amberFill}
+                    weight="semibold"
+                  />
+                </View>
+                <View style={styles.flexShrink}>
+                  <Text style={styles.bonusTitle} numberOfLines={1}>
+                    {primaryBonus.cardName} bonus
+                    {activeBonuses.length > 1 ? ` (+${activeBonuses.length - 1})` : ""}
+                  </Text>
+                  <Text style={[styles.compactSub, NUM_STYLE]} numberOfLines={1}>
+                    {formatCents(primaryBonus.leftCents)} left
+                    {primaryBonus.daysLeft !== null ? ` · ${primaryBonus.daysLeft}d left` : ""}
+                  </Text>
+                </View>
+                <Button
+                  label={prioritizeBonus ? "Prioritizing ✓" : "Prioritize"}
+                  size="sm"
+                  variant={prioritizeBonus ? "primary" : "secondary"}
+                  onPress={() => {
+                    tapHaptic();
+                    setPrioritizeBonus((v) => !v);
+                  }}
+                />
+              </View>
+            </SectionCard>
           ) : null}
 
-          <View style={styles.sectionGroup}>
-            <SectionHeader
-              title={`${categoryLabel}${target.chain ? ` · ${target.chain}` : ""}`}
-              trailing={`${picks.length} cards`}
-            />
-
-            {picks.length === 0 ? (
-              <SectionCard>
-                <Text style={styles.compactSub}>
-                  Link a card to a built-in template in card details to rank earn rates.
-                </Text>
-              </SectionCard>
-            ) : (
-              <GroupedCard>
-                {picks.map((p, idx) => {
-                  const card = cardById.get(p.cardId);
+          {/* Zero-typing Wallet Cheat Sheet */}
+          {!rec ? (
+            <View style={styles.sectionGroup}>
+              <SectionHeader title="Wallet cheat sheet" trailing="Tap a category" />
+              <View style={styles.cheatGrid}>
+                {cheatSheet.map((item) => {
+                  const card = item.pick ? cardById.get(item.pick.cardId) : null;
                   return (
-                    <React.Fragment key={p.cardId}>
-                      {idx > 0 ? <HairlineDivider inset={74} /> : null}
-                      <Pressable
-                        accessibilityRole="button"
-                        onPress={() => {
-                          tapHaptic();
-                          onOpenCard(p.cardId);
-                        }}
-                        style={({ pressed }) => [styles.pickRow, pressed && styles.rowPressed]}
-                      >
-                        {card ? <CardSwatch style={card.style} size="md" /> : null}
-                        <View style={styles.flexShrink}>
-                          <Text style={styles.compactName} numberOfLines={1}>
-                            {p.cardName}
-                          </Text>
-                          <Text style={[styles.compactSub, NUM_STYLE]} numberOfLines={1}>
-                            {Number(p.x.toFixed(2))}x {p.currency}
-                            {p.currency !== "Cash back" ? ` · ${formatCpp(p.centsPerPoint)}` : ""}
-                          </Text>
-                          {p.note ? (
-                            <Text style={styles.pickNote} numberOfLines={1}>
-                              {p.note}
-                            </Text>
-                          ) : null}
-                        </View>
-                        <View style={styles.pickRight}>
-                          <Badge
-                            label={`~${p.returnPct}%`}
-                            tone={idx === 0 ? "green" : "neutral"}
-                          />
-                          <DisclosureChevron />
-                        </View>
-                      </Pressable>
-                    </React.Fragment>
+                    <ScalePressable
+                      key={item.category}
+                      haptic
+                      scaleTo={0.975}
+                      onPress={() => setQuery(item.label)}
+                      style={styles.cheatTile}
+                    >
+                      <View style={styles.cheatTileTop}>
+                        <Text style={styles.cheatCat} numberOfLines={1}>
+                          {item.shortLabel.toUpperCase()}
+                        </Text>
+                        {item.pick ? (
+                          <Text style={[styles.cheatPct, NUM_STYLE]}>~{item.pick.returnPct}%</Text>
+                        ) : null}
+                      </View>
+                      <View style={styles.cheatCardRow}>
+                        {card ? <CardSwatch style={card.style} size="sm" /> : null}
+                        <Text style={styles.cheatCardName} numberOfLines={1}>
+                          {item.pick ? item.pick.cardName : "None"}
+                        </Text>
+                      </View>
+                      <Text style={[styles.cheatRate, NUM_STYLE]} numberOfLines={1}>
+                        {item.pick
+                          ? `${Number(item.pick.x.toFixed(1))}x ${shortCurrency(item.pick.currency)}`
+                          : "No catalog card"}
+                      </Text>
+                    </ScalePressable>
                   );
                 })}
-              </GroupedCard>
-            )}
-          </View>
+              </View>
+            </View>
+          ) : (
+            <>
+              <View style={styles.resultHeaderRow}>
+                <Text style={styles.resultContext} numberOfLines={1}>
+                  {rec.isCategory ? rec.categoryLabel : `“${rec.query}” · ${rec.categoryLabel}`}
+                  {rec.target.chain ? ` (${rec.target.chain})` : ""}
+                </Text>
+                <Pressable
+                  hitSlop={8}
+                  onPress={() => {
+                    tapHaptic();
+                    setQuery("");
+                  }}
+                >
+                  <Text style={styles.resetLink}>Cheat sheet</Text>
+                </Pressable>
+              </View>
+
+              {/* Unused credits to burn first */}
+              {rec.matchedCredits.length > 0 ? (
+                <View style={styles.sectionGroup}>
+                  <SectionHeader title="Unused credit · 100% back" />
+                  <GroupedCard>
+                    {rec.matchedCredits.map((c, idx) => {
+                      const due = shortDue(c.daysLeft);
+                      return (
+                        <React.Fragment key={`${c.cardId}:${c.benefitId}`}>
+                          {idx > 0 ? <HairlineDivider inset={56} /> : null}
+                          <Pressable
+                            accessibilityRole="button"
+                            onPress={() => {
+                              tapHaptic();
+                              onOpenCard(c.cardId);
+                            }}
+                            style={({ pressed }) => [
+                              styles.offerBannerRow,
+                              pressed && styles.rowPressed,
+                            ]}
+                          >
+                            <View
+                              style={[styles.creditIconBox, { backgroundColor: colors.amberFill }]}
+                            >
+                              <AppIcon name="gift.fill" size={14} color="#FFFFFF" />
+                            </View>
+                            <View style={styles.flexShrink}>
+                              <Text style={styles.offerBannerTitle} numberOfLines={1}>
+                                {c.benefitName}
+                              </Text>
+                              <Text style={[styles.compactSub, NUM_STYLE]} numberOfLines={1}>
+                                {c.cardName}
+                                {due ? ` · ${due}` : ""}
+                              </Text>
+                            </View>
+                            <Badge label={`${formatCents(c.remainingCents)} left`} tone="amber" />
+                            <DisclosureChevron />
+                          </Pressable>
+                        </React.Fragment>
+                      );
+                    })}
+                  </GroupedCard>
+                </View>
+              ) : null}
+
+              {/* Unlinked saved offers (offers without a specific cardId) */}
+              {rec.matchedOffers.some((o) => !o.cardId) ? (
+                <View style={styles.sectionGroup}>
+                  <SectionHeader title={`Saved offers · ${trimmed}`} />
+                  <GroupedCard>
+                    {rec.matchedOffers
+                      .filter((o) => !o.cardId)
+                      .map((o, idx) => (
+                        <React.Fragment key={o.id}>
+                          {idx > 0 ? <HairlineDivider inset={16} /> : null}
+                          <Pressable
+                            onPress={() => {
+                              tapHaptic();
+                              onNavigateTab("offers");
+                            }}
+                            style={({ pressed }) => [
+                              styles.offerBannerRow,
+                              pressed && styles.rowPressed,
+                            ]}
+                          >
+                            <AppIcon name="tag.fill" size={14} color={colors.greenFill} />
+                            <View style={styles.flexShrink}>
+                              <Text style={styles.offerBannerTitle} numberOfLines={1}>
+                                {o.merchant}
+                              </Text>
+                              <Text style={styles.compactSub} numberOfLines={1}>
+                                {o.details}
+                              </Text>
+                            </View>
+                            <DisclosureChevron />
+                          </Pressable>
+                        </React.Fragment>
+                      ))}
+                  </GroupedCard>
+                </View>
+              ) : null}
+
+              {/* #1 Winner Hero Card */}
+              {!winner ? (
+                <SectionCard>
+                  <Text style={styles.compactSub}>
+                    Link a card to a built-in template in card details to rank earn rates.
+                  </Text>
+                </SectionCard>
+              ) : (
+                (() => {
+                  const from = winnerCard?.style.from ?? "#18181B";
+                  const to = winnerCard?.style.to ?? "#27272A";
+                  const lightFace = isLightHex(from);
+                  const ink = lightFace ? "#111827" : "#FFFFFF";
+                  const subInk = lightFace ? "rgba(17, 24, 39, 0.72)" : "rgba(255, 255, 255, 0.78)";
+                  const pillBg = lightFace ? "rgba(255, 255, 255, 0.65)" : "rgba(0, 0, 0, 0.28)";
+                  return (
+                    <ScalePressable
+                      haptic
+                      scaleTo={0.985}
+                      onPress={() => onOpenCard(winner.cardId)}
+                      style={styles.winnerHeroShell}
+                    >
+                      <LinearGradient
+                        colors={[from, to]}
+                        start={{ x: 0.05, y: 0 }}
+                        end={{ x: 0.95, y: 1 }}
+                        style={StyleSheet.absoluteFill}
+                      />
+                      <LinearGradient
+                        colors={[
+                          lightFace ? "rgba(255,255,255,0.38)" : "rgba(255,255,255,0.2)",
+                          "rgba(255,255,255,0.02)",
+                          "rgba(0,0,0,0.22)",
+                        ]}
+                        locations={[0, 0.45, 1]}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={StyleSheet.absoluteFill}
+                      />
+                      <View style={styles.winnerHeroInner}>
+                        <View style={styles.winnerTopRow}>
+                          <View style={[styles.winnerReasonPill, { backgroundColor: pillBg }]}>
+                            <Text style={[styles.winnerReasonText, { color: ink }]}>
+                              {winner.reasonLabel}
+                            </Text>
+                          </View>
+                          <View style={styles.winnerMetricCol}>
+                            <Text style={[styles.winnerPct, { color: ink }, NUM_STYLE]}>
+                              {winner.reason === "credit"
+                                ? "100%"
+                                : `~${winner.effectiveReturnPct}%`}
+                            </Text>
+                            <Text style={[styles.winnerPctSub, { color: subInk }, NUM_STYLE]}>
+                              {winner.reason === "credit"
+                                ? "credit back"
+                                : winner.offerBoostPct > 0
+                                  ? `${winner.returnPct}% + ${winner.offerBoostPct}%`
+                                  : "est. return"}
+                            </Text>
+                          </View>
+                        </View>
+
+                        <View style={styles.winnerCardBlock}>
+                          <Text style={[styles.winnerCardName, { color: ink }]} numberOfLines={1}>
+                            {winner.cardName}
+                          </Text>
+                          <Text
+                            style={[styles.winnerEarnLine, { color: subInk }, NUM_STYLE]}
+                            numberOfLines={2}
+                          >
+                            {Number(winner.x.toFixed(2))}x {shortCurrency(winner.currency)}
+                            {winner.currency !== "Cash back"
+                              ? ` · ${formatCpp(winner.centsPerPoint)}`
+                              : ""}
+                            {winner.note ? ` · ${winner.note}` : ""}
+                          </Text>
+                        </View>
+
+                        {winner.matchedOffers.length > 0 ? (
+                          <View style={[styles.winnerCallout, { backgroundColor: pillBg }]}>
+                            <AppIcon name="tag.fill" size={13} color={ink} />
+                            <Text
+                              style={[styles.winnerCalloutText, { color: ink }]}
+                              numberOfLines={2}
+                            >
+                              {winner.matchedOffers[0]!.details || "Active offer"}
+                              {winner.matchedOffers[0]!.status === "available"
+                                ? " · Activate first"
+                                : ""}
+                            </Text>
+                          </View>
+                        ) : winner.matchedCredits.length > 0 ? (
+                          <View style={[styles.winnerCallout, { backgroundColor: pillBg }]}>
+                            <AppIcon name="gift.fill" size={13} color={ink} />
+                            <Text
+                              style={[styles.winnerCalloutText, { color: ink }, NUM_STYLE]}
+                              numberOfLines={1}
+                            >
+                              {formatCents(winner.matchedCredits[0]!.remainingCents)}{" "}
+                              {winner.matchedCredits[0]!.benefitName} left
+                            </Text>
+                          </View>
+                        ) : winner.activeBonus ? (
+                          <View style={[styles.winnerCallout, { backgroundColor: pillBg }]}>
+                            <AppIcon name="sparkles" size={13} color={ink} />
+                            <Text
+                              style={[styles.winnerCalloutText, { color: ink }, NUM_STYLE]}
+                              numberOfLines={1}
+                            >
+                              {formatCents(winner.activeBonus.leftCents)} left on sign-up bonus
+                              {winner.activeBonus.daysLeft !== null
+                                ? ` · ${winner.activeBonus.daysLeft}d`
+                                : ""}
+                            </Text>
+                          </View>
+                        ) : null}
+
+                        {winner.portal &&
+                        ["flights", "hotels", "travel"].includes(rec.target.category) ? (
+                          <Text style={[styles.winnerTip, { color: subInk }]} numberOfLines={2}>
+                            Tip: {winner.portal}
+                          </Text>
+                        ) : null}
+                      </View>
+                    </ScalePressable>
+                  );
+                })()
+              )}
+
+              {/* Runner-ups */}
+              {runnerUps.length > 0 ? (
+                <View style={styles.sectionGroup}>
+                  <SectionHeader title="Runner-ups" trailing={`${runnerUps.length} cards`} />
+                  <GroupedCard>
+                    {runnerUps.map((p, idx) => {
+                      const card = cardById.get(p.cardId);
+                      return (
+                        <React.Fragment key={p.cardId}>
+                          {idx > 0 ? <HairlineDivider inset={74} /> : null}
+                          <Pressable
+                            accessibilityRole="button"
+                            onPress={() => {
+                              tapHaptic();
+                              onOpenCard(p.cardId);
+                            }}
+                            style={({ pressed }) => [styles.pickRow, pressed && styles.rowPressed]}
+                          >
+                            {card ? <CardSwatch style={card.style} size="md" /> : null}
+                            <View style={styles.flexShrink}>
+                              <Text style={styles.compactName} numberOfLines={1}>
+                                {p.cardName}
+                              </Text>
+                              <Text style={[styles.compactSub, NUM_STYLE]} numberOfLines={1}>
+                                {Number(p.x.toFixed(2))}x {shortCurrency(p.currency)}
+                                {p.currency !== "Cash back"
+                                  ? ` · ${formatCpp(p.centsPerPoint)}`
+                                  : ""}
+                              </Text>
+                              {p.matchedOffers.length > 0 ? (
+                                <Text
+                                  style={[styles.pickBoost, { color: colors.greenInk }]}
+                                  numberOfLines={1}
+                                >
+                                  Offer: {p.matchedOffers[0]!.details}
+                                </Text>
+                              ) : p.matchedCredits.length > 0 ? (
+                                <Text
+                                  style={[styles.pickBoost, { color: colors.amberInk }, NUM_STYLE]}
+                                  numberOfLines={1}
+                                >
+                                  {formatCents(p.matchedCredits[0]!.remainingCents)}{" "}
+                                  {p.matchedCredits[0]!.benefitName}
+                                </Text>
+                              ) : p.note ? (
+                                <Text style={styles.pickNote} numberOfLines={1}>
+                                  {p.note}
+                                </Text>
+                              ) : null}
+                            </View>
+                            <View style={styles.pickRight}>
+                              <Badge
+                                label={p.reason === "credit" ? "100%" : `~${p.effectiveReturnPct}%`}
+                                tone={p.matchedOffers.length > 0 ? "green" : "neutral"}
+                              />
+                              <DisclosureChevron />
+                            </View>
+                          </Pressable>
+                        </React.Fragment>
+                      );
+                    })}
+                  </GroupedCard>
+                </View>
+              ) : null}
+            </>
+          )}
         </>
       )}
 
@@ -877,12 +1257,183 @@ const makeStyles = (COLORS: ThemeColors) =>
       fontWeight: "600",
       color: COLORS.ink,
     },
+    creditIconBox: {
+      width: 30,
+      height: 30,
+      borderRadius: 8,
+      alignItems: "center",
+      justifyContent: "center",
+      flexShrink: 0,
+    },
+    bonusBanner: {
+      padding: 13,
+    },
+    bonusBannerTop: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+    },
+    bonusIconBox: {
+      width: 30,
+      height: 30,
+      borderRadius: 9,
+      backgroundColor: COLORS.subtle,
+      alignItems: "center",
+      justifyContent: "center",
+      flexShrink: 0,
+    },
+    bonusTitle: {
+      fontSize: 14.5,
+      fontWeight: "600",
+      color: COLORS.ink,
+      letterSpacing: -0.2,
+    },
+    cheatGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 10,
+    },
+    cheatTile: {
+      width: "48%",
+      flexGrow: 1,
+      backgroundColor: COLORS.card,
+      borderRadius: 16,
+      padding: 13,
+      gap: 8,
+    },
+    cheatTileTop: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 6,
+    },
+    cheatCat: {
+      fontSize: 11,
+      fontWeight: "700",
+      letterSpacing: 0.5,
+      color: COLORS.muted,
+      flex: 1,
+    },
+    cheatPct: {
+      fontSize: 12.5,
+      fontWeight: "700",
+      color: COLORS.greenInk,
+    },
+    cheatCardRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    cheatCardName: {
+      fontSize: 14.5,
+      fontWeight: "600",
+      color: COLORS.ink,
+      letterSpacing: -0.2,
+      flex: 1,
+    },
+    cheatRate: {
+      fontSize: 12,
+      color: COLORS.muted,
+    },
+    resultHeaderRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 10,
+      paddingHorizontal: 4,
+    },
+    resultContext: {
+      fontSize: 13.5,
+      fontWeight: "500",
+      color: COLORS.muted,
+      flex: 1,
+    },
+    resetLink: {
+      fontSize: 13.5,
+      fontWeight: "600",
+      color: COLORS.primary,
+    },
+    winnerHeroShell: {
+      borderRadius: 20,
+      overflow: "hidden",
+      shadowColor: "#000000",
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: 0.16,
+      shadowRadius: 18,
+      elevation: 4,
+    },
+    winnerHeroInner: {
+      padding: 18,
+      gap: 12,
+    },
+    winnerTopRow: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+    winnerReasonPill: {
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 999,
+      alignSelf: "flex-start",
+    },
+    winnerReasonText: {
+      fontSize: 12,
+      fontWeight: "700",
+      letterSpacing: 0.1,
+    },
+    winnerMetricCol: {
+      alignItems: "flex-end",
+    },
+    winnerPct: {
+      fontSize: 28,
+      fontWeight: "800",
+      letterSpacing: -0.7,
+    },
+    winnerPctSub: {
+      fontSize: 11.5,
+      fontWeight: "600",
+    },
+    winnerCardBlock: {
+      gap: 3,
+    },
+    winnerCardName: {
+      fontSize: 21,
+      fontWeight: "700",
+      letterSpacing: -0.45,
+    },
+    winnerEarnLine: {
+      fontSize: 13.5,
+      fontWeight: "500",
+    },
+    winnerCallout: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      paddingHorizontal: 11,
+      paddingVertical: 8,
+      borderRadius: 12,
+    },
+    winnerCalloutText: {
+      fontSize: 13,
+      fontWeight: "600",
+      flex: 1,
+    },
+    winnerTip: {
+      fontSize: 12,
+    },
     pickRow: {
       flexDirection: "row",
       alignItems: "center",
       paddingHorizontal: 14,
       paddingVertical: 12,
       gap: 12,
+    },
+    pickBoost: {
+      fontSize: 12.5,
+      fontWeight: "600",
+      marginTop: 2,
     },
     pickNote: {
       fontSize: 12,

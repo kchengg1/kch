@@ -6,7 +6,6 @@ import { CardIcon } from "@/components/card-icon";
 import { CreditRow, dueLabel } from "@/components/credit-row";
 import { LatestNewsCard } from "@/components/latest-news-card";
 import { Meter } from "@/components/meter";
-import { QuickCardPicker } from "@/components/quick-card-picker";
 import { buildCatalogNews } from "@/lib/catalog-news";
 import { catalogUpdates, updateCount } from "@/lib/catalog-sync";
 import { formatCents } from "@/lib/money";
@@ -103,7 +102,6 @@ export default async function DashboardPage() {
     (n, p) => n + Math.round(balanceValueCents(p.balance, p.centsPerPointX100) / 100) * 100,
     0,
   );
-  const pointValues = Object.fromEntries(points.map((p) => [p.program, p.centsPerPointX100 / 100]));
 
   const cardById = new Map(cards.map((c) => [c.id, c]));
   const expiringOffers = offers.filter(
@@ -578,17 +576,6 @@ export default async function DashboardPage() {
 
         {/* Sticky Utility Rail (4 cols) */}
         <aside className="space-y-5 lg:sticky lg:top-20 lg:col-span-4">
-          <QuickCardPicker
-            cards={open.map((c) => ({
-              id: c.id,
-              name: c.name,
-              templateKey: c.templateKey,
-              issuer: c.issuer,
-              closed: c.closed,
-            }))}
-            pointValues={pointValues}
-          />
-
           <LatestNewsCard news={news} today={today} />
 
           <AnnualFeesCard items={feesDue} today={today} initialCount={initialFeesCount} />

@@ -162,6 +162,11 @@ function PerksShell() {
     [handleTabChange],
   );
 
+  const handleOpenWhichCard = useCallback(() => {
+    setCardsSubTab("pick");
+    handleTabChange("cards");
+  }, [handleTabChange]);
+
   const handleOpenCard = useCallback((cardId: string) => {
     setSelectedCardId(cardId);
   }, []);
@@ -750,6 +755,7 @@ function PerksShell() {
               onOpenYearEnd={handleOpenYearEnd}
               onOpenNews={handleOpenNews}
               onOpenReferrals={handleOpenReferrals}
+              onOpenWhichCard={handleOpenWhichCard}
               onNavigateTab={handleTabChange}
             />
           </TabPane>

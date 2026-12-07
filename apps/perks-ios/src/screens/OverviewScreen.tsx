@@ -22,7 +22,6 @@ import {
   Meter,
   NUM_STYLE,
   ScalePressable,
-  SearchInput,
   SectionCard,
   SectionHeader,
   useTabBarClearance,
@@ -32,12 +31,10 @@ import {
   type ThemeColors,
 } from "../components/ui";
 import { SwipeableCreditRow } from "../components/SwipeableCreditRow";
-import { CATEGORIES, classify, rankCards } from "../lib/earn";
 import {
   centsToInputDollars,
   dueLabel,
   formatCents,
-  formatCpp,
   formatDate,
   formatSignedCents,
 } from "../lib/format";
@@ -97,6 +94,7 @@ export const OverviewScreen = React.memo(function OverviewScreen({
   onOpenYearEnd,
   onOpenNews,
   onOpenReferrals,
+  onOpenWhichCard,
   onNavigateTab,
 }: {
   data: MobileBootstrap;
@@ -110,6 +108,7 @@ export const OverviewScreen = React.memo(function OverviewScreen({
   onOpenYearEnd: () => void;
   onOpenNews: () => void;
   onOpenReferrals: (templateKey?: string) => void;
+  onOpenWhichCard: () => void;
   onNavigateTab: (tab: TabKey) => void;
 }) {
   const { colors } = useTheme();
@@ -121,8 +120,6 @@ export const OverviewScreen = React.memo(function OverviewScreen({
   const [editingBonusCardId, setEditingBonusCardId] = useState<string | null>(null);
   const [targetDrafts, setTargetDrafts] = useState<Record<string, string>>({});
   const [editingTargetId, setEditingTargetId] = useState<string | null>(null);
-  const [pickQuery, setPickQuery] = useState("");
-  const [showQuickCats, setShowQuickCats] = useState(false);
   const [showAllFees, setShowAllFees] = useState(false);
 
   const year = data.today.slice(0, 4);
@@ -130,30 +127,6 @@ export const OverviewScreen = React.memo(function OverviewScreen({
   const fees = data.overview.annualFeesCents;
   const captured = data.overview.capturedCents;
   const breakEven = data.overview.breakEven;
-
-  const trimmedPick = pickQuery.trim();
-  const valueByProgram = useMemo(
-    () => new Map(data.points.programs.map((p) => [p.program, p.centsPerPoint])),
-    [data.points.programs],
-  );
-  const pickTarget = useMemo(() => (trimmedPick ? classify(trimmedPick) : null), [trimmedPick]);
-  const pickResults = useMemo(
-    () =>
-      pickTarget
-        ? rankCards(openCards, pickTarget, (program) => valueByProgram.get(program) ?? 1)
-        : [],
-    [openCards, pickTarget, valueByProgram],
-  );
-  const cardById = useMemo(() => new Map(openCards.map((c) => [c.id, c])), [openCards]);
-  const matchingOffers = useMemo(
-    () =>
-      trimmedPick.length >= 3
-        ? [...data.offers.strong, ...data.offers.weak].filter((g) =>
-            g.merchant.toLowerCase().includes(trimmedPick.toLowerCase()),
-          )
-        : [],
-    [data.offers.strong, data.offers.weak, trimmedPick],
-  );
 
   const latestNews = data.news?.releases[0] ?? null;
   const hasReferralsPrompt =
@@ -246,6 +219,13 @@ export const OverviewScreen = React.memo(function OverviewScreen({
         eyebrow={formatDate(data.today)}
         right={
           <>
+            {openCards.length > 0 ? (
+              <IconButton
+                icon="magnifyingglass"
+                label="Which card should I use?"
+                onPress={onOpenWhichCard}
+              />
+            ) : null}
             <IconButton
               icon="tray.and.arrow.down"
               label="Import statement"
@@ -370,102 +350,7 @@ export const OverviewScreen = React.memo(function OverviewScreen({
         </View>
       </View>
 
-      {/* Compact Spotlight-style "Which card?" bar */}
-      {openCards.length > 0 ? (
-        <View style={styles.spotlightBlock}>
-          <Pressable onPress={() => setShowQuickCats((v) => !v)} style={styles.spotlightSearchWrap}>
-            <SearchInput
-              value={pickQuery}
-              onChangeText={(next) => {
-                setPickQuery(next);
-                if (next.length > 0) setShowQuickCats(true);
-              }}
-              placeholder="Which card for a purchase?"
-            />
-          </Pressable>
-
-          {showQuickCats || trimmedPick.length > 0 ? (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.catScroll}
-            >
-              {CATEGORIES.slice(0, 7).map((c) => {
-                const active = trimmedPick.toLowerCase() === c.label.toLowerCase();
-                return (
-                  <Pressable
-                    key={c.id}
-                    onPress={() => {
-                      tapHaptic();
-                      setPickQuery(active ? "" : c.label);
-                    }}
-                    style={[styles.catChip, active && styles.catChipActive]}
-                  >
-                    <Text style={[styles.catChipText, active && styles.catChipTextActive]}>
-                      {c.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          ) : null}
-
-          {trimmedPick && pickResults.length > 0 ? (
-            <GroupedCard>
-              {matchingOffers.map((o) => (
-                <React.Fragment key={o.key}>
-                  <Pressable
-                    onPress={() => {
-                      tapHaptic();
-                      onNavigateTab("offers");
-                    }}
-                    style={({ pressed }) => [styles.simpleRow, pressed && styles.rowPressed]}
-                  >
-                    <AppIcon name="tag.fill" size={14} color={colors.greenFill} />
-                    <View style={styles.flexShrink}>
-                      <Text style={styles.rowTitle} numberOfLines={1}>
-                        Offer: {o.merchant}
-                      </Text>
-                      <Text style={styles.rowSub} numberOfLines={1}>
-                        {o.details}
-                      </Text>
-                    </View>
-                    <DisclosureChevron />
-                  </Pressable>
-                  <HairlineDivider inset={16} />
-                </React.Fragment>
-              ))}
-              {pickResults.slice(0, 3).map((p, idx) => {
-                const c = cardById.get(p.cardId);
-                return (
-                  <React.Fragment key={p.cardId}>
-                    {idx > 0 ? <HairlineDivider inset={62} /> : null}
-                    <Pressable
-                      onPress={() => {
-                        tapHaptic();
-                        onOpenCard(p.cardId);
-                      }}
-                      style={({ pressed }) => [styles.simpleRow, pressed && styles.rowPressed]}
-                    >
-                      {c ? <CardSwatch style={c.style} /> : null}
-                      <View style={styles.flexShrink}>
-                        <Text style={styles.rowTitle} numberOfLines={1}>
-                          {p.cardName}
-                        </Text>
-                        <Text style={[styles.rowSub, NUM_STYLE]} numberOfLines={1}>
-                          {Number(p.x.toFixed(1))}x {p.currency}
-                          {p.currency !== "Cash back" ? ` · ${formatCpp(p.centsPerPoint)}` : ""}
-                        </Text>
-                      </View>
-                      <Badge label={`~${p.returnPct}%`} tone={idx === 0 ? "green" : "neutral"} />
-                    </Pressable>
-                  </React.Fragment>
-                );
-              })}
-            </GroupedCard>
-          ) : null}
-        </View>
-      ) : (
+      {openCards.length === 0 ? (
         <SectionCard style={styles.emptyCard}>
           <Text style={styles.emptyTitle}>Add your first card</Text>
           <Button
@@ -474,7 +359,7 @@ export const OverviewScreen = React.memo(function OverviewScreen({
             onPress={() => onNavigateTab("cards")}
           />
         </SectionCard>
-      )}
+      ) : null}
 
       {/* Slim iOS notices group */}
       {alertRows.length > 0 ? (
@@ -989,37 +874,6 @@ const makeStyles = (COLORS: ThemeColors) =>
     halfSub: {
       fontSize: 12.5,
       color: COLORS.muted,
-    },
-    spotlightBlock: {
-      gap: 10,
-    },
-    spotlightSearchWrap: {
-      width: "100%",
-    },
-    catScroll: {
-      flexDirection: "row",
-      gap: 7,
-      paddingVertical: 1,
-    },
-    catChip: {
-      minHeight: 33,
-      paddingHorizontal: 13,
-      borderRadius: 999,
-      backgroundColor: COLORS.card,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    catChipActive: {
-      backgroundColor: COLORS.primary,
-    },
-    catChipText: {
-      fontSize: 13.5,
-      fontWeight: "500",
-      color: COLORS.ink,
-    },
-    catChipTextActive: {
-      color: COLORS.primaryInk,
-      fontWeight: "600",
     },
     alertRow: {
       flexDirection: "row",
