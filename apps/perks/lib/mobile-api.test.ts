@@ -484,6 +484,100 @@ describe("buildMobileBootstrap", () => {
     expect(snap.yearEnd.hasAmex).toBe(true);
     expect(snap.yearEnd.cardNotes[0]?.cardId).toBe("gold");
   });
+
+  it("shapes friend invites with personalised signup URLs and metadata", () => {
+    const snap = buildMobileBootstrap(
+      baseInput({
+        appUrl: "https://kch-six.vercel.app",
+        emailConfigured: true,
+        testflightUrl: "https://testflight.apple.com/join/perks",
+        invites: [
+          {
+            id: "inv1",
+            email: "nick@example.com",
+            name: "Nick Pan",
+            token: "tok-nick",
+            invitedByUserId: "u1",
+            invitedByFirstName: "Sam",
+            createdAt: new Date("2026-11-15T12:00:00.000Z"),
+            acceptedAt: null,
+          },
+          {
+            id: "inv2",
+            email: "alex@example.com",
+            name: "Alex",
+            token: "tok-alex",
+            invitedByUserId: "u2",
+            invitedByFirstName: "Jordan",
+            createdAt: new Date("2026-11-10T12:00:00.000Z"),
+            acceptedAt: new Date("2026-11-11T09:00:00.000Z"),
+          },
+        ],
+      }),
+    );
+
+    expect(snap.people.emailConfigured).toBe(true);
+    expect(snap.people.testflightUrl).toBe("https://testflight.apple.com/join/perks");
+    expect(snap.people.invites).toEqual([
+      {
+        id: "inv1",
+        email: "nick@example.com",
+        name: "Nick Pan",
+        invitedByFirstName: "Sam",
+        invitedByMe: true,
+        inviteUrl: "https://kch-six.vercel.app/signup?invite=tok-nick",
+        createdAt: "2026-11-15T12:00:00.000Z",
+        acceptedAt: null,
+      },
+      {
+        id: "inv2",
+        email: "alex@example.com",
+        name: "Alex",
+        invitedByFirstName: "Jordan",
+        invitedByMe: false,
+        inviteUrl: "https://kch-six.vercel.app/signup?invite=tok-alex",
+        createdAt: "2026-11-10T12:00:00.000Z",
+        acceptedAt: "2026-11-11T09:00:00.000Z",
+      },
+    ]);
+  });
+
+  it("includes the personalized catalog news feed and flags held cards with pending sync", () => {
+    const plat = card({
+      id: "plat",
+      name: "Amex Platinum",
+      issuer: "American Express",
+      templateKey: "amex-platinum",
+      annualFeeCents: 69500,
+    });
+    const snap = buildMobileBootstrap(
+      baseInput({
+        cards: [card(), plat],
+        benefits: [
+          benefit(),
+          benefit({
+            id: "saks",
+            cardId: "plat",
+            name: "Saks Fifth Avenue credit",
+            amountCents: 5000,
+          }),
+        ],
+      }),
+    );
+
+    expect(snap.news.releases.length).toBeGreaterThan(0);
+    expect(snap.news.latestDate).toBe(snap.news.releases[0]!.date);
+    expect(snap.news.myCardsChangeCount).toBeGreaterThan(0);
+
+    const platRelease = snap.news.releases.find((r) =>
+      r.items.some((item) => item.cardKey === "amex-platinum"),
+    );
+    const latestPlatItem = platRelease?.items.find((item) => item.cardKey === "amex-platinum");
+    expect(latestPlatItem).toBeDefined();
+    expect(latestPlatItem!.affectsUser).toBe(true);
+    expect(latestPlatItem!.userCardId).toBe("plat");
+    expect(latestPlatItem!.hasPendingSync).toBe(true);
+  });
 });
 
 describe("parseMobileAction", () => {
@@ -609,6 +703,29 @@ describe("parseMobileAction", () => {
         cardId: "gold",
       },
     });
+
+    expect(
+      parseMobileAction({
+        type: "invite.create",
+        email: "  Nick@Example.com ",
+        name: "  Nick Pan ",
+      }),
+    ).toEqual({
+      action: {
+        type: "invite.create",
+        email: "nick@example.com",
+        name: "Nick Pan",
+        sendEmail: true,
+      },
+    });
+
+    expect(parseMobileAction({ type: "invite.resend", id: "inv1" })).toEqual({
+      action: { type: "invite.resend", id: "inv1" },
+    });
+
+    expect(parseMobileAction({ type: "invite.revoke", id: "inv1" })).toEqual({
+      action: { type: "invite.revoke", id: "inv1" },
+    });
   });
 
   it("rejects malformed payloads with clear errors", () => {
@@ -645,6 +762,90 @@ describe("parseMobileAction", () => {
         cardId: "",
       }),
     ).toEqual({ error: "Card not found." });
+    expect(
+      parseMobileAction({
+        type: "invite.create",
+        email: "not-an-email",
+      }),
+    ).toEqual({ error: "Enter a valid email address." });
+    expect(parseMobileAction({ type: "invite.revoke", id: "" })).toEqual({
+      error: "Invite id is required.",
+    });
+    expect(
+      parseMobileAction({
+        type: "certificate.add",
+        title: "Hyatt Cat 1-4 Free Night",
+        value: "$350",
+        expiresOn: "2027-01-15",
+        cardId: "c1",
+        notes: "Anniversary night",
+      }),
+    ).toEqual({
+      action: {
+        type: "certificate.add",
+        title: "Hyatt Cat 1-4 Free Night",
+        valueCents: 35000,
+        expiresOn: "2027-01-15",
+        cardId: "c1",
+        notes: "Anniversary night",
+      },
+    });
+    expect(parseMobileAction({ type: "certificate.add", title: "" })).toEqual({
+      error: "Give the certificate or voucher a title.",
+    });
+    expect(parseMobileAction({ type: "certificate.toggleUsed", id: "cert-1", used: true })).toEqual(
+      { action: { type: "certificate.toggleUsed", id: "cert-1", used: true } },
+    );
+    expect(parseMobileAction({ type: "certificate.delete", id: "cert-1" })).toEqual({
+      action: { type: "certificate.delete", id: "cert-1" },
+    });
+    expect(
+      parseMobileAction({
+        type: "retention.add",
+        cardId: "c1",
+        description: "$200 statement credit",
+        value: "$200",
+        receivedOn: "2026-12-01",
+      }),
+    ).toEqual({
+      action: {
+        type: "retention.add",
+        cardId: "c1",
+        description: "$200 statement credit",
+        valueCents: 20000,
+        receivedOn: "2026-12-01",
+      },
+    });
+    expect(parseMobileAction({ type: "retention.add", cardId: "c1", description: "" })).toEqual({
+      error: "Describe the retention offer (e.g. $200 credit).",
+    });
+    expect(parseMobileAction({ type: "retention.delete", id: "ret-1" })).toEqual({
+      action: { type: "retention.delete", id: "ret-1" },
+    });
+    expect(
+      parseMobileAction({
+        type: "settings.saveSpendProfile",
+        spendProfile: { dining: 600.4, groceries: 500 },
+      }),
+    ).toEqual({
+      action: {
+        type: "settings.saveSpendProfile",
+        spendProfile: { dining: 600, groceries: 500 },
+      },
+    });
+    expect(
+      parseMobileAction({
+        type: "settings.toggleRotating",
+        key: "chase-freedom-flex:2026-Q4",
+        active: true,
+      }),
+    ).toEqual({
+      action: {
+        type: "settings.toggleRotating",
+        key: "chase-freedom-flex:2026-Q4",
+        active: true,
+      },
+    });
     expect(parseMobileAction({ type: "unknown.op" })).toEqual({
       error: "Unknown action type: unknown.op.",
     });

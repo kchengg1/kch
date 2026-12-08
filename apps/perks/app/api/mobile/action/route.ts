@@ -7,18 +7,22 @@ import {
   inArray,
   perksBenefit,
   perksCard,
+  perksCertificate,
   perksHiddenMerchant,
   perksOffer,
   perksPoints,
   perksRedemption,
   perksReferral,
+  perksRetentionOffer,
   perksSettings,
   perksSpendTarget,
   perksUsage,
 } from "@kch/db";
+import { isEmailConfigured } from "@kch/email";
 import { getTemplate, onStatement } from "@/lib/catalog";
 import { catalogUpdates, templateRow, updateCount } from "@/lib/catalog-sync";
 import { sendDigest } from "@/lib/digest";
+import { createFriendInvite, resendFriendInvite, revokeFriendInvite } from "@/lib/invite-service";
 import { parseMobileAction, type MobileAction, type MobileActionResponse } from "@/lib/mobile-api";
 import { getMobileUser, loadMobileBootstrap, type MobileUser } from "@/lib/mobile-server";
 import { merchantKey } from "@/lib/offer-groups";
@@ -27,11 +31,13 @@ import {
   addTemplateBenefits,
   getBenefit,
   getCard,
+  getSettings,
   listHiddenMerchants,
   listOffers,
   listPoints,
   loadPortfolio,
   otherUserIds,
+  parseJsonRecord,
   today,
 } from "@/lib/perks";
 import { currentPeriod, isCadence, periodsThisYear } from "@/lib/periods";
@@ -694,6 +700,71 @@ async function runAction(
       return {};
     }
 
+    case "certificate.add": {
+      const cardId = action.cardId ? ((await getCard(action.cardId, user.id))?.id ?? null) : null;
+      await db.insert(perksCertificate).values({
+        id: crypto.randomUUID(),
+        userId: user.id,
+        cardId,
+        title: action.title,
+        valueCents: action.valueCents,
+        expiresOn: action.expiresOn,
+        notes: action.notes,
+      });
+      return { message: `Added ${action.title}.` };
+    }
+
+    case "certificate.update": {
+      const cardId = action.cardId ? ((await getCard(action.cardId, user.id))?.id ?? null) : null;
+      await db
+        .update(perksCertificate)
+        .set({
+          cardId,
+          title: action.title,
+          valueCents: action.valueCents,
+          expiresOn: action.expiresOn,
+          notes: action.notes,
+        })
+        .where(and(eq(perksCertificate.id, action.id), eq(perksCertificate.userId, user.id)));
+      return { message: "Saved certificate." };
+    }
+
+    case "certificate.toggleUsed": {
+      await db
+        .update(perksCertificate)
+        .set({ usedOn: action.used ? today() : null })
+        .where(and(eq(perksCertificate.id, action.id), eq(perksCertificate.userId, user.id)));
+      return {};
+    }
+
+    case "certificate.delete": {
+      await db
+        .delete(perksCertificate)
+        .where(and(eq(perksCertificate.id, action.id), eq(perksCertificate.userId, user.id)));
+      return {};
+    }
+
+    case "retention.add": {
+      const card = await getCard(action.cardId, user.id);
+      if (!card) return { error: "Card not found.", status: 404 };
+      await db.insert(perksRetentionOffer).values({
+        id: crypto.randomUUID(),
+        cardId: card.id,
+        userId: user.id,
+        receivedOn: action.receivedOn ?? today(),
+        valueCents: action.valueCents,
+        description: action.description,
+      });
+      return { message: `Logged retention offer on ${card.name}.` };
+    }
+
+    case "retention.delete": {
+      await db
+        .delete(perksRetentionOffer)
+        .where(and(eq(perksRetentionOffer.id, action.id), eq(perksRetentionOffer.userId, user.id)));
+      return {};
+    }
+
     case "referral.add": {
       await db.insert(perksReferral).values({
         id: crypto.randomUUID(),
@@ -743,6 +814,29 @@ async function runAction(
       return {};
     }
 
+    case "invite.create": {
+      const res = await createFriendInvite({
+        inviter: user,
+        email: action.email,
+        name: action.name,
+        sendInviteEmail: action.sendEmail,
+      });
+      if ("error" in res) return res;
+      return { message: res.message, inviteUrl: res.inviteUrl };
+    }
+
+    case "invite.resend": {
+      const res = await resendFriendInvite({ inviter: user, inviteId: action.id });
+      if ("error" in res) return res;
+      return { message: res.message, inviteUrl: res.inviteUrl };
+    }
+
+    case "invite.revoke": {
+      const res = await revokeFriendInvite(action.id);
+      if (res.error) return { error: res.error, status: 404 };
+      return { message: res.message };
+    }
+
     case "settings.setDigest": {
       await db
         .insert(perksSettings)
@@ -765,11 +859,42 @@ async function runAction(
       return {};
     }
 
+    case "settings.saveSpendProfile": {
+      const spendProfileJson = JSON.stringify(action.spendProfile);
+      await db
+        .insert(perksSettings)
+        .values({ userId: user.id, spendProfileJson })
+        .onConflictDoUpdate({
+          target: perksSettings.userId,
+          set: { spendProfileJson },
+        });
+      return { message: "Saved spend profile." };
+    }
+
+    case "settings.toggleRotating": {
+      const current = await getSettings(user.id);
+      const map = parseJsonRecord<boolean>(current.rotatingActivationsJson);
+      if (action.active) {
+        map[action.key] = true;
+      } else {
+        delete map[action.key];
+      }
+      const rotatingActivationsJson = JSON.stringify(map);
+      await db
+        .insert(perksSettings)
+        .values({ userId: user.id, rotatingActivationsJson })
+        .onConflictDoUpdate({
+          target: perksSettings.userId,
+          set: { rotatingActivationsJson },
+        });
+      return {};
+    }
+
     case "settings.sendDigestNow": {
       const sent = await sendDigest({ id: user.id, email: user.email, name: user.name }, today());
       if (!sent) return { message: "Nothing is expiring soon, so there is nothing to send." };
       return {
-        message: process.env.RESEND_API_KEY
+        message: isEmailConfigured()
           ? `Sent to ${user.email}.`
           : "No email provider is configured, so the digest was printed to the server log.",
       };

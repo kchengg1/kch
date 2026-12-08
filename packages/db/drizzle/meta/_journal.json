@@ -71,6 +71,34 @@
       "when": 1795463488006,
       "tag": "0009_round_wasp",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796263200000,
+      "tag": "0010_perks_invite",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796614160583,
+      "tag": "0011_perks_certificate",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796614756458,
+      "tag": "0012_perks_retention_offer",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796615184850,
+      "tag": "0013_perks_spend_profile",
+      "breakpoints": true
     }
   ]
 }

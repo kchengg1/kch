@@ -13,10 +13,18 @@ export type AuthOptions = {
   /** Require users to verify their email before signing in. Default false (less friction). */
   requireEmailVerification?: boolean;
   /**
-   * When non-empty, only these addresses may create an account (any sign-up
-   * method). For personal apps that should not be open to the public.
+   * When non-empty, only these addresses (or those approved by `isEmailAllowed`)
+   * may create an account (any sign-up method). For personal apps that should
+   * not be open to the public.
    */
   allowedEmails?: string[];
+  /**
+   * Optional async allowlist check (e.g. pending DB invites). Checked whenever
+   * `allowedEmails` is non-empty and the email is not in the static list.
+   */
+  isEmailAllowed?: (email: string) => Promise<boolean>;
+  /** Optional hook run after a new user account is created (e.g. mark an invite accepted). */
+  onUserCreated?: (user: { id: string; email: string; name: string }) => Promise<void>;
   /** Additional URL schemes or origins allowed by mobile clients (e.g. "perks://*"). */
   trustedOrigins?: string[];
 };
@@ -65,10 +73,26 @@ export function createAuth(options: AuthOptions) {
       user: {
         create: {
           before: async (user) => {
-            if (allowed.size > 0 && !allowed.has(user.email.toLowerCase())) {
-              throw new APIError("FORBIDDEN", { message: "Sign-up is closed for this app." });
+            if (allowed.size > 0) {
+              const email = user.email.toLowerCase();
+              const ok = allowed.has(email) || (await options.isEmailAllowed?.(email)) === true;
+              if (!ok) {
+                throw new APIError("FORBIDDEN", { message: "Sign-up is closed for this app." });
+              }
             }
             return { data: user };
+          },
+          after: async (user) => {
+            if (!options.onUserCreated) return;
+            try {
+              await options.onUserCreated({
+                id: user.id,
+                email: user.email,
+                name: user.name,
+              });
+            } catch (err) {
+              console.error("[auth] onUserCreated hook failed:", err);
+            }
           },
         },
       },

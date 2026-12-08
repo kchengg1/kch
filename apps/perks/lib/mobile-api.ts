@@ -11,6 +11,7 @@ import type {
   MobileCard,
   MobileCardCatalogUpdates,
   MobileCardStanding,
+  MobileInvite,
   MobileOfferGroup,
   MobilePeopleData,
   MobilePersonCard,
@@ -28,9 +29,13 @@ import type {
 import bonusData from "../data/signup-bonuses.json";
 import { cardStyle } from "./card-style";
 import { CATALOG, CATALOG_REVIEWED, getTemplate, onStatement } from "./catalog";
+import { buildCatalogNews } from "./catalog-news";
 import { catalogUpdates, updateCount } from "./catalog-sync";
+import { buildCertificateList, type CertificateInput } from "./certificates";
 import { checkEligibility, fiveTwentyFour } from "./eligibility";
+import { buildPortfolioPnl, buildRenewalScorecard, type PnlRetentionInput } from "./pnl";
 import { creditBreakdown, groupStandings } from "./group-standings";
+import { buildInviteUrl, normalizeInviteEmail, normalizeInviteName } from "./invites";
 import { formatCents, parseDollars } from "./money";
 import { msrStatus } from "./msr";
 import { offerCategory } from "./offer-category";
@@ -223,6 +228,17 @@ export type MobileGroupCardsInput = {
   hidden: Set<string>;
 };
 
+export type MobileInviteInput = {
+  id: string;
+  email: string;
+  name: string;
+  token: string;
+  invitedByUserId: string;
+  invitedByFirstName: string;
+  createdAt: Date | string;
+  acceptedAt: Date | string | null;
+};
+
 export type MobileBootstrapInput = {
   user: { id: string; name: string; email: string };
   today: string;
@@ -233,14 +249,22 @@ export type MobileBootstrapInput = {
   hiddenMerchants: MobileHiddenMerchantInput[];
   points: MobilePointsInput[];
   redemptions: MobileRedemptionInput[];
+  certificates?: CertificateInput[];
+  retentionOffers?: PnlRetentionInput[];
   settings: {
     digestEnabled: boolean;
     lastDigestOn: string | null;
     shareRankings?: boolean;
     lastActiveAt?: string | null;
+    spendProfile?: Record<string, number>;
+    rotatingActivations?: Record<string, boolean>;
   };
   spendTargets?: MobileSpendTargetInput[];
   referrals?: MobileReferralInput[];
+  invites?: MobileInviteInput[];
+  emailConfigured?: boolean;
+  testflightUrl?: string | null;
+  appUrl?: string;
   groupOffers?: MobileGroupOffersInput;
   groupCards?: MobileGroupCardsInput;
   dateOf?: (at: Date) => string;
@@ -273,6 +297,10 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
     settings,
     spendTargets = [],
     referrals = [],
+    invites = [],
+    emailConfigured = false,
+    testflightUrl = null,
+    appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
     groupOffers: groupOffersInput,
     groupCards: groupCardsInput,
     dateOf = (at: Date) => todayIn("America/New_York", at),
@@ -379,6 +407,20 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
 
     const standings =
       !card.closed && card.templateKey ? (standingsByTemplate.get(card.templateKey) ?? []) : [];
+    const cardRetentions = (input.retentionOffers ?? [])
+      .filter((r) => r.cardId === card.id)
+      .sort((a, b) => b.receivedOn.localeCompare(a.receivedOn));
+    const worth = cardWorth(cardBenefits, card.annualFeeCents, today);
+    const renewal = buildRenewalScorecard({
+      card,
+      today,
+      capturedCents: summary?.capturedCents ?? 0,
+      worthCents: worth.worthCents,
+      nextFeeOn: summary?.nextFeeOn ?? null,
+      offers,
+      certificates: input.certificates ?? [],
+      retentionOffers: cardRetentions,
+    });
 
     return {
       id: card.id,
@@ -401,8 +443,10 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
       capturedCents: summary?.capturedCents ?? 0,
       nextFeeOn: summary?.nextFeeOn ?? null,
       msr: msrStatus(card, today),
-      worth: cardWorth(cardBenefits, card.annualFeeCents, today),
+      worth,
       breakEven: breakEvenStatus(summary?.capturedCents ?? 0, card.annualFeeCents, today),
+      renewal,
+      retentionOffers: cardRetentions,
       catalogUpdates: cardCatalogUpdates,
       standings,
       benefits: mappedBenefits,
@@ -541,7 +585,9 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
       daysUntilFee: c.nextFeeOn ? daysBetween(today, c.nextFeeOn) : null,
       capturedCents: c.capturedCents,
       worthCents: c.worth.worthCents,
-      netCents: c.worth.netCents,
+      netCents: c.renewal?.netCents ?? c.worth.netCents,
+      verdict: c.renewal?.verdict ?? "keep",
+      inRenewalWindow: c.renewal?.inRenewalWindow ?? false,
     }));
 
   const isExpiredOffer = (o: MobileOfferInput) => o.expiresOn !== null && o.expiresOn < today;
@@ -789,6 +835,17 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
       })
       .sort((a, b) => a.firstName.localeCompare(b.firstName));
 
+    const mappedInvites: MobileInvite[] = invites.map((inv) => ({
+      id: inv.id,
+      email: inv.email,
+      name: inv.name,
+      invitedByFirstName: inv.invitedByFirstName,
+      invitedByMe: inv.invitedByUserId === user.id,
+      inviteUrl: buildInviteUrl(appUrl, inv.token),
+      createdAt: new Date(inv.createdAt).toISOString(),
+      acceptedAt: inv.acceptedAt ? new Date(inv.acceptedAt).toISOString() : null,
+    }));
+
     return {
       leaderboard: leaderboard.map((s) => ({
         userId: s.userId,
@@ -799,6 +856,9 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
         share: s.share,
       })),
       others,
+      invites: mappedInvites,
+      emailConfigured,
+      testflightUrl,
     };
   })();
 
@@ -846,6 +906,25 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
   ].map((c) => mobileCardById.get(c.id)!);
 
   const rules: RuleResult[] = applicationRules(cards, today);
+  const news = buildCatalogNews(
+    cards,
+    catalogUpdateCards.map((c) => c.cardId),
+  );
+  const certCardMap = new Map(
+    mobileCards.map((c) => [c.id, { id: c.id, name: c.name, style: c.style }]),
+  );
+  const certData = buildCertificateList(input.certificates ?? [], certCardMap, today);
+  const pnlPointVal = new Map(points.map((p) => [p.program, effectiveCentsPerPointX100(p) / 100]));
+  const pnl = buildPortfolioPnl({
+    today,
+    creditsCents: capturedCents,
+    annualFeesCents,
+    cards: openCards,
+    offers,
+    certificates: input.certificates ?? [],
+    retentionOffers: input.retentionOffers ?? [],
+    valueOf: (program) => pnlPointVal.get(program) ?? defaultCentsPerPoint(program),
+  });
 
   return {
     user,
@@ -859,6 +938,7 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
       annualFeeCents: Math.round(t.annualFee * 100),
       style: cardStyle(t.key, t.issuer),
     })),
+    news,
     overview: {
       expiringThisMonthCents: sumRemaining(thisMonth),
       expiringThisMonthCount: thisMonth.length,
@@ -866,6 +946,7 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
       availableCents,
       annualFeesCents,
       breakEven: breakEvenStatus(capturedCents, annualFeesCents, today),
+      pnl,
       soon,
       later,
       activeBonuses,
@@ -873,6 +954,7 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
       untrackedSpendTargets,
       catalogUpdateCards,
       expiringOffers,
+      expiringCertificates: certData.expiringSoon,
       feesDue,
     },
     cards: sortedMobileCards,
@@ -892,6 +974,12 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
       balances: pointRows,
       redemptions: mappedRedemptions,
       programs: programOptions,
+      certificates: {
+        active: certData.active,
+        past: certData.past,
+        activeValueCents: certData.activeValueCents,
+        expiringSoonCount: certData.expiringSoon.length,
+      },
     },
     bonuses: {
       asOf: bonusData.asOf,
@@ -911,6 +999,8 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
       lastDigestOn: settings.lastDigestOn,
       shareRankings,
       lastActiveAt: settings.lastActiveAt ?? null,
+      spendProfile: settings.spendProfile ?? {},
+      rotatingActivations: settings.rotatingActivations ?? {},
     },
   };
 }
@@ -1013,6 +1103,33 @@ export type MobileAction =
     }
   | { type: "redemption.delete"; id: string }
   | {
+      type: "certificate.add";
+      title: string;
+      valueCents: number;
+      expiresOn: string | null;
+      cardId: string | null;
+      notes: string;
+    }
+  | {
+      type: "certificate.update";
+      id: string;
+      title: string;
+      valueCents: number;
+      expiresOn: string | null;
+      cardId: string | null;
+      notes: string;
+    }
+  | { type: "certificate.toggleUsed"; id: string; used: boolean }
+  | { type: "certificate.delete"; id: string }
+  | {
+      type: "retention.add";
+      cardId: string;
+      description: string;
+      valueCents: number;
+      receivedOn: string | null;
+    }
+  | { type: "retention.delete"; id: string }
+  | {
       type: "referral.add";
       templateKey: string | null;
       cardName: string;
@@ -1022,8 +1139,13 @@ export type MobileAction =
   | { type: "referral.delete"; id: string }
   | { type: "spendTarget.setSpent"; id: string; spentCents: number }
   | { type: "spendTarget.setTracked"; id: string; tracked: boolean }
+  | { type: "invite.create"; email: string; name: string; sendEmail: boolean }
+  | { type: "invite.resend"; id: string }
+  | { type: "invite.revoke"; id: string }
   | { type: "settings.setDigest"; enabled: boolean }
   | { type: "settings.setShareRankings"; enabled: boolean }
+  | { type: "settings.saveSpendProfile"; spendProfile: Record<string, number> }
+  | { type: "settings.toggleRotating"; key: string; active: boolean }
   | { type: "settings.sendDigestNow" };
 
 /**
@@ -1408,6 +1530,55 @@ export function parseMobileAction(raw: unknown): { action: MobileAction } | { er
       if (!id) return { error: "Redemption id is required." };
       return { action: { type, id } };
     }
+    case "certificate.add":
+    case "certificate.update": {
+      const title = str(body.title).slice(0, 120);
+      if (!title) return { error: "Give the certificate or voucher a title." };
+      const valueRaw = str(body.value);
+      const valueCents = valueRaw ? parseDollars(valueRaw) : 0;
+      if (valueCents === null) return { error: "Estimated value should be a dollar amount." };
+      const expiresRaw = str(body.expiresOn);
+      const expiresOn = expiresRaw ? parseSheetDate(expiresRaw) : null;
+      if (expiresRaw && !expiresOn) return { error: "Expiration date is not valid." };
+      const cardId = str(body.cardId) || null;
+      const notes = str(body.notes).slice(0, 200);
+      if (type === "certificate.update") {
+        const id = str(body.id);
+        if (!id) return { error: "Certificate id is required." };
+        return { action: { type, id, title, valueCents, expiresOn, cardId, notes } };
+      }
+      return { action: { type, title, valueCents, expiresOn, cardId, notes } };
+    }
+    case "certificate.toggleUsed": {
+      const id = str(body.id);
+      if (!id || typeof body.used !== "boolean") {
+        return { error: "Certificate id and used flag are required." };
+      }
+      return { action: { type, id, used: body.used } };
+    }
+    case "certificate.delete": {
+      const id = str(body.id);
+      if (!id) return { error: "Certificate id is required." };
+      return { action: { type, id } };
+    }
+    case "retention.add": {
+      const cardId = str(body.cardId);
+      if (!cardId) return { error: "Card id is required." };
+      const description = str(body.description).slice(0, 160);
+      if (!description) return { error: "Describe the retention offer (e.g. $200 credit)." };
+      const valueRaw = str(body.value);
+      const valueCents = valueRaw ? parseDollars(valueRaw) : 0;
+      if (valueCents === null) return { error: "Value should be a dollar amount." };
+      const dateRaw = str(body.receivedOn);
+      const receivedOn = dateRaw ? parseSheetDate(dateRaw) : null;
+      if (dateRaw && !receivedOn) return { error: "Date is not valid." };
+      return { action: { type, cardId, description, valueCents, receivedOn } };
+    }
+    case "retention.delete": {
+      const id = str(body.id);
+      if (!id) return { error: "Retention offer id is required." };
+      return { action: { type, id } };
+    }
     case "referral.add": {
       const choice = str(body.card);
       const template = getTemplate(choice);
@@ -1449,6 +1620,19 @@ export function parseMobileAction(raw: unknown): { action: MobileAction } | { er
       }
       return { action: { type, id, tracked: body.tracked } };
     }
+    case "invite.create": {
+      const email = normalizeInviteEmail(str(body.email));
+      if (!email) return { error: "Enter a valid email address." };
+      const name = normalizeInviteName(str(body.name));
+      const sendEmail = typeof body.sendEmail === "boolean" ? body.sendEmail : true;
+      return { action: { type, email, name, sendEmail } };
+    }
+    case "invite.resend":
+    case "invite.revoke": {
+      const id = str(body.id);
+      if (!id) return { error: "Invite id is required." };
+      return { action: { type, id } };
+    }
     case "settings.setDigest": {
       if (typeof body.enabled !== "boolean") return { error: "Enabled flag must be boolean." };
       return { action: { type, enabled: body.enabled } };
@@ -1456,6 +1640,26 @@ export function parseMobileAction(raw: unknown): { action: MobileAction } | { er
     case "settings.setShareRankings": {
       if (typeof body.enabled !== "boolean") return { error: "Enabled flag must be boolean." };
       return { action: { type, enabled: body.enabled } };
+    }
+    case "settings.saveSpendProfile": {
+      const raw = body.spendProfile;
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        return { error: "Spend profile must be an object." };
+      }
+      const clean: Record<string, number> = {};
+      for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+        if (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 50000) {
+          clean[k.slice(0, 30)] = Math.round(v);
+        }
+      }
+      return { action: { type, spendProfile: clean } };
+    }
+    case "settings.toggleRotating": {
+      const key = str(body.key).slice(0, 80);
+      if (!key || typeof body.active !== "boolean") {
+        return { error: "Rotating key and active flag are required." };
+      }
+      return { action: { type, key, active: body.active } };
     }
     case "settings.sendDigestNow":
       return { action: { type } };

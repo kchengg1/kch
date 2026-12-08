@@ -2,11 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Coins, CreditCard, LayoutDashboard, Settings, Tag, Users } from "lucide-react";
+import { Coins, CreditCard, LayoutDashboard, Newspaper, Settings, Tag, Users } from "lucide-react";
 import { cn } from "@kch/ui";
 
 const TABS = [
-  { href: "/dashboard", label: "Overview", icon: LayoutDashboard, also: ["/dashboard/year-end"] },
+  {
+    href: "/dashboard",
+    label: "Overview",
+    icon: LayoutDashboard,
+    also: ["/dashboard/year-end", "/dashboard/news"],
+  },
   // Catch up, the card picker, and sign-up bonuses & rules all live under Cards.
   {
     href: "/dashboard/cards",
@@ -60,6 +65,28 @@ export function DashboardNav() {
         );
       })}
     </div>
+  );
+}
+
+/** Newspaper icon in the top header for the Card & Catalog News feed. */
+export function NewsLink() {
+  const pathname = usePathname();
+  const active = within(pathname, "/dashboard/news");
+  return (
+    <Link
+      href="/dashboard/news"
+      aria-label="Card news"
+      title="Card news"
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius)] transition-colors",
+        active
+          ? "bg-primary/10 text-primary"
+          : "text-muted-foreground hover:bg-muted hover:text-foreground",
+      )}
+    >
+      <Newspaper aria-hidden className="h-4 w-4" strokeWidth={active ? 2.2 : 1.8} />
+    </Link>
   );
 }
 

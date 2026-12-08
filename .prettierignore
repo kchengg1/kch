@@ -4,3 +4,6 @@ dist
 .turbo
 .expo
 pnpm-lock.yaml
+.build
+.swiftpm
+apps/mac-monitor/build

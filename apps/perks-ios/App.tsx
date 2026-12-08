@@ -1,8 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, AppState, StyleSheet, Text, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
-import { Button, TabBar, useTheme, useThemedStyles, type ThemeColors } from "./src/components/ui";
+import {
+  Button,
+  FloatingToast,
+  TabBar,
+  TabBarClearanceProvider,
+  useTheme,
+  useThemedStyles,
+  type ThemeColors,
+} from "./src/components/ui";
 import { ThemeProvider } from "./src/lib/theme";
 import {
   ApiError,
@@ -41,6 +49,7 @@ import { BiometricLockScreen } from "./src/screens/BiometricLockScreen";
 import { CardDetailModal } from "./src/screens/CardDetailModal";
 import { CardsScreen } from "./src/screens/CardsScreen";
 import { CatchUpModal } from "./src/screens/CatchUpModal";
+import { NewsModal } from "./src/screens/NewsModal";
 import { OffersScreen } from "./src/screens/OffersScreen";
 import { OverviewScreen } from "./src/screens/OverviewScreen";
 import { PeopleScreen } from "./src/screens/PeopleScreen";
@@ -110,6 +119,7 @@ function PerksShell() {
 
   const [activeTab, setActiveTab] = useState<TabKey>("overview");
   const [cardsSubTab, setCardsSubTab] = useState<CardsSubTabKey>("cards");
+  const [pointsSubTab, setPointsSubTab] = useState<"balances" | "certificates">("balances");
   const [shareTemplateKey, setShareTemplateKey] = useState<string | null>(null);
   const [mountedTabs, setMountedTabs] = useState<Record<TabKey, boolean>>(INITIAL_MOUNTED_TABS);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
@@ -117,6 +127,7 @@ function PerksShell() {
   const [catchUpCardId, setCatchUpCardId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [yearEndOpen, setYearEndOpen] = useState(false);
+  const [newsOpen, setNewsOpen] = useState(false);
 
   const tokenRef = useRef<string | null>(null);
   const serverRef = useRef<string>(serverUrl);
@@ -151,6 +162,16 @@ function PerksShell() {
     },
     [handleTabChange],
   );
+
+  const handleOpenWhichCard = useCallback(() => {
+    setCardsSubTab("pick");
+    handleTabChange("cards");
+  }, [handleTabChange]);
+
+  const handleOpenCertificates = useCallback(() => {
+    setPointsSubTab("certificates");
+    handleTabChange("points");
+  }, [handleTabChange]);
 
   const handleOpenCard = useCallback((cardId: string) => {
     setSelectedCardId(cardId);
@@ -188,6 +209,19 @@ function PerksShell() {
 
   const handleYearEndOpenCard = useCallback((id: string) => {
     setYearEndOpen(false);
+    setSelectedCardId(id);
+  }, []);
+
+  const handleOpenNews = useCallback(() => {
+    setNewsOpen(true);
+  }, []);
+
+  const handleCloseNews = useCallback(() => {
+    setNewsOpen(false);
+  }, []);
+
+  const handleNewsOpenCard = useCallback((id: string) => {
+    setNewsOpen(false);
     setSelectedCardId(id);
   }, []);
 
@@ -323,6 +357,12 @@ function PerksShell() {
       for (const timer of timers) clearTimeout(timer);
     };
   }, [hasBootstrap]);
+
+  useEffect(() => {
+    if (!banner || banner.tone !== "info") return;
+    const timer = setTimeout(() => setBanner(null), 3200);
+    return () => clearTimeout(timer);
+  }, [banner]);
 
   const handleRefresh = useCallback(async () => {
     const activeToken = tokenRef.current;
@@ -699,148 +739,154 @@ function PerksShell() {
   const selectedCard = selectedCardId
     ? (bootstrap.cards.find((c) => c.id === selectedCardId) ?? null)
     : null;
+  const tabBarClearance = Math.max(insets.bottom - 12, 12) + 70;
 
   return (
-    <View style={[styles.flex, { paddingTop: insets.top }]}>
-      <StatusBar style={isDark ? "light" : "dark"} />
-      {banner ? (
-        <Pressable
-          onPress={() => setBanner(null)}
-          style={[styles.banner, banner.tone === "error" ? styles.bannerError : styles.bannerInfo]}
-        >
-          <Text
-            style={[
-              styles.bannerText,
-              banner.tone === "error" ? styles.bannerTextError : styles.bannerTextInfo,
-            ]}
-          >
-            {banner.text}
-          </Text>
-          <Text style={styles.bannerDismiss}>✕</Text>
-        </Pressable>
-      ) : null}
+    <TabBarClearanceProvider value={tabBarClearance}>
+      <View style={[styles.flex, { paddingTop: insets.top }]}>
+        <StatusBar style={isDark ? "light" : "dark"} />
+        <FloatingToast banner={banner} topOffset={insets.top} onDismiss={() => setBanner(null)} />
 
-      <View style={styles.tabHost}>
-        <TabPane active={activeTab === "overview"} mounted={mountedTabs.overview}>
-          <OverviewScreen
-            data={bootstrap}
-            refreshing={activeTab === "overview" && refreshing}
-            busyKey={activeTab === "overview" ? busyKey : null}
-            onRefresh={triggerRefresh}
+        <View style={styles.tabHost}>
+          <TabPane active={activeTab === "overview"} mounted={mountedTabs.overview}>
+            <OverviewScreen
+              data={bootstrap}
+              refreshing={activeTab === "overview" && refreshing}
+              busyKey={activeTab === "overview" ? busyKey : null}
+              onRefresh={triggerRefresh}
+              onAction={handleAction}
+              onOpenCard={handleOpenCard}
+              onOpenCatchUp={handleOpenCatchUp}
+              onOpenSettings={handleOpenSettings}
+              onOpenYearEnd={handleOpenYearEnd}
+              onOpenNews={handleOpenNews}
+              onOpenReferrals={handleOpenReferrals}
+              onOpenWhichCard={handleOpenWhichCard}
+              onOpenCertificates={handleOpenCertificates}
+              onNavigateTab={handleTabChange}
+            />
+          </TabPane>
+
+          <TabPane active={activeTab === "cards"} mounted={mountedTabs.cards}>
+            <CardsScreen
+              data={bootstrap}
+              refreshing={activeTab === "cards" && refreshing}
+              busyKey={activeTab === "cards" ? busyKey : null}
+              subTab={cardsSubTab}
+              onSubTabChange={handleCardsSubTabChange}
+              shareTemplateKey={shareTemplateKey}
+              onRefresh={triggerRefresh}
+              onAction={handleActionReturningCardId}
+              onVoidAction={handleAction}
+              onOpenCard={handleOpenCard}
+              onOpenCatchUp={handleOpenCatchUp}
+              onNavigateTab={handleTabChange}
+            />
+          </TabPane>
+
+          <TabPane active={activeTab === "offers"} mounted={mountedTabs.offers}>
+            <OffersScreen
+              data={bootstrap}
+              refreshing={activeTab === "offers" && refreshing}
+              busyKey={activeTab === "offers" ? busyKey : null}
+              onRefresh={triggerRefresh}
+              onAction={handleAction}
+            />
+          </TabPane>
+
+          <TabPane active={activeTab === "points"} mounted={mountedTabs.points}>
+            <PointsScreen
+              data={bootstrap}
+              refreshing={activeTab === "points" && refreshing}
+              busyKey={activeTab === "points" ? busyKey : null}
+              subTab={pointsSubTab}
+              onSubTabChange={setPointsSubTab}
+              onRefresh={triggerRefresh}
+              onAction={handleAction}
+            />
+          </TabPane>
+
+          <TabPane active={activeTab === "people"} mounted={mountedTabs.people}>
+            <PeopleScreen
+              data={bootstrap}
+              refreshing={activeTab === "people" && refreshing}
+              busyKey={activeTab === "people" ? busyKey : null}
+              onRefresh={triggerRefresh}
+              onRunRawAction={handleRunRawAction}
+            />
+          </TabPane>
+        </View>
+
+        <TabBar active={activeTab} onChange={handleTabChange} bottomInset={insets.bottom} />
+
+        {selectedCard ? (
+          <CardDetailModal
+            key={selectedCard.id}
+            card={selectedCard}
+            today={bootstrap.today}
+            catalog={bootstrap.catalog}
+            referrals={bootstrap.referrals}
+            busyKey={busyKey}
+            onClose={handleCloseCard}
             onAction={handleAction}
-            onOpenCard={handleOpenCard}
-            onOpenCatchUp={handleOpenCatchUp}
-            onOpenSettings={handleOpenSettings}
-            onOpenYearEnd={handleOpenYearEnd}
             onOpenReferrals={handleOpenReferrals}
-            onNavigateTab={handleTabChange}
-          />
-        </TabPane>
-
-        <TabPane active={activeTab === "cards"} mounted={mountedTabs.cards}>
-          <CardsScreen
-            data={bootstrap}
-            refreshing={activeTab === "cards" && refreshing}
-            busyKey={activeTab === "cards" ? busyKey : null}
-            subTab={cardsSubTab}
-            onSubTabChange={handleCardsSubTabChange}
-            shareTemplateKey={shareTemplateKey}
-            onRefresh={triggerRefresh}
-            onAction={handleActionReturningCardId}
-            onVoidAction={handleAction}
-            onOpenCard={handleOpenCard}
             onOpenCatchUp={handleOpenCatchUp}
-            onNavigateTab={handleTabChange}
           />
-        </TabPane>
+        ) : null}
 
-        <TabPane active={activeTab === "offers"} mounted={mountedTabs.offers}>
-          <OffersScreen
+        {catchUpOpen ? (
+          <CatchUpModal
+            visible
             data={bootstrap}
-            refreshing={activeTab === "offers" && refreshing}
-            busyKey={activeTab === "offers" ? busyKey : null}
-            onRefresh={triggerRefresh}
+            initialCardId={catchUpCardId}
+            busyKey={busyKey}
+            onClose={handleCloseCatchUp}
+            onRunRawAction={handleRunRawAction}
+          />
+        ) : null}
+
+        {yearEndOpen ? (
+          <YearEndModal
+            visible
+            data={bootstrap}
+            busyKey={busyKey}
+            onClose={handleCloseYearEnd}
             onAction={handleAction}
+            onOpenCard={handleYearEndOpenCard}
+            onOpenReferrals={handleYearEndOpenReferrals}
           />
-        </TabPane>
+        ) : null}
 
-        <TabPane active={activeTab === "points"} mounted={mountedTabs.points}>
-          <PointsScreen
+        {newsOpen ? (
+          <NewsModal
+            visible
             data={bootstrap}
-            refreshing={activeTab === "points" && refreshing}
-            busyKey={activeTab === "points" ? busyKey : null}
-            onRefresh={triggerRefresh}
+            busyKey={busyKey}
+            onClose={handleCloseNews}
             onAction={handleAction}
+            onOpenCard={handleNewsOpenCard}
           />
-        </TabPane>
+        ) : null}
 
-        <TabPane active={activeTab === "people"} mounted={mountedTabs.people}>
-          <PeopleScreen
+        {settingsOpen ? (
+          <SettingsModal
+            visible
             data={bootstrap}
-            refreshing={activeTab === "people" && refreshing}
-            onRefresh={triggerRefresh}
+            serverUrl={serverUrl}
+            busyKey={busyKey}
+            biometricsSupported={biometricsSupported}
+            biometricMeta={biometricMeta}
+            biometricLockEnabled={biometricLockEnabled}
+            onClose={handleCloseSettings}
+            onRunRawAction={handleRunRawAction}
+            onEnableBiometricSignIn={handleEnableBiometricSignIn}
+            onDisableBiometricSignIn={handleDisableBiometricSignIn}
+            onToggleBiometricLock={handleToggleBiometricLock}
+            onSignOut={handleSignOut}
           />
-        </TabPane>
+        ) : null}
       </View>
-
-      <TabBar active={activeTab} onChange={handleTabChange} bottomInset={insets.bottom} />
-
-      {selectedCard ? (
-        <CardDetailModal
-          key={selectedCard.id}
-          card={selectedCard}
-          today={bootstrap.today}
-          catalog={bootstrap.catalog}
-          referrals={bootstrap.referrals}
-          busyKey={busyKey}
-          onClose={handleCloseCard}
-          onAction={handleAction}
-          onOpenReferrals={handleOpenReferrals}
-          onOpenCatchUp={handleOpenCatchUp}
-        />
-      ) : null}
-
-      {catchUpOpen ? (
-        <CatchUpModal
-          visible
-          data={bootstrap}
-          initialCardId={catchUpCardId}
-          busyKey={busyKey}
-          onClose={handleCloseCatchUp}
-          onRunRawAction={handleRunRawAction}
-        />
-      ) : null}
-
-      {yearEndOpen ? (
-        <YearEndModal
-          visible
-          data={bootstrap}
-          busyKey={busyKey}
-          onClose={handleCloseYearEnd}
-          onAction={handleAction}
-          onOpenCard={handleYearEndOpenCard}
-          onOpenReferrals={handleYearEndOpenReferrals}
-        />
-      ) : null}
-
-      {settingsOpen ? (
-        <SettingsModal
-          visible
-          data={bootstrap}
-          serverUrl={serverUrl}
-          busyKey={busyKey}
-          biometricsSupported={biometricsSupported}
-          biometricMeta={biometricMeta}
-          biometricLockEnabled={biometricLockEnabled}
-          onClose={handleCloseSettings}
-          onRunRawAction={handleRunRawAction}
-          onEnableBiometricSignIn={handleEnableBiometricSignIn}
-          onDisableBiometricSignIn={handleDisableBiometricSignIn}
-          onToggleBiometricLock={handleToggleBiometricLock}
-          onSignOut={handleSignOut}
-        />
-      ) : null}
-    </View>
+    </TabBarClearanceProvider>
   );
 }
 
@@ -907,41 +953,5 @@ const makeStyles = (COLORS: ThemeColors) =>
       flexDirection: "row",
       gap: 10,
       marginTop: 6,
-    },
-    banner: {
-      marginHorizontal: 16,
-      marginTop: 8,
-      paddingHorizontal: 12,
-      paddingVertical: 9,
-      borderRadius: 12,
-      borderWidth: 1,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      gap: 8,
-    },
-    bannerInfo: {
-      backgroundColor: COLORS.greenBg,
-      borderColor: COLORS.greenBorder,
-    },
-    bannerError: {
-      backgroundColor: COLORS.redBg,
-      borderColor: COLORS.redBorder,
-    },
-    bannerText: {
-      fontSize: 13,
-      fontWeight: "500",
-      flex: 1,
-    },
-    bannerTextInfo: {
-      color: COLORS.greenInk,
-    },
-    bannerTextError: {
-      color: COLORS.redInk,
-    },
-    bannerDismiss: {
-      fontSize: 13,
-      color: COLORS.muted,
-      paddingHorizontal: 4,
     },
   });

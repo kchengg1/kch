@@ -11,11 +11,15 @@ import { CATALOG, CATALOG_REVIEWED, getTemplate, onStatement } from "@/lib/catal
 import { catalogUpdates, updateCount as countUpdates } from "@/lib/catalog-sync";
 import { formatCents } from "@/lib/money";
 import { msrStatus } from "@/lib/msr";
+import { buildRenewalScorecard } from "@/lib/pnl";
 import { breakEvenStatus, cardWorth, faceValueCents, myValueCents } from "@/lib/worth";
 import {
   cardStandings,
   getCard,
+  listCertificates,
+  listOffers,
   listReferrals,
+  listRetentionOffers,
   loadPortfolio,
   today as getToday,
 } from "@/lib/perks";
@@ -25,10 +29,12 @@ import { requireSession } from "@/lib/session";
 import { indexUsage, summarizeCards } from "@/lib/summary";
 import {
   addBenefitAction,
+  addRetentionOfferAction,
   applyCatalogUpdatesAction,
   applyTemplateAction,
   deleteBenefitAction,
   deleteCardAction,
+  deleteRetentionOfferAction,
   setBenefitFlagAction,
   updateBenefitAction,
   saveWorthAction,
@@ -46,7 +52,13 @@ export default async function CardPage({ params }: { params: Promise<{ id: strin
   if (!card) notFound();
 
   const today = getToday();
-  const portfolio = await loadPortfolio(user.id);
+  const [portfolio, offers, certificates, allRetentionOffers] = await Promise.all([
+    loadPortfolio(user.id),
+    listOffers(user.id),
+    listCertificates(user.id),
+    listRetentionOffers(user.id),
+  ]);
+  const cardRetentions = allRetentionOffers.filter((r) => r.cardId === card.id);
   const benefits = portfolio.benefits.filter((b) => b.cardId === card.id);
   const usage = indexUsage(portfolio.usage);
   const [summary] = summarizeCards([card], benefits, portfolio.usage, today);
@@ -70,6 +82,16 @@ export default async function CardPage({ params }: { params: Promise<{ id: strin
   const myLink = referrals.find((r) => r.userId === user.id && r.templateKey === card.templateKey);
   const friendsLinks = friendsLinksFor(referrals, card.templateKey, user.id);
   const worth = cardWorth(benefits, card.annualFeeCents, today);
+  const renewal = buildRenewalScorecard({
+    card,
+    today,
+    capturedCents: summary?.capturedCents ?? 0,
+    worthCents: worth.worthCents,
+    nextFeeOn: summary?.nextFeeOn ?? null,
+    offers,
+    certificates,
+    retentionOffers: cardRetentions,
+  });
   const breakEven = summary
     ? breakEvenStatus(summary.capturedCents, card.annualFeeCents, today)
     : null;
@@ -517,6 +539,119 @@ export default async function CardPage({ params }: { params: Promise<{ id: strin
             </ActionForm>
           </div>
         </details>
+      )}
+
+      {renewal && (
+        <Card className="max-w-3xl space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <CardTitle>Renewal scorecard</CardTitle>
+                <Badge
+                  variant={renewal.verdict === "keep" ? "success" : "outline"}
+                  className={
+                    renewal.verdict === "retention"
+                      ? "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                      : renewal.verdict === "downgrade"
+                        ? "border-destructive/40 bg-destructive/10 text-destructive"
+                        : undefined
+                  }
+                >
+                  {renewal.headline}
+                </Badge>
+                {renewal.inRenewalWindow && renewal.daysUntilFee !== null && (
+                  <Badge variant="secondary">
+                    Fee in {renewal.daysUntilFee === 0 ? "today" : `${renewal.daysUntilFee}d`}
+                  </Badge>
+                )}
+              </div>
+              <CardDescription className="mt-1 tabular-nums">
+                {formatCents(renewal.totalValueCents)} value − {formatCents(renewal.annualFeeCents)}{" "}
+                fee ={" "}
+                <span
+                  className={cn(
+                    "font-semibold",
+                    renewal.netCents >= 0 ? "text-success" : "text-destructive",
+                  )}
+                >
+                  {renewal.netCents >= 0 ? "+" : "−"}
+                  {formatCents(Math.abs(renewal.netCents))}/yr
+                </span>
+              </CardDescription>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 text-sm sm:grid-cols-4">
+            <div className="rounded-lg bg-muted/50 px-3 py-2">
+              <p className="text-xs text-muted-foreground">Credits / worth</p>
+              <p className="font-semibold tabular-nums">{formatCents(renewal.creditsBasisCents)}</p>
+            </div>
+            <div className="rounded-lg bg-muted/50 px-3 py-2">
+              <p className="text-xs text-muted-foreground">Used offers</p>
+              <p className="font-semibold tabular-nums">{formatCents(renewal.usedOffersCents)}</p>
+            </div>
+            <div className="rounded-lg bg-muted/50 px-3 py-2">
+              <p className="text-xs text-muted-foreground">Used certs</p>
+              <p className="font-semibold tabular-nums">
+                {formatCents(renewal.usedCertificatesCents)}
+              </p>
+            </div>
+            <div className="rounded-lg bg-muted/50 px-3 py-2">
+              <p className="text-xs text-muted-foreground">Retention</p>
+              <p className="font-semibold tabular-nums">{formatCents(renewal.retentionCents)}</p>
+            </div>
+          </div>
+
+          <div className="rounded-lg border bg-muted/20 p-3.5 text-sm">
+            <p className="font-medium">Downgrade / product-change paths</p>
+            <p className="mt-1 text-muted-foreground">{renewal.downgradeOptions.join(" · ")}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{renewal.downgradeNote}</p>
+          </div>
+
+          <div className="space-y-3 border-t pt-4">
+            <p className="text-sm font-semibold">Retention offers</p>
+            {cardRetentions.length > 0 && (
+              <ul className="divide-y text-sm">
+                {cardRetentions.map((r) => (
+                  <li key={r.id} className="flex items-center justify-between gap-3 py-2">
+                    <div className="min-w-0">
+                      <p className="font-medium">{r.description}</p>
+                      <p className="text-xs text-muted-foreground tabular-nums">
+                        {formatDate(r.receivedOn, today)}
+                        {r.valueCents > 0 ? ` · ${formatCents(r.valueCents)} value` : ""}
+                      </p>
+                    </div>
+                    <form action={deleteRetentionOfferAction.bind(null, r.id)}>
+                      <Button type="submit" size="sm" variant="ghost" className="text-destructive">
+                        Delete
+                      </Button>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <ActionForm
+              action={addRetentionOfferAction.bind(null, card.id)}
+              submit="Log retention offer"
+              size="sm"
+              className="grid gap-2.5 sm:grid-cols-3"
+            >
+              <Input
+                name="description"
+                placeholder="e.g. 35,000 MR after $4k spend"
+                className="h-9 sm:col-span-2"
+                required
+              />
+              <Input name="value" inputMode="decimal" placeholder="Est. value, $" className="h-9" />
+              <Input
+                name="receivedOn"
+                type="date"
+                defaultValue={today}
+                className="h-9 sm:col-span-2"
+              />
+            </ActionForm>
+          </div>
+        </Card>
       )}
 
       <details

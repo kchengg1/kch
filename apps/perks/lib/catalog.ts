@@ -987,6 +987,229 @@ export const CATALOG: CardTemplate[] = [
       },
     ],
   },
+  {
+    key: "bilt-mastercard",
+    name: "Bilt Mastercard",
+    issuer: "Wells Fargo",
+    business: false,
+    annualFee: 0,
+    match: /bilt/i,
+    benefits: [
+      {
+        name: "1x on rent with no transaction fee",
+        cadence: "perk",
+        notes:
+          "Up to 100,000 points per calendar year. Requires 5 transactions per statement period.",
+      },
+      {
+        name: "Rent Day double points (1st of each month)",
+        cadence: "perk",
+        notes:
+          "6x dining, 4x travel, 2x everything else (excluding rent) up to 1,000 bonus points.",
+      },
+      {
+        name: "Cell phone protection",
+        cadence: "perk",
+        notes:
+          "Up to $800 per claim ($25 deductible) when you pay your monthly phone bill with this card.",
+      },
+    ],
+  },
+  {
+    key: "amex-green",
+    name: "Amex Green",
+    issuer: "American Express",
+    business: false,
+    annualFee: 150,
+    match: /\b(amex|american express)\b.*green|\bgreen card\b/i,
+    benefits: [
+      {
+        name: "CLEAR Plus credit",
+        cadence: "annual",
+        amount: 199,
+        notes: "Up to $199 per calendar year toward a CLEAR Plus membership.",
+      },
+      {
+        name: "3x travel, transit and restaurants",
+        cadence: "perk",
+        notes:
+          "Covers flights, hotels, Airbnb, rideshares, subways, parking, and dining worldwide.",
+      },
+    ],
+  },
+  {
+    key: "amex-hilton-aspire",
+    name: "Hilton Honors Aspire",
+    issuer: "American Express",
+    business: false,
+    annualFee: 550,
+    match: /hilton.*aspire|\baspire\b/i,
+    benefits: [
+      {
+        name: "Hilton Resort credit",
+        cadence: "semiannual",
+        amount: 200,
+        notes: "$200 Jan–Jun and $200 Jul–Dec at participating Hilton Resorts.",
+      },
+      {
+        name: "Flight credit",
+        cadence: "quarterly",
+        amount: 50,
+        notes:
+          "Up to $50 per quarter on flights booked directly with an airline or via Amex Travel.",
+      },
+      {
+        name: "CLEAR Plus credit",
+        cadence: "annual",
+        amount: 199,
+        notes: "Up to $199 per calendar year toward a CLEAR Plus membership.",
+      },
+      {
+        name: "Annual Free Night Reward",
+        cadence: "anniversary",
+        notes: "Uncapped Hilton free night certificate each cardmember year.",
+        inApp: true,
+      },
+      {
+        name: "Hilton Honors Diamond status",
+        cadence: "perk",
+        notes:
+          "Complimentary top-tier Hilton status with lounge access and daily food & beverage credit.",
+      },
+    ],
+  },
+  {
+    key: "amex-marriott-bonvoy-brilliant",
+    name: "Marriott Bonvoy Brilliant",
+    issuer: "American Express",
+    business: false,
+    annualFee: 650,
+    match: /bonvoy brilliant|marriott.*brilliant/i,
+    benefits: [
+      {
+        name: "Dining credit",
+        cadence: "monthly",
+        amount: 25,
+        notes: "Up to $25 per calendar month at restaurants worldwide.",
+      },
+      {
+        name: "Free night award (up to 85,000 points)",
+        cadence: "anniversary",
+        notes: "Annual 85k Free Night Award after each renewal; can top off with up to 15k points.",
+        inApp: true,
+      },
+      GLOBAL_ENTRY,
+      {
+        name: "Marriott Bonvoy Platinum Elite status",
+        cadence: "perk",
+        notes:
+          "Includes lounge access, 4 p.m. late checkout, welcome breakfast, and 25 elite night credits.",
+      },
+    ],
+  },
+  {
+    key: "citi-strata-premier",
+    name: "Citi Strata Premier",
+    issuer: "Citibank",
+    business: false,
+    annualFee: 95,
+    match: /strata premier|citi premier/i,
+    benefits: [
+      {
+        name: "Annual hotel savings credit",
+        cadence: "annual",
+        amount: 100,
+        notes:
+          "$100 off a single hotel stay of $500+ (excluding taxes/fees) booked via Citi Travel.",
+        inApp: true,
+      },
+      {
+        name: "3x dining, supermarkets, gas, EV charging, air travel and hotels",
+        cadence: "perk",
+        notes: "Transfers 1:1 to Citi ThankYou airline and hotel partners.",
+      },
+    ],
+  },
+  {
+    key: "capital-one-savor",
+    name: "Capital One Savor",
+    issuer: "Capital One",
+    business: false,
+    annualFee: 0,
+    match: /capital one.*savor|\bsavor\b/i,
+    benefits: [
+      {
+        name: "3% dining, entertainment, streaming and grocery stores",
+        cadence: "perk",
+        notes:
+          "Cash back can be converted to Venture miles if you hold a Venture or Venture X card.",
+      },
+    ],
+  },
+  {
+    key: "chase-united-explorer",
+    name: "United Explorer",
+    issuer: "Chase",
+    business: false,
+    annualFee: 95,
+    match: /united.*explorer/i,
+    benefits: [
+      GLOBAL_ENTRY,
+      {
+        name: "Two United Club one-time passes",
+        cadence: "anniversary",
+        notes: "Deposited to your MileagePlus account on each cardmember anniversary.",
+        inApp: true,
+      },
+      {
+        name: "Free first checked bag and priority boarding",
+        cadence: "perk",
+        notes: "Applies when you pay for your United flight with the card.",
+      },
+    ],
+  },
+  {
+    key: "amex-delta-platinum",
+    name: "Delta SkyMiles Platinum",
+    issuer: "American Express",
+    business: false,
+    annualFee: 350,
+    match: /delta.*platinum/i,
+    benefits: [
+      {
+        name: "Delta Stays hotel credit",
+        cadence: "annual",
+        amount: 150,
+        notes: "Up to $150 per calendar year on prepaid hotels booked via Delta Stays.",
+      },
+      {
+        name: "Resy dining credit",
+        cadence: "monthly",
+        amount: 10,
+        notes: "Up to $10 per month at U.S. Resy restaurants. Enrollment required.",
+        enroll: true,
+      },
+      {
+        name: "Rideshare credit",
+        cadence: "monthly",
+        amount: 10,
+        notes:
+          "Up to $10 per month on select U.S. rideshare purchases (Uber, Lyft, Curb, Revel, Alto). Enrollment required.",
+        enroll: true,
+      },
+      {
+        name: "Annual Companion Certificate",
+        cadence: "anniversary",
+        notes: "Main Cabin round-trip companion ticket each year upon renewal.",
+        inApp: true,
+      },
+      {
+        name: "First checked bag free & 15% off award flights",
+        cadence: "perk",
+        notes: "TakeOff 15 saves 15% on Delta-operated award bookings.",
+      },
+    ],
+  },
 ];
 
 export function getTemplate(key: string | null | undefined): CardTemplate | undefined {

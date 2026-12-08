@@ -1,20 +1,27 @@
 import "server-only";
 import { getLastActiveAt, recordActivity } from "@kch/auth/server";
+import { isEmailConfigured } from "@kch/email";
+import { appConfig } from "@/app.config";
 import { auth } from "./auth";
+import { normalizeTestflightUrl } from "./invites";
 import { buildMobileBootstrap, type MobileBootstrap } from "./mobile-api";
 import {
   dateOf,
   ensureSpendTargets,
   getSettings,
+  listCertificates,
   listEveryonesOffers,
   listHiddenMerchants,
+  listInvites,
   listOffers,
   listPoints,
   listRedemptions,
   listReferrals,
+  listRetentionOffers,
   listSpendTargets,
   loadGroupCards,
   loadPortfolio,
+  parseJsonRecord,
   today,
 } from "./perks";
 
@@ -41,8 +48,11 @@ export async function loadMobileBootstrap(user: MobileUser): Promise<MobileBoots
     hiddenMerchants,
     points,
     redemptions,
+    certificates,
+    retentionOffers,
     settings,
     referrals,
+    invites,
     groupOffers,
     groupCards,
     lastActiveAt,
@@ -52,8 +62,11 @@ export async function loadMobileBootstrap(user: MobileUser): Promise<MobileBoots
     listHiddenMerchants(user.id),
     listPoints(user.id),
     listRedemptions(user.id),
+    listCertificates(user.id),
+    listRetentionOffers(user.id),
     getSettings(user.id),
     listReferrals(),
+    listInvites(),
     listEveryonesOffers(),
     loadGroupCards(),
     getLastActiveAt(user.id),
@@ -72,14 +85,22 @@ export async function loadMobileBootstrap(user: MobileUser): Promise<MobileBoots
     hiddenMerchants,
     points,
     redemptions,
+    certificates,
+    retentionOffers,
     settings: {
       digestEnabled: settings.digestEnabled,
       lastDigestOn: settings.lastDigestOn,
       shareRankings: settings.shareRankings,
       lastActiveAt: lastActiveAt?.toISOString() ?? null,
+      spendProfile: parseJsonRecord<number>(settings.spendProfileJson),
+      rotatingActivations: parseJsonRecord<boolean>(settings.rotatingActivationsJson),
     },
     spendTargets,
     referrals,
+    invites,
+    emailConfigured: isEmailConfigured(),
+    testflightUrl: normalizeTestflightUrl(process.env.TESTFLIGHT_URL),
+    appUrl: appConfig.url,
     groupOffers,
     groupCards,
     dateOf,

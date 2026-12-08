@@ -1,17 +1,24 @@
-import React, { useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
   type KeyboardTypeOptions,
+  type LayoutChangeEvent,
   type StyleProp,
   type TextInputProps,
   type TextStyle,
   type ViewStyle,
 } from "react-native";
+import { BlurView } from "expo-blur";
+import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
+import { LinearGradient } from "expo-linear-gradient";
+import { SymbolView, type SFSymbol, type SymbolType, type SymbolWeight } from "expo-symbols";
 import type { CardStyle, TabKey } from "../types";
 import { tapHaptic } from "../lib/haptics";
 import {
@@ -30,6 +37,8 @@ export {
   type ThemeMode,
 } from "../lib/theme";
 
+export type { SFSymbol };
+
 /** Default light palette export preserved for static references; prefer `useTheme()` in components. */
 export const COLORS = LIGHT_COLORS;
 
@@ -37,6 +46,282 @@ export const NUM_STYLE: TextStyle = {
   fontVariant: ["tabular-nums"],
 };
 
+/** Context carrying the total bottom clearance occupied by the floating Liquid Glass tab bar. */
+const TabBarClearanceContext = createContext<number>(92);
+
+export const TabBarClearanceProvider = TabBarClearanceContext.Provider;
+
+export function useTabBarClearance(): number {
+  return useContext(TabBarClearanceContext);
+}
+
+let cachedLiquidGlassSupport: boolean | null = null;
+function supportsLiquidGlass(): boolean {
+  if (Platform.OS !== "ios") return false;
+  if (cachedLiquidGlassSupport !== null) return cachedLiquidGlassSupport;
+  try {
+    cachedLiquidGlassSupport = Boolean(isLiquidGlassAvailable());
+  } catch {
+    cachedLiquidGlassSupport = false;
+  }
+  return cachedLiquidGlassSupport;
+}
+
+/** Native Apple SF Symbol icon with graceful fallback on non-iOS platforms. */
+export const AppIcon = React.memo(function AppIcon({
+  name,
+  size = 18,
+  color,
+  weight = "semibold",
+  type = "monochrome",
+  fallback,
+  style,
+}: {
+  name: SFSymbol;
+  size?: number;
+  color: string;
+  weight?: SymbolWeight;
+  type?: SymbolType;
+  fallback?: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  if (Platform.OS !== "ios") {
+    return (
+      <Text
+        style={[
+          { fontSize: Math.round(size * 0.88), color, fontWeight: "700" },
+          style as TextStyle,
+        ]}
+      >
+        {fallback ?? "•"}
+      </Text>
+    );
+  }
+  return (
+    <SymbolView
+      name={name}
+      size={size}
+      tintColor={color}
+      weight={weight}
+      type={type}
+      resizeMode="scaleAspectFit"
+      style={[{ width: size, height: size }, style]}
+      fallback={
+        fallback ? (
+          <Text style={{ fontSize: Math.round(size * 0.85), color, fontWeight: "700" }}>
+            {fallback}
+          </Text>
+        ) : undefined
+      }
+    />
+  );
+});
+
+/** Native iOS 26 Liquid Glass surface with seamless UIVisualEffectView blur fallback on older iOS. */
+export function GlassSurface({
+  children,
+  style,
+  interactive = false,
+  glassStyle = "regular",
+  intensity = 78,
+}: {
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+  interactive?: boolean;
+  glassStyle?: "regular" | "clear";
+  intensity?: number;
+}) {
+  const { isDark, colors } = useTheme();
+
+  if (supportsLiquidGlass()) {
+    return (
+      <GlassView
+        glassEffectStyle={glassStyle}
+        isInteractive={interactive}
+        colorScheme={isDark ? "dark" : "light"}
+        style={style}
+      >
+        {children}
+      </GlassView>
+    );
+  }
+
+  if (Platform.OS === "ios") {
+    return (
+      <BlurView
+        tint={isDark ? "systemChromeMaterialDark" : "systemChromeMaterialLight"}
+        intensity={intensity}
+        style={[
+          {
+            overflow: "hidden",
+            borderWidth: StyleSheet.hairlineWidth,
+            borderColor: colors.glassBorder,
+          },
+          style,
+        ]}
+      >
+        {children}
+      </BlurView>
+    );
+  }
+
+  return (
+    <View
+      style={[
+        {
+          backgroundColor: colors.glassFallbackBg,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.borderStrong,
+        },
+        style,
+      ]}
+    >
+      {children}
+    </View>
+  );
+}
+
+/** Spring-scaled Pressable for tactile Apple-native tap physics on the UI thread. */
+export function ScalePressable({
+  children,
+  onPress,
+  disabled = false,
+  scaleTo = 0.975,
+  haptic = false,
+  style,
+  accessibilityRole = "button",
+  accessibilityLabel,
+}: {
+  children: React.ReactNode;
+  onPress?: () => void;
+  disabled?: boolean;
+  scaleTo?: number;
+  haptic?: boolean;
+  style?: StyleProp<ViewStyle>;
+  accessibilityRole?: "button" | "tab" | "link";
+  accessibilityLabel?: string;
+}) {
+  const scale = useRef(new Animated.Value(1)).current;
+
+  const animateTo = (toValue: number) => {
+    Animated.spring(scale, {
+      toValue,
+      useNativeDriver: true,
+      speed: 44,
+      bounciness: 4,
+    }).start();
+  };
+
+  return (
+    <Pressable
+      accessibilityRole={accessibilityRole}
+      accessibilityLabel={accessibilityLabel}
+      disabled={disabled}
+      onPressIn={() => {
+        if (!disabled) animateTo(scaleTo);
+      }}
+      onPressOut={() => animateTo(1)}
+      onPress={() => {
+        if (disabled) return;
+        if (haptic) tapHaptic();
+        onPress?.();
+      }}
+    >
+      <Animated.View style={[style, { transform: [{ scale }] }]}>{children}</Animated.View>
+    </Pressable>
+  );
+}
+
+/** Compact circular SF Symbol action button for navigation headers and sheets. */
+export const IconButton = React.memo(function IconButton({
+  icon,
+  label,
+  onPress,
+  tone = "surface",
+  size = 36,
+  iconSize = 16,
+  disabled = false,
+}: {
+  icon: SFSymbol;
+  label: string;
+  onPress: () => void;
+  tone?: "surface" | "primary" | "subtle";
+  size?: number;
+  iconSize?: number;
+  disabled?: boolean;
+}) {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  const iconColor =
+    tone === "primary" ? colors.primaryInk : tone === "subtle" ? colors.muted : colors.ink;
+
+  return (
+    <ScalePressable
+      accessibilityLabel={label}
+      disabled={disabled}
+      haptic
+      scaleTo={0.92}
+      onPress={onPress}
+      style={[
+        styles.iconButtonBase,
+        { width: size, height: size, borderRadius: size / 2 },
+        tone === "primary" && styles.iconButtonPrimary,
+        tone === "subtle" && styles.iconButtonSubtle,
+        disabled && styles.buttonDisabled,
+      ]}
+    >
+      <AppIcon name={icon} size={iconSize} color={iconColor} weight="semibold" />
+    </ScalePressable>
+  );
+});
+
+/** Native iOS modal sheet top bar with grabber pill, crisp title, and close button. */
+export function ModalSheetHeader({
+  title,
+  subtitle,
+  leading,
+  onClose,
+  closeLabel = "Done",
+}: {
+  title: string;
+  subtitle?: string;
+  leading?: React.ReactNode;
+  onClose: () => void;
+  closeLabel?: string;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <View style={styles.sheetHeaderWrap}>
+      {Platform.OS === "ios" ? <View style={styles.sheetGrabber} /> : null}
+      <View style={styles.sheetTopBar}>
+        <View style={styles.sheetIdentity}>
+          {leading}
+          <View style={styles.sheetTitleBlock}>
+            <Text style={styles.sheetTitle} numberOfLines={1}>
+              {title}
+            </Text>
+            {subtitle ? (
+              <Text style={[styles.sheetSub, NUM_STYLE]} numberOfLines={1}>
+                {subtitle}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+        <ScalePressable
+          haptic
+          scaleTo={0.94}
+          onPress={onClose}
+          accessibilityLabel={closeLabel}
+          style={styles.sheetDonePill}
+        >
+          <Text style={styles.sheetDoneText}>{closeLabel}</Text>
+        </ScalePressable>
+      </View>
+    </View>
+  );
+}
+
+/** Realistic miniature credit card swatch rendered with native CAGradientLayer + metallic sheen. */
 export const CardSwatch = React.memo(function CardSwatch({
   style: cardStyle,
   size = "sm",
@@ -44,44 +329,39 @@ export const CardSwatch = React.memo(function CardSwatch({
   style: CardStyle;
   size?: "sm" | "md";
 }) {
-  const width = size === "md" ? 44 : 32;
-  const height = size === "md" ? 28 : 20;
+  const width = size === "md" ? 46 : 34;
+  const height = size === "md" ? 30 : 22;
   const chipColor = cardStyle.chip.startsWith("#")
     ? cardStyle.chip
     : cardStyle.chip === "gold"
-      ? "#e5c16c"
-      : "#d4d8dd";
+      ? "#ebd080"
+      : "#dce0e6";
 
   return (
-    <View
-      style={[
-        staticStyles.swatch,
-        {
-          width,
-          height,
-          backgroundColor: cardStyle.from,
-          borderColor: cardStyle.to,
-        },
-      ]}
-    >
-      <View
-        style={[
-          staticStyles.swatchShade,
-          {
-            backgroundColor: cardStyle.to,
-            height: Math.round(height * 0.48),
-          },
-        ]}
+    <View style={[staticStyles.swatchOuter, { width, height }]}>
+      <LinearGradient
+        colors={[cardStyle.from, cardStyle.to]}
+        start={{ x: 0.05, y: 0 }}
+        end={{ x: 0.95, y: 1 }}
+        style={StyleSheet.absoluteFill}
       />
+      <LinearGradient
+        colors={["rgba(255,255,255,0.28)", "rgba(255,255,255,0.03)", "rgba(0,0,0,0.16)"]}
+        locations={[0, 0.45, 1]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      <View style={staticStyles.swatchRim} />
       <View
         style={[
           staticStyles.swatchChip,
           {
             backgroundColor: chipColor,
-            width: size === "md" ? 8 : 6,
-            height: size === "md" ? 6 : 5,
+            width: size === "md" ? 9 : 7,
+            height: size === "md" ? 7 : 5,
             left: size === "md" ? 6 : 4,
-            top: size === "md" ? 7 : 5,
+            top: size === "md" ? 8 : 6,
           },
         ]}
       />
@@ -89,40 +369,59 @@ export const CardSwatch = React.memo(function CardSwatch({
   );
 });
 
-/** Tactile metallic card face header used in the iOS Cards Wallet screen. */
+/** Tactile Apple Wallet-inspired metallic credit card header with native diagonal gradient & sheen. */
 export const CardWalletHeader = React.memo(function CardWalletHeader({
   cardStyle,
   issuer,
   name,
   feeLabel,
   closed = false,
+  compact = false,
 }: {
   cardStyle: CardStyle;
   issuer: string;
   name: string;
   feeLabel: string;
   closed?: boolean;
+  compact?: boolean;
 }) {
   const lightFace = isLightHex(cardStyle.from);
-  const ink = lightFace ? "#141a24" : "#f8fafc";
-  const subInk = lightFace ? "rgba(20, 26, 36, 0.7)" : "rgba(248, 250, 252, 0.75)";
+  const ink = lightFace ? "#0f172a" : "#f8fafc";
+  const subInk = lightFace ? "rgba(15, 23, 42, 0.66)" : "rgba(248, 250, 252, 0.74)";
   const chipColor = cardStyle.chip.startsWith("#")
     ? cardStyle.chip
     : cardStyle.chip === "gold"
-      ? "#e5c16c"
-      : "#d4d8dd";
+      ? "#ebd080"
+      : "#dce0e6";
 
   return (
     <View
       style={[
         staticStyles.walletFace,
-        { backgroundColor: cardStyle.from, opacity: closed ? 0.55 : 1 },
+        compact && staticStyles.walletFaceCompact,
+        { opacity: closed ? 0.56 : 1 },
       ]}
     >
-      <View style={[staticStyles.walletFaceShade, { backgroundColor: cardStyle.to }]} />
+      <LinearGradient
+        colors={[cardStyle.from, cardStyle.to]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      <LinearGradient
+        colors={["rgba(255,255,255,0.24)", "rgba(255,255,255,0.02)", "rgba(0,0,0,0.18)"]}
+        locations={[0, 0.42, 1]}
+        start={{ x: 0.05, y: 0 }}
+        end={{ x: 0.95, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      <View style={staticStyles.walletFaceSpecular} />
       <View style={staticStyles.walletFaceTop}>
         <View style={staticStyles.walletIdentity}>
-          <View style={[staticStyles.walletChip, { backgroundColor: chipColor }]} />
+          <View style={[staticStyles.walletChip, { backgroundColor: chipColor }]}>
+            <View style={staticStyles.walletChipLineH} />
+            <View style={staticStyles.walletChipLineV} />
+          </View>
           <View style={staticStyles.walletTextBlock}>
             <Text style={[staticStyles.walletIssuer, { color: subInk }]} numberOfLines={1}>
               {issuer.toUpperCase()}
@@ -132,8 +431,21 @@ export const CardWalletHeader = React.memo(function CardWalletHeader({
             </Text>
           </View>
         </View>
-        <View style={staticStyles.walletFeePill}>
-          <Text style={[staticStyles.walletFeeText, NUM_STYLE]}>{feeLabel}</Text>
+        <View
+          style={[
+            staticStyles.walletFeePill,
+            lightFace ? staticStyles.walletFeePillLight : staticStyles.walletFeePillDark,
+          ]}
+        >
+          <Text
+            style={[
+              staticStyles.walletFeeText,
+              { color: lightFace ? "#0f172a" : "#ffffff" },
+              NUM_STYLE,
+            ]}
+          >
+            {feeLabel}
+          </Text>
         </View>
       </View>
     </View>
@@ -155,7 +467,7 @@ export const Badge = React.memo(function Badge({
         ? { bg: colors.amberBg, border: colors.amberBorder, ink: colors.amberInk }
         : tone === "red"
           ? { bg: colors.redBg, border: colors.redBorder, ink: colors.redInk }
-          : { bg: colors.subtle, border: colors.border, ink: colors.muted };
+          : { bg: colors.subtle, border: "transparent", ink: colors.muted };
 
   return (
     <View
@@ -173,6 +485,7 @@ export function Button({
   onPress,
   variant = "primary",
   size = "md",
+  icon,
   disabled = false,
   loading = false,
   style,
@@ -181,6 +494,7 @@ export function Button({
   onPress: () => void;
   variant?: "primary" | "secondary" | "ghost" | "danger";
   size?: "sm" | "md";
+  icon?: SFSymbol;
   disabled?: boolean;
   loading?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -188,51 +502,80 @@ export function Button({
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const isDisabled = disabled || loading;
+  const scale = useRef(new Animated.Value(1)).current;
+
+  const textColor =
+    variant === "primary"
+      ? colors.primaryInk
+      : variant === "danger"
+        ? colors.redInk
+        : variant === "ghost"
+          ? colors.muted
+          : colors.ink;
+
+  const animateScale = (toValue: number) => {
+    Animated.spring(scale, {
+      toValue,
+      useNativeDriver: true,
+      speed: 48,
+      bounciness: 4,
+    }).start();
+  };
+
   return (
     <Pressable
       accessibilityRole="button"
       disabled={isDisabled}
+      onPressIn={() => {
+        if (!isDisabled) animateScale(0.965);
+      }}
+      onPressOut={() => animateScale(1)}
       onPress={() => {
+        if (isDisabled) return;
         tapHaptic();
         onPress();
       }}
-      style={({ pressed }) => [
-        styles.buttonBase,
-        size === "sm" ? styles.buttonSm : styles.buttonMd,
-        variant === "primary" && styles.buttonPrimary,
-        variant === "secondary" && styles.buttonSecondary,
-        variant === "ghost" && styles.buttonGhost,
-        variant === "danger" && styles.buttonDanger,
-        pressed && !isDisabled && styles.buttonPressed,
-        isDisabled && styles.buttonDisabled,
-        style,
-      ]}
     >
-      {loading ? (
-        <ActivityIndicator
-          size="small"
-          color={
-            variant === "primary"
-              ? colors.primaryInk
-              : variant === "danger"
-                ? colors.redInk
-                : colors.ink
-          }
-        />
-      ) : (
-        <Text
-          style={[
-            styles.buttonText,
-            size === "sm" && styles.buttonTextSm,
-            variant === "primary" && styles.buttonTextPrimary,
-            variant === "secondary" && styles.buttonTextSecondary,
-            variant === "ghost" && styles.buttonTextGhost,
-            variant === "danger" && styles.buttonTextDanger,
-          ]}
-        >
-          {label}
-        </Text>
-      )}
+      <Animated.View
+        style={[
+          styles.buttonBase,
+          size === "sm" ? styles.buttonSm : styles.buttonMd,
+          variant === "primary" && styles.buttonPrimary,
+          variant === "secondary" && styles.buttonSecondary,
+          variant === "ghost" && styles.buttonGhost,
+          variant === "danger" && styles.buttonDanger,
+          isDisabled && styles.buttonDisabled,
+          { transform: [{ scale }] },
+          style,
+        ]}
+      >
+        {loading ? (
+          <ActivityIndicator size="small" color={textColor} />
+        ) : (
+          <>
+            {icon ? (
+              <AppIcon
+                name={icon}
+                size={size === "sm" ? 13 : 15}
+                color={textColor}
+                weight="semibold"
+              />
+            ) : null}
+            <Text
+              style={[
+                styles.buttonText,
+                size === "sm" && styles.buttonTextSm,
+                variant === "primary" && styles.buttonTextPrimary,
+                variant === "secondary" && styles.buttonTextSecondary,
+                variant === "ghost" && styles.buttonTextGhost,
+                variant === "danger" && styles.buttonTextDanger,
+              ]}
+            >
+              {label}
+            </Text>
+          </>
+        )}
+      </Animated.View>
     </Pressable>
   );
 }
@@ -284,6 +627,96 @@ export function SectionCard({
   return <View style={[styles.sectionCard, style]}>{children}</View>;
 }
 
+/** Borderless Apple HIG inset-grouped container for list rows (zero outer padding). */
+export function GroupedCard({
+  children,
+  style,
+}: {
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  return <View style={[styles.groupedCard, style]}>{children}</View>;
+}
+
+/** Authentic iOS Large Title header (34pt Bold) with optional date eyebrow and right icon cluster. */
+export function LargeTitleHeader({
+  title,
+  eyebrow,
+  right,
+}: {
+  title: string;
+  eyebrow?: string;
+  right?: React.ReactNode;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <View style={styles.largeHeaderWrap}>
+      <View style={styles.largeHeaderLeft}>
+        {eyebrow ? (
+          <Text style={styles.largeHeaderEyebrow} numberOfLines={1}>
+            {eyebrow.toUpperCase()}
+          </Text>
+        ) : null}
+        <Text style={styles.largeHeaderTitle} numberOfLines={1}>
+          {title}
+        </Text>
+      </View>
+      {right ? <View style={styles.largeHeaderRight}>{right}</View> : null}
+    </View>
+  );
+}
+
+/** iOS inset-grouped section header (13pt uppercase secondary label outside the card). */
+export function SectionHeader({
+  title,
+  trailing,
+  onTrailingPress,
+}: {
+  title: string;
+  trailing?: string;
+  onTrailingPress?: () => void;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <View style={styles.sectionHeaderWrap}>
+      <Text style={styles.sectionHeaderLabel} numberOfLines={1}>
+        {title.toUpperCase()}
+      </Text>
+      {trailing ? (
+        onTrailingPress ? (
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={() => {
+              tapHaptic();
+              onTrailingPress();
+            }}
+          >
+            <Text style={styles.sectionHeaderAction}>{trailing}</Text>
+          </Pressable>
+        ) : (
+          <Text style={[styles.sectionHeaderTrailing, NUM_STYLE]}>{trailing}</Text>
+        )
+      ) : null}
+    </View>
+  );
+}
+
+/** True iOS hairline row divider with optional left inset (default 16pt). */
+export function HairlineDivider({ inset = 16 }: { inset?: number }) {
+  const styles = useThemedStyles(makeStyles);
+  return <View style={[styles.hairlineDivider, inset > 0 && { marginLeft: inset }]} />;
+}
+
+/** Standard iOS disclosure indicator chevron. */
+export const DisclosureChevron = React.memo(function DisclosureChevron() {
+  const { colors } = useTheme();
+  return (
+    <AppIcon name="chevron.right" size={13} color={colors.faint} weight="semibold" fallback="›" />
+  );
+});
+
 export function CollapsibleSection({
   title,
   countLabel,
@@ -295,8 +728,25 @@ export function CollapsibleSection({
   defaultOpen?: boolean;
   children: React.ReactNode | (() => React.ReactNode);
 }) {
+  const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const [open, setOpen] = useState(defaultOpen);
+  const spin = useRef(new Animated.Value(defaultOpen ? 1 : 0)).current;
+
+  useEffect(() => {
+    Animated.spring(spin, {
+      toValue: open ? 1 : 0,
+      useNativeDriver: true,
+      speed: 24,
+      bounciness: 4,
+    }).start();
+  }, [open, spin]);
+
+  const rotate = spin.interpolate({
+    inputRange: [0, 1],
+    outputRange: ["0deg", "180deg"],
+  });
+
   return (
     <View style={styles.collapsibleWrap}>
       <Pressable
@@ -305,12 +755,24 @@ export function CollapsibleSection({
           tapHaptic();
           setOpen((v) => !v);
         }}
-        style={styles.collapsibleHeader}
+        style={({ pressed }) => [styles.collapsibleHeader, pressed && styles.rowPressed]}
       >
         <Text style={styles.collapsibleTitle}>{title}</Text>
         <View style={styles.collapsibleRight}>
-          {countLabel ? <Text style={styles.collapsibleCount}>{countLabel}</Text> : null}
-          <Text style={styles.collapsibleChevron}>{open ? "Hide" : "Show"}</Text>
+          {countLabel ? (
+            <View style={styles.collapsibleCountPill}>
+              <Text style={styles.collapsibleCount}>{countLabel}</Text>
+            </View>
+          ) : null}
+          <Animated.View style={{ transform: [{ rotate }] }}>
+            <AppIcon
+              name="chevron.down"
+              size={13}
+              color={colors.muted}
+              weight="bold"
+              fallback="⌄"
+            />
+          </Animated.View>
         </View>
       </Pressable>
       {open ? (
@@ -349,12 +811,16 @@ export function FieldInput({
 }) {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
+  const [focused, setFocused] = useState(false);
+
   return (
     <View style={styles.fieldWrap}>
       <Text style={styles.fieldLabel}>{label}</Text>
       <TextInput
         value={value}
         onChangeText={onChangeText}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         placeholder={placeholder}
         placeholderTextColor={colors.faint}
         keyboardType={keyboardType}
@@ -363,13 +829,64 @@ export function FieldInput({
         multiline={multiline}
         textContentType={textContentType}
         autoComplete={autoComplete}
-        style={[styles.input, multiline && styles.inputMultiline]}
+        style={[styles.input, multiline && styles.inputMultiline, focused && styles.inputFocused]}
       />
       {hint ? <Text style={styles.fieldHint}>{hint}</Text> : null}
     </View>
   );
 }
 
+/** Native iOS-style pill search input with SF Symbol magnifying glass and clear button. */
+export function SearchInput({
+  value,
+  onChangeText,
+  placeholder,
+}: {
+  value: string;
+  onChangeText: (next: string) => void;
+  placeholder: string;
+}) {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  const [focused, setFocused] = useState(false);
+
+  return (
+    <View style={[styles.searchBox, focused && styles.searchBoxFocused]}>
+      <AppIcon name="magnifyingglass" size={15} color={colors.faint} weight="medium" fallback="⌕" />
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        placeholder={placeholder}
+        placeholderTextColor={colors.faint}
+        returnKeyType="search"
+        style={styles.searchTextInput}
+      />
+      {value.length > 0 ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Clear search"
+          hitSlop={8}
+          onPress={() => {
+            tapHaptic();
+            onChangeText("");
+          }}
+        >
+          <AppIcon
+            name="xmark.circle.fill"
+            size={16}
+            color={colors.faint}
+            weight="medium"
+            fallback="✕"
+          />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+/** Native iOS UISegmentedControl-inspired bar with spring-sliding elevated thumb. */
 export function SegmentedBar<K extends string>({
   options,
   value,
@@ -380,8 +897,53 @@ export function SegmentedBar<K extends string>({
   onChange: (next: K) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const [trackWidth, setTrackWidth] = useState(0);
+  const activeIdx = Math.max(
+    0,
+    options.findIndex((o) => o.key === value),
+  );
+  const thumbX = useRef(new Animated.Value(0)).current;
+  const initializedRef = useRef(false);
+
+  const segmentWidth = trackWidth > 6 && options.length > 0 ? (trackWidth - 6) / options.length : 0;
+
+  useEffect(() => {
+    if (segmentWidth <= 0) return;
+    const target = activeIdx * segmentWidth;
+    if (!initializedRef.current) {
+      initializedRef.current = true;
+      thumbX.setValue(target);
+      return;
+    }
+    Animated.spring(thumbX, {
+      toValue: target,
+      useNativeDriver: true,
+      speed: 32,
+      bounciness: 5,
+    }).start();
+  }, [activeIdx, segmentWidth, thumbX]);
+
+  const handleLayout = (event: LayoutChangeEvent) => {
+    const nextWidth = event.nativeEvent.layout.width;
+    if (nextWidth > 0 && Math.abs(nextWidth - trackWidth) > 0.5) {
+      setTrackWidth(nextWidth);
+    }
+  };
+
   return (
-    <View style={styles.segmentWrap}>
+    <View style={styles.segmentWrap} onLayout={handleLayout}>
+      {segmentWidth > 0 ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.segmentThumb,
+            {
+              width: segmentWidth,
+              transform: [{ translateX: thumbX }],
+            },
+          ]}
+        />
+      ) : null}
       {options.map((opt) => {
         const active = opt.key === value;
         const activate = () => {
@@ -395,9 +957,8 @@ export function SegmentedBar<K extends string>({
             key={opt.key}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
-            onPressIn={activate}
             onPress={activate}
-            style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+            style={styles.segmentBtn}
           >
             <Text
               style={[styles.segmentLabel, active && styles.segmentLabelActive]}
@@ -412,185 +973,118 @@ export function SegmentedBar<K extends string>({
   );
 }
 
-/** Crisp pure-View geometric Face ID glyph (zero native icon dependencies). */
+/** Crisp Apple SF Symbol Face ID icon. */
 export function FaceIdIcon({ size = 26, color }: { size?: number; color: string }) {
-  const stroke = Math.max(2, Math.round(size * 0.085));
-  const corner = Math.round(size * 0.27);
-  const cornerRadius = Math.max(3, Math.round(size * 0.14));
-  const eyeW = stroke;
-  const eyeH = Math.max(3, Math.round(size * 0.14));
-  const eyeTop = Math.round(size * 0.27);
-  const eyeInset = Math.round(size * 0.27);
-  const noseW = stroke;
-  const noseH = Math.max(4, Math.round(size * 0.19));
-  const smileW = Math.round(size * 0.34);
-  const smileH = Math.round(size * 0.15);
+  return <AppIcon name="faceid" size={size} color={color} weight="medium" fallback="◉" />;
+}
+
+/** Floating Liquid Glass pill toast banner that animates from the top without shifting layout. */
+export function FloatingToast({
+  banner,
+  topOffset,
+  onDismiss,
+}: {
+  banner: { text: string; tone: "info" | "error" } | null;
+  topOffset: number;
+  onDismiss: () => void;
+}) {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  const translateY = useRef(new Animated.Value(-24)).current;
+  const opacity = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!banner) return;
+    translateY.setValue(-24);
+    opacity.setValue(0);
+    Animated.parallel([
+      Animated.spring(translateY, {
+        toValue: 0,
+        useNativeDriver: true,
+        speed: 26,
+        bounciness: 6,
+      }),
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: 180,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [banner, opacity, translateY]);
+
+  if (!banner) return null;
+
+  const isError = banner.tone === "error";
 
   return (
-    <View style={{ width: size, height: size, position: "relative" }}>
-      <View
-        style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          width: corner,
-          height: corner,
-          borderTopWidth: stroke,
-          borderLeftWidth: stroke,
-          borderTopLeftRadius: cornerRadius,
-          borderColor: color,
-        }}
-      />
-      <View
-        style={{
-          position: "absolute",
-          top: 0,
-          right: 0,
-          width: corner,
-          height: corner,
-          borderTopWidth: stroke,
-          borderRightWidth: stroke,
-          borderTopRightRadius: cornerRadius,
-          borderColor: color,
-        }}
-      />
-      <View
-        style={{
-          position: "absolute",
-          bottom: 0,
-          left: 0,
-          width: corner,
-          height: corner,
-          borderBottomWidth: stroke,
-          borderLeftWidth: stroke,
-          borderBottomLeftRadius: cornerRadius,
-          borderColor: color,
-        }}
-      />
-      <View
-        style={{
-          position: "absolute",
-          bottom: 0,
-          right: 0,
-          width: corner,
-          height: corner,
-          borderBottomWidth: stroke,
-          borderRightWidth: stroke,
-          borderBottomRightRadius: cornerRadius,
-          borderColor: color,
-        }}
-      />
-      <View
-        style={{
-          position: "absolute",
-          top: eyeTop,
-          left: eyeInset,
-          width: eyeW,
-          height: eyeH,
-          borderRadius: eyeW,
-          backgroundColor: color,
-        }}
-      />
-      <View
-        style={{
-          position: "absolute",
-          top: eyeTop,
-          right: eyeInset,
-          width: eyeW,
-          height: eyeH,
-          borderRadius: eyeW,
-          backgroundColor: color,
-        }}
-      />
-      <View
-        style={{
-          position: "absolute",
-          top: Math.round(size * 0.34),
-          left: Math.round((size - noseW) / 2),
-          width: noseW,
-          height: noseH,
-          borderRadius: noseW,
-          backgroundColor: color,
-        }}
-      />
-      <View
-        style={{
-          position: "absolute",
-          bottom: Math.round(size * 0.24),
-          left: Math.round((size - smileW) / 2),
-          width: smileW,
-          height: smileH,
-          borderBottomWidth: stroke,
-          borderLeftWidth: stroke * 0.6,
-          borderRightWidth: stroke * 0.6,
-          borderBottomLeftRadius: smileW,
-          borderBottomRightRadius: smileW,
-          borderColor: color,
-        }}
-      />
-    </View>
+    <Animated.View
+      pointerEvents="box-none"
+      style={[styles.toastWrap, { top: topOffset + 8, opacity, transform: [{ translateY }] }]}
+    >
+      <Pressable onPress={onDismiss} accessibilityRole="button" accessibilityLabel="Dismiss notice">
+        <GlassSurface style={styles.toastCapsule} interactive>
+          <AppIcon
+            name={isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"}
+            size={16}
+            color={isError ? colors.redFill : colors.greenFill}
+            weight="semibold"
+            fallback={isError ? "!" : "✓"}
+          />
+          <Text style={[styles.toastText, isError && { color: colors.redInk }]} numberOfLines={2}>
+            {banner.text}
+          </Text>
+          <AppIcon name="xmark" size={11} color={colors.muted} weight="bold" fallback="✕" />
+        </GlassSurface>
+      </Pressable>
+    </Animated.View>
   );
 }
 
-/** Crisp pure-View geometric icons for the bottom tab bar (zero native icon dependencies). */
-function TabGlyph({ tab, color }: { tab: TabKey; color: string }) {
-  if (tab === "overview") {
-    return (
-      <View style={staticStyles.iconBox}>
-        <View style={staticStyles.gridRow}>
-          <View style={[staticStyles.gridCell, { borderColor: color }]} />
-          <View style={[staticStyles.gridCell, { borderColor: color }]} />
-        </View>
-        <View style={staticStyles.gridRow}>
-          <View style={[staticStyles.gridCell, { borderColor: color }]} />
-          <View style={[staticStyles.gridCell, { borderColor: color }]} />
-        </View>
-      </View>
-    );
-  }
-  if (tab === "cards") {
-    return (
-      <View style={staticStyles.iconBox}>
-        <View style={[staticStyles.cardGlyph, { borderColor: color }]}>
-          <View style={[staticStyles.cardStripe, { backgroundColor: color }]} />
-        </View>
-      </View>
-    );
-  }
-  if (tab === "offers") {
-    return (
-      <View style={staticStyles.iconBox}>
-        <View style={[staticStyles.tagDiamond, { borderColor: color }]}>
-          <View style={[staticStyles.tagDot, { backgroundColor: color }]} />
-        </View>
-      </View>
-    );
-  }
-  if (tab === "points") {
-    return (
-      <View style={staticStyles.iconBox}>
-        <View style={[staticStyles.coinOuter, { borderColor: color }]}>
-          <View style={[staticStyles.coinInner, { backgroundColor: color }]} />
-        </View>
-      </View>
-    );
-  }
-  return (
-    <View style={staticStyles.iconBox}>
-      <View style={[staticStyles.personHead, { borderColor: color }]} />
-      <View style={[staticStyles.personBody, { borderColor: color }]} />
-    </View>
-  );
-}
-
-const TABS: { key: TabKey; label: string }[] = [
-  { key: "overview", label: "Overview" },
-  { key: "cards", label: "Cards" },
-  { key: "offers", label: "Offers" },
-  { key: "points", label: "Points" },
-  { key: "people", label: "People" },
+const TABS: {
+  key: TabKey;
+  label: string;
+  icon: SFSymbol;
+  activeIcon: SFSymbol;
+  fallback: string;
+}[] = [
+  {
+    key: "overview",
+    label: "Overview",
+    icon: "house",
+    activeIcon: "house.fill",
+    fallback: "⌂",
+  },
+  {
+    key: "cards",
+    label: "Cards",
+    icon: "creditcard",
+    activeIcon: "creditcard.fill",
+    fallback: "▭",
+  },
+  {
+    key: "offers",
+    label: "Offers",
+    icon: "tag",
+    activeIcon: "tag.fill",
+    fallback: "◆",
+  },
+  {
+    key: "points",
+    label: "Points",
+    icon: "sparkles",
+    activeIcon: "sparkles",
+    fallback: "✦",
+  },
+  {
+    key: "people",
+    label: "People",
+    icon: "person.2",
+    activeIcon: "person.2.fill",
+    fallback: "◎",
+  },
 ];
 
+/** Floating Liquid Glass capsule tab bar with native SF Symbols and spring sliding indicator. */
 export const TabBar = React.memo(function TabBar({
   active,
   onChange,
@@ -602,94 +1096,180 @@ export const TabBar = React.memo(function TabBar({
 }) {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
+  const [barWidth, setBarWidth] = useState(0);
+  const activeIdx = Math.max(
+    0,
+    TABS.findIndex((t) => t.key === active),
+  );
+  const pillX = useRef(new Animated.Value(0)).current;
+  const initializedRef = useRef(false);
+
+  const itemWidth = barWidth > 10 ? (barWidth - 10) / TABS.length : 0;
+
+  useEffect(() => {
+    if (itemWidth <= 0) return;
+    const target = activeIdx * itemWidth;
+    if (!initializedRef.current) {
+      initializedRef.current = true;
+      pillX.setValue(target);
+      return;
+    }
+    Animated.spring(pillX, {
+      toValue: target,
+      useNativeDriver: true,
+      speed: 30,
+      bounciness: 6,
+    }).start();
+  }, [activeIdx, itemWidth, pillX]);
+
+  const handleLayout = (event: LayoutChangeEvent) => {
+    const w = event.nativeEvent.layout.width;
+    if (w > 0 && Math.abs(w - barWidth) > 0.5) {
+      setBarWidth(w);
+    }
+  };
+
   return (
-    <View style={[styles.tabBarOuter, { paddingBottom: Math.max(bottomInset, 10) }]}>
-      <View style={styles.tabBar}>
-        {TABS.map((t) => {
-          const selected = t.key === active;
-          const color = selected ? colors.primary : colors.faint;
-          const activate = () => {
-            if (!selected) {
-              tapHaptic();
-              onChange(t.key);
-            }
-          };
-          return (
-            <Pressable
-              key={t.key}
-              accessibilityRole="tab"
-              accessibilityState={{ selected }}
-              onPressIn={activate}
-              onPress={activate}
-              style={[styles.tabItem, selected && styles.tabItemSelected]}
-            >
-              <TabGlyph tab={t.key} color={color} />
-              <Text
-                style={[styles.tabLabel, selected && styles.tabLabelSelected]}
-                numberOfLines={1}
-              >
-                {t.label}
-              </Text>
-            </Pressable>
-          );
-        })}
+    <View
+      pointerEvents="box-none"
+      style={[styles.tabBarFloatingWrap, { bottom: Math.max(bottomInset - 12, 12) }]}
+    >
+      <View style={styles.tabBarShadow}>
+        <GlassSurface style={styles.tabBarGlass} interactive>
+          <View style={styles.tabBarInner} onLayout={handleLayout}>
+            {itemWidth > 0 ? (
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.tabActivePill,
+                  {
+                    width: itemWidth,
+                    transform: [{ translateX: pillX }],
+                  },
+                ]}
+              />
+            ) : null}
+            {TABS.map((t) => {
+              const selected = t.key === active;
+              const color = selected ? colors.primary : colors.muted;
+              const activate = () => {
+                if (!selected) {
+                  tapHaptic();
+                  onChange(t.key);
+                }
+              };
+              return (
+                <Pressable
+                  key={t.key}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected }}
+                  onPress={activate}
+                  style={styles.tabItem}
+                >
+                  <AppIcon
+                    name={selected ? t.activeIcon : t.icon}
+                    size={20}
+                    color={color}
+                    weight={selected ? "semibold" : "medium"}
+                    fallback={t.fallback}
+                  />
+                  <Text
+                    style={[styles.tabLabel, selected && styles.tabLabelSelected]}
+                    numberOfLines={1}
+                  >
+                    {t.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </GlassSurface>
       </View>
     </View>
   );
 });
 
 const staticStyles = StyleSheet.create({
-  swatch: {
-    borderRadius: 5,
-    borderWidth: 1,
+  swatchOuter: {
+    borderRadius: 6,
     overflow: "hidden",
     position: "relative",
     flexShrink: 0,
+    shadowColor: "#000000",
+    shadowOpacity: 0.14,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1.5 },
+    elevation: 2,
   },
-  swatchShade: {
+  swatchRim: {
     position: "absolute",
-    left: 0,
+    top: 0,
     right: 0,
     bottom: 0,
-    opacity: 0.72,
+    left: 0,
+    borderRadius: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255, 255, 255, 0.28)",
   },
   swatchChip: {
     position: "absolute",
     borderRadius: 1.5,
+    borderWidth: 0.5,
+    borderColor: "rgba(0,0,0,0.18)",
   },
   walletFace: {
-    paddingHorizontal: 14,
-    paddingVertical: 13,
+    paddingHorizontal: 16,
+    paddingVertical: 15,
     position: "relative",
     overflow: "hidden",
   },
-  walletFaceShade: {
+  walletFaceCompact: {
+    paddingVertical: 13,
+  },
+  walletFaceSpecular: {
     position: "absolute",
+    top: 0,
     left: 0,
     right: 0,
-    bottom: 0,
-    height: "54%",
-    opacity: 0.55,
+    height: 1,
+    backgroundColor: "rgba(255, 255, 255, 0.28)",
   },
   walletFaceTop: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 10,
+    gap: 12,
   },
   walletIdentity: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 11,
     flex: 1,
   },
   walletChip: {
-    width: 26,
-    height: 18,
-    borderRadius: 4,
+    width: 30,
+    height: 21,
+    borderRadius: 4.5,
     borderWidth: 0.5,
-    borderColor: "rgba(0,0,0,0.22)",
+    borderColor: "rgba(0,0,0,0.25)",
     flexShrink: 0,
+    overflow: "hidden",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  walletChipLineH: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    height: 0.5,
+    backgroundColor: "rgba(0,0,0,0.22)",
+  },
+  walletChipLineV: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    width: 0.5,
+    backgroundColor: "rgba(0,0,0,0.22)",
   },
   walletTextBlock: {
     flex: 1,
@@ -697,108 +1277,44 @@ const staticStyles = StyleSheet.create({
   walletIssuer: {
     fontSize: 10,
     fontWeight: "700",
-    letterSpacing: 0.7,
+    letterSpacing: 0.9,
   },
   walletName: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: "800",
-    marginTop: 1,
+    letterSpacing: -0.2,
+    marginTop: 1.5,
   },
   walletFeePill: {
-    backgroundColor: "rgba(0, 0, 0, 0.25)",
     borderRadius: 999,
-    paddingHorizontal: 9,
-    paddingVertical: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     flexShrink: 0,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  walletFeePillDark: {
+    backgroundColor: "rgba(0, 0, 0, 0.26)",
+    borderColor: "rgba(255, 255, 255, 0.16)",
+  },
+  walletFeePillLight: {
+    backgroundColor: "rgba(255, 255, 255, 0.45)",
+    borderColor: "rgba(15, 23, 42, 0.12)",
   },
   walletFeeText: {
-    color: "#ffffff",
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: "700",
   },
   badge: {
     borderRadius: 999,
-    borderWidth: 1,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 8.5,
+    paddingVertical: 3,
     alignSelf: "flex-start",
   },
   badgeText: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: "600",
     fontVariant: ["tabular-nums"],
-  },
-  iconBox: {
-    width: 18,
-    height: 18,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  gridRow: {
-    flexDirection: "row",
-    gap: 2.5,
-    marginVertical: 1.25,
-  },
-  gridCell: {
-    width: 6.5,
-    height: 6.5,
-    borderRadius: 1.8,
-    borderWidth: 1.7,
-  },
-  cardGlyph: {
-    width: 17,
-    height: 12,
-    borderRadius: 2.5,
-    borderWidth: 1.7,
-    overflow: "hidden",
-    justifyContent: "flex-start",
-  },
-  cardStripe: {
-    height: 2.5,
-    marginTop: 2.5,
-    width: "100%",
-  },
-  tagDiamond: {
-    width: 12,
-    height: 12,
-    borderRadius: 2.5,
-    borderWidth: 1.7,
-    transform: [{ rotate: "45deg" }],
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  tagDot: {
-    width: 3,
-    height: 3,
-    borderRadius: 99,
-  },
-  coinOuter: {
-    width: 15,
-    height: 15,
-    borderRadius: 99,
-    borderWidth: 1.7,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  coinInner: {
-    width: 5,
-    height: 5,
-    borderRadius: 99,
-  },
-  personHead: {
-    width: 6.5,
-    height: 6.5,
-    borderRadius: 99,
-    borderWidth: 1.7,
-    marginBottom: 1.5,
-  },
-  personBody: {
-    width: 13,
-    height: 6.5,
-    borderTopLeftRadius: 6,
-    borderTopRightRadius: 6,
-    borderWidth: 1.7,
-    borderBottomWidth: 0,
   },
 });
 
@@ -809,23 +1325,31 @@ const makeStyles = (COLORS: ThemeColors) =>
       alignItems: "center",
       justifyContent: "center",
       flexDirection: "row",
+      gap: 6,
     },
     buttonSm: {
-      minHeight: 38,
+      minHeight: 36,
       paddingHorizontal: 13,
       paddingVertical: 7,
+      borderRadius: 10,
     },
     buttonMd: {
-      minHeight: 44,
-      paddingHorizontal: 16,
-      paddingVertical: 10,
+      minHeight: 46,
+      paddingHorizontal: 18,
+      paddingVertical: 11,
+      borderRadius: 13,
     },
     buttonPrimary: {
       backgroundColor: COLORS.primary,
+      shadowColor: COLORS.primary,
+      shadowOpacity: COLORS.isDark ? 0.28 : 0.22,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 3 },
+      elevation: 2,
     },
     buttonSecondary: {
-      backgroundColor: COLORS.card,
-      borderWidth: 1,
+      backgroundColor: COLORS.subtle,
+      borderWidth: StyleSheet.hairlineWidth,
       borderColor: COLORS.borderStrong,
     },
     buttonGhost: {
@@ -833,18 +1357,16 @@ const makeStyles = (COLORS: ThemeColors) =>
     },
     buttonDanger: {
       backgroundColor: COLORS.redBg,
-      borderWidth: 1,
+      borderWidth: StyleSheet.hairlineWidth,
       borderColor: COLORS.redBorder,
-    },
-    buttonPressed: {
-      opacity: 0.78,
     },
     buttonDisabled: {
       opacity: 0.45,
     },
     buttonText: {
-      fontSize: 14,
+      fontSize: 14.5,
       fontWeight: "600",
+      letterSpacing: -0.1,
     },
     buttonTextSm: {
       fontSize: 13,
@@ -860,6 +1382,83 @@ const makeStyles = (COLORS: ThemeColors) =>
     },
     buttonTextDanger: {
       color: COLORS.redInk,
+    },
+    iconButtonBase: {
+      backgroundColor: COLORS.card,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: COLORS.border,
+      alignItems: "center",
+      justifyContent: "center",
+      shadowColor: COLORS.shadow,
+      shadowOpacity: COLORS.isDark ? 0.28 : 0.06,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 2 },
+      elevation: 2,
+    },
+    iconButtonPrimary: {
+      backgroundColor: COLORS.primary,
+      borderColor: COLORS.primary,
+    },
+    iconButtonSubtle: {
+      backgroundColor: COLORS.subtle,
+      borderColor: "transparent",
+      shadowOpacity: 0,
+      elevation: 0,
+    },
+    sheetHeaderWrap: {
+      backgroundColor: COLORS.bg,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: COLORS.hairline,
+      paddingTop: 6,
+    },
+    sheetGrabber: {
+      alignSelf: "center",
+      width: 36,
+      height: 5,
+      borderRadius: 99,
+      backgroundColor: COLORS.borderStrong,
+      marginBottom: 8,
+    },
+    sheetTopBar: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 16,
+      paddingBottom: 12,
+      gap: 12,
+    },
+    sheetIdentity: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 11,
+      flex: 1,
+    },
+    sheetTitleBlock: {
+      flex: 1,
+    },
+    sheetTitle: {
+      fontSize: 19,
+      fontWeight: "700",
+      color: COLORS.ink,
+      letterSpacing: -0.35,
+    },
+    sheetSub: {
+      fontSize: 12.5,
+      color: COLORS.muted,
+      marginTop: 1,
+    },
+    sheetDonePill: {
+      backgroundColor: COLORS.subtle,
+      borderRadius: 999,
+      paddingHorizontal: 14,
+      minHeight: 34,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    sheetDoneText: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: COLORS.primary,
     },
     meterTrack: {
       position: "relative",
@@ -877,36 +1476,102 @@ const makeStyles = (COLORS: ThemeColors) =>
       top: 0,
       bottom: 0,
       width: 2,
-      opacity: 0.55,
+      opacity: 0.6,
       marginLeft: -1,
     },
     sectionCard: {
       backgroundColor: COLORS.card,
       borderRadius: 16,
-      borderWidth: 1,
-      borderColor: COLORS.border,
-      padding: 14,
+      padding: 16,
+    },
+    groupedCard: {
+      backgroundColor: COLORS.card,
+      borderRadius: 16,
+      overflow: "hidden",
+    },
+    largeHeaderWrap: {
+      flexDirection: "row",
+      alignItems: "flex-end",
+      justifyContent: "space-between",
+      gap: 12,
+      paddingTop: 4,
+      paddingBottom: 2,
+    },
+    largeHeaderLeft: {
+      flex: 1,
+      gap: 2,
+    },
+    largeHeaderEyebrow: {
+      fontSize: 12,
+      fontWeight: "600",
+      letterSpacing: 0.6,
+      color: COLORS.muted,
+    },
+    largeHeaderTitle: {
+      fontSize: 34,
+      fontWeight: "700",
+      letterSpacing: -0.6,
+      color: COLORS.ink,
+      lineHeight: 40,
+    },
+    largeHeaderRight: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      paddingBottom: 4,
+    },
+    sectionHeaderWrap: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 6,
+      paddingTop: 4,
+      paddingBottom: 6,
+      gap: 8,
+    },
+    sectionHeaderLabel: {
+      fontSize: 12.5,
+      fontWeight: "600",
+      letterSpacing: 0.45,
+      color: COLORS.muted,
+      flexShrink: 1,
+    },
+    sectionHeaderAction: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: COLORS.primary,
+    },
+    sectionHeaderTrailing: {
+      fontSize: 12.5,
+      fontWeight: "500",
+      color: COLORS.muted,
+    },
+    hairlineDivider: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: COLORS.hairline,
     },
     collapsibleWrap: {
       borderRadius: 16,
-      borderWidth: 1,
-      borderColor: COLORS.border,
       backgroundColor: COLORS.card,
       overflow: "hidden",
     },
     collapsibleHeader: {
-      minHeight: 46,
-      paddingHorizontal: 14,
-      paddingVertical: 11,
+      minHeight: 48,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      gap: 8,
+      gap: 10,
+    },
+    rowPressed: {
+      opacity: 0.65,
     },
     collapsibleTitle: {
-      fontSize: 14,
+      fontSize: 16,
       fontWeight: "600",
       color: COLORS.ink,
+      letterSpacing: -0.25,
       flex: 1,
     },
     collapsibleRight: {
@@ -914,110 +1579,189 @@ const makeStyles = (COLORS: ThemeColors) =>
       alignItems: "center",
       gap: 8,
     },
+    collapsibleCountPill: {
+      backgroundColor: COLORS.subtle,
+      borderRadius: 999,
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+    },
     collapsibleCount: {
       fontSize: 13,
+      fontWeight: "600",
       color: COLORS.muted,
       fontVariant: ["tabular-nums"],
     },
-    collapsibleChevron: {
-      fontSize: 13,
-      fontWeight: "600",
-      color: COLORS.primary,
-    },
     collapsibleBody: {
-      borderTopWidth: 1,
-      borderTopColor: COLORS.border,
-      padding: 14,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: COLORS.hairline,
+      padding: 16,
       gap: 12,
     },
     fieldWrap: {
-      gap: 5,
+      gap: 6,
     },
     fieldLabel: {
       fontSize: 13,
-      fontWeight: "500",
+      fontWeight: "600",
       color: COLORS.muted,
+      letterSpacing: -0.05,
     },
     input: {
       minHeight: 44,
       borderWidth: 1,
-      borderColor: COLORS.borderStrong,
-      borderRadius: 11,
-      backgroundColor: COLORS.card,
-      paddingHorizontal: 12,
-      paddingVertical: 9,
-      fontSize: 15,
+      borderColor: "transparent",
+      borderRadius: 12,
+      backgroundColor: COLORS.subtle,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      fontSize: 16,
       color: COLORS.ink,
+    },
+    inputFocused: {
+      backgroundColor: COLORS.card,
+      borderColor: COLORS.primary,
     },
     inputMultiline: {
       minHeight: 110,
       textAlignVertical: "top",
     },
     fieldHint: {
-      fontSize: 12,
+      fontSize: 12.5,
       color: COLORS.muted,
     },
+    searchBox: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      minHeight: 40,
+      paddingHorizontal: 12,
+      borderRadius: 12,
+      backgroundColor: COLORS.subtle,
+      borderWidth: 1,
+      borderColor: "transparent",
+    },
+    searchBoxFocused: {
+      backgroundColor: COLORS.card,
+      borderColor: COLORS.primary,
+    },
+    searchTextInput: {
+      flex: 1,
+      fontSize: 16,
+      color: COLORS.ink,
+      paddingVertical: 7,
+    },
     segmentWrap: {
+      position: "relative",
       flexDirection: "row",
       backgroundColor: COLORS.subtle,
-      borderRadius: 12,
-      padding: 3,
-      gap: 2,
+      borderRadius: 10,
+      padding: 2.5,
+    },
+    segmentThumb: {
+      position: "absolute",
+      top: 2.5,
+      bottom: 2.5,
+      left: 2.5,
+      borderRadius: 8,
+      backgroundColor: COLORS.isDark ? "#3A3A3C" : "#FFFFFF",
+      shadowColor: "#000000",
+      shadowOpacity: COLORS.isDark ? 0.35 : 0.12,
+      shadowRadius: 4,
+      shadowOffset: { width: 0, height: 1 },
+      elevation: 2,
     },
     segmentBtn: {
       flex: 1,
-      minHeight: 36,
+      minHeight: 33,
       alignItems: "center",
       justifyContent: "center",
-      borderRadius: 9,
+      borderRadius: 8,
       paddingHorizontal: 8,
-    },
-    segmentBtnActive: {
-      backgroundColor: COLORS.primary,
+      zIndex: 1,
     },
     segmentLabel: {
-      fontSize: 13,
-      fontWeight: "600",
+      fontSize: 13.5,
+      fontWeight: "500",
       color: COLORS.muted,
+      letterSpacing: -0.1,
     },
     segmentLabelActive: {
-      color: COLORS.primaryInk,
+      color: COLORS.ink,
+      fontWeight: "600",
     },
-    tabBarOuter: {
-      paddingHorizontal: 12,
-      paddingTop: 6,
-      backgroundColor: COLORS.bg,
+    toastWrap: {
+      position: "absolute",
+      left: 16,
+      right: 16,
+      zIndex: 50,
+      alignItems: "center",
     },
-    tabBar: {
+    toastCapsule: {
       flexDirection: "row",
-      borderWidth: 1,
-      borderColor: COLORS.border,
-      backgroundColor: COLORS.card,
-      borderRadius: 18,
+      alignItems: "center",
+      gap: 9,
+      borderRadius: 999,
+      paddingHorizontal: 15,
+      paddingVertical: 11,
+      maxWidth: "100%",
+      shadowColor: "#000000",
+      shadowOpacity: 0.16,
+      shadowRadius: 16,
+      shadowOffset: { width: 0, height: 6 },
+      elevation: 8,
+    },
+    toastText: {
+      fontSize: 13.5,
+      fontWeight: "600",
+      color: COLORS.ink,
+      flexShrink: 1,
+    },
+    tabBarFloatingWrap: {
+      position: "absolute",
+      left: 14,
+      right: 14,
+      zIndex: 30,
+    },
+    tabBarShadow: {
+      borderRadius: 28,
+      shadowColor: COLORS.shadow,
+      shadowOpacity: COLORS.isDark ? 0.45 : 0.14,
+      shadowRadius: 22,
+      shadowOffset: { width: 0, height: 10 },
+      elevation: 10,
+    },
+    tabBarGlass: {
+      borderRadius: 28,
+      overflow: "hidden",
+    },
+    tabBarInner: {
+      position: "relative",
+      flexDirection: "row",
       padding: 5,
-      gap: 2,
-      shadowColor: "#0f1f3d",
-      shadowOpacity: 0.08,
-      shadowRadius: 12,
-      shadowOffset: { width: 0, height: 4 },
-      elevation: 4,
+    },
+    tabActivePill: {
+      position: "absolute",
+      top: 5,
+      bottom: 5,
+      left: 5,
+      borderRadius: 22,
+      backgroundColor: COLORS.primarySoft,
     },
     tabItem: {
       flex: 1,
-      minHeight: 46,
-      borderRadius: 13,
+      minHeight: 50,
+      borderRadius: 22,
       alignItems: "center",
       justifyContent: "center",
-      gap: 3,
-      paddingVertical: 4,
-    },
-    tabItemSelected: {
-      backgroundColor: COLORS.primarySoft,
+      gap: 2.5,
+      paddingVertical: 5,
+      zIndex: 1,
     },
     tabLabel: {
       fontSize: 10.5,
       fontWeight: "600",
-      color: COLORS.faint,
+      color: COLORS.muted,
+      letterSpacing: -0.1,
     },
     tabLabelSelected: {
       color: COLORS.primary,

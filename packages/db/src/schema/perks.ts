@@ -251,7 +251,72 @@ export const perksSettings = pgTable("perks_settings", {
   /** Show this person's credit totals to others holding the same card. */
   shareRankings: boolean("share_rankings").notNull().default(true),
   lastDigestOn: date("last_digest_on", { mode: "string" }),
+  /** JSON map of monthly spend in dollars by category for the Wallet Spend Optimizer. */
+  spendProfileJson: text("spend_profile_json").notNull().default("{}"),
+  /** JSON map of activated 5% rotating quarters, keyed by "<templateKey>:<YYYY-QN>". */
+  rotatingActivationsJson: text("rotating_activations_json").notNull().default("{}"),
 });
+
+/** An in-app invitation letting a friend create a Perks account without editing ALLOWED_EMAILS. */
+export const perksInvite = pgTable(
+  "perks_invite",
+  {
+    id: text("id").primaryKey(),
+    /** Normalised lowercase email address invited to sign up. */
+    email: text("email").notNull().unique(),
+    /** Optional friend's name, pre-filled on the invite sign-up page. */
+    name: text("name").notNull().default(""),
+    /** Random token used in /signup?invite=<token> links. */
+    token: text("token").notNull().unique(),
+    invitedByUserId: text("invited_by_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    acceptedAt: timestamp("accepted_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("perks_invite_invited_by_idx").on(t.invitedByUserId)],
+);
+
+/** A free night certificate, airline travel credit, companion pass, or voucher. */
+export const perksCertificate = pgTable(
+  "perks_certificate",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    cardId: text("card_id").references(() => perksCard.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    /** Estimated dollar value, in cents. */
+    valueCents: integer("value_cents").notNull().default(0),
+    expiresOn: date("expires_on", { mode: "string" }),
+    notes: text("notes").notNull().default(""),
+    /** Set when the certificate/voucher has been redeemed or used. */
+    usedOn: date("used_on", { mode: "string" }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("perks_certificate_user_id_idx").on(t.userId)],
+);
+
+/** A retention offer accepted on a card (e.g. $200 credit or 35,000 points). */
+export const perksRetentionOffer = pgTable(
+  "perks_retention_offer",
+  {
+    id: text("id").primaryKey(),
+    cardId: text("card_id")
+      .notNull()
+      .references(() => perksCard.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    receivedOn: date("received_on", { mode: "string" }).notNull(),
+    /** Estimated dollar value, in cents. */
+    valueCents: integer("value_cents").notNull().default(0),
+    description: text("description").notNull().default(""),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("perks_retention_offer_user_id_idx").on(t.userId)],
+);
 
 export const perksCardRelations = relations(perksCard, ({ many }) => ({
   benefits: many(perksBenefit),
@@ -276,3 +341,6 @@ export type PerksPoints = typeof perksPoints.$inferSelect;
 export type PerksRedemption = typeof perksRedemption.$inferSelect;
 export type PerksReferral = typeof perksReferral.$inferSelect;
 export type PerksSpendTarget = typeof perksSpendTarget.$inferSelect;
+export type PerksInvite = typeof perksInvite.$inferSelect;
+export type PerksCertificate = typeof perksCertificate.$inferSelect;
+export type PerksRetentionOffer = typeof perksRetentionOffer.$inferSelect;

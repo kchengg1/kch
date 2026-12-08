@@ -146,6 +146,45 @@ export type BreakEvenStatus = {
   state: "covered" | "on-pace" | "behind";
 };
 
+export type RenewalVerdict = "keep" | "retention" | "downgrade";
+
+export type MobileRetentionOffer = {
+  id: string;
+  cardId: string;
+  receivedOn: string;
+  valueCents: number;
+  description: string;
+};
+
+export type MobileRenewalScorecard = {
+  verdict: RenewalVerdict;
+  headline: string;
+  daysUntilFee: number | null;
+  inRenewalWindow: boolean;
+  creditsBasisCents: number;
+  usedOffersCents: number;
+  usedCertificatesCents: number;
+  retentionCents: number;
+  totalValueCents: number;
+  annualFeeCents: number;
+  netCents: number;
+  downgradeOptions: string[];
+  downgradeNote: string;
+};
+
+export type MobilePortfolioPnl = {
+  year: string;
+  creditsCents: number;
+  offersCents: number;
+  certificatesCents: number;
+  bonusesCents: number;
+  retentionCents: number;
+  totalValueCents: number;
+  annualFeesCents: number;
+  netProfitCents: number;
+  roiPct: number | null;
+};
+
 export type MobileCard = {
   id: string;
   name: string;
@@ -169,6 +208,8 @@ export type MobileCard = {
   msr: MsrStatus | null;
   worth: { advertisedCents: number; worthCents: number; netCents: number };
   breakEven: BreakEvenStatus | null;
+  renewal: MobileRenewalScorecard | null;
+  retentionOffers: MobileRetentionOffer[];
   catalogUpdates: MobileCardCatalogUpdates;
   standings: MobileCardStanding[];
   benefits: MobileBenefit[];
@@ -220,6 +261,20 @@ export type MobilePointsBalance = {
   defaultCentsPerPointX100: number;
   customValue: boolean;
   valueCents: number;
+};
+
+export type MobileCertificate = {
+  id: string;
+  cardId: string | null;
+  cardName: string | null;
+  cardStyle: CardStyle | null;
+  title: string;
+  valueCents: number;
+  expiresOn: string | null;
+  daysLeft: number | null;
+  notes: string;
+  usedOn: string | null;
+  status: "active" | "used" | "expired";
 };
 
 export type RedemptionCheck = {
@@ -377,9 +432,23 @@ export type MobilePersonEntry = {
   } | null;
 };
 
+export type MobileInvite = {
+  id: string;
+  email: string;
+  name: string;
+  invitedByFirstName: string;
+  invitedByMe: boolean;
+  inviteUrl: string;
+  createdAt: string;
+  acceptedAt: string | null;
+};
+
 export type MobilePeopleData = {
   leaderboard: MobileLeaderboardRow[];
   others: MobilePersonEntry[];
+  invites: MobileInvite[];
+  emailConfigured: boolean;
+  testflightUrl: string | null;
 };
 
 export type MobileYearEndNote = {
@@ -410,11 +479,60 @@ export type MobileYearEnd = {
   source: { title: string; url: string };
 };
 
+export type CatalogNewsChangeType =
+  | "fee"
+  | "benefit_added"
+  | "benefit_changed"
+  | "benefit_retired"
+  | "earn_changed"
+  | "note"
+  | "new_card";
+
+export type CatalogNewsSource = {
+  title: string;
+  url: string;
+};
+
+export type MobileCatalogNewsItem = {
+  id: string;
+  cardKey: string | null;
+  cardName: string;
+  cardStyle: CardStyle;
+  changeType: CatalogNewsChangeType;
+  headline: string;
+  detail: string;
+  effectiveOn: string | null;
+  sources: CatalogNewsSource[];
+  affectsUser: boolean;
+  userCardId: string | null;
+  hasPendingSync: boolean;
+};
+
+export type MobileCatalogNewsRelease = {
+  id: string;
+  date: string;
+  title: string;
+  summary: string;
+  sourceLabel: string;
+  sourceUrl: string | null;
+  myCardsCount: number;
+  items: MobileCatalogNewsItem[];
+};
+
+export type MobileCatalogNews = {
+  latestDate: string | null;
+  totalChanges: number;
+  myCardsChangeCount: number;
+  latestMyCardsCount: number;
+  releases: MobileCatalogNewsRelease[];
+};
+
 export type MobileBootstrap = {
   user: { id: string; name: string; email: string };
   today: string;
   catalogReviewed: string;
   catalog: CatalogEntry[];
+  news: MobileCatalogNews;
   overview: {
     expiringThisMonthCents: number;
     expiringThisMonthCount: number;
@@ -422,6 +540,7 @@ export type MobileBootstrap = {
     availableCents: number;
     annualFeesCents: number;
     breakEven: BreakEvenStatus | null;
+    pnl: MobilePortfolioPnl;
     soon: BenefitStatus[];
     later: BenefitStatus[];
     activeBonuses: {
@@ -441,6 +560,7 @@ export type MobileBootstrap = {
       summary: string[];
     }[];
     expiringOffers: MobileOfferGroup[];
+    expiringCertificates: MobileCertificate[];
     feesDue: {
       cardId: string;
       cardName: string;
@@ -451,6 +571,8 @@ export type MobileBootstrap = {
       capturedCents: number;
       worthCents: number;
       netCents: number;
+      verdict: RenewalVerdict;
+      inRenewalWindow: boolean;
     }[];
   };
   cards: MobileCard[];
@@ -482,6 +604,12 @@ export type MobileBootstrap = {
     balances: MobilePointsBalance[];
     redemptions: MobileRedemption[];
     programs: { program: string; centsPerPoint: number; defaultCentsPerPoint: number }[];
+    certificates: {
+      active: MobileCertificate[];
+      past: MobileCertificate[];
+      activeValueCents: number;
+      expiringSoonCount: number;
+    };
   };
   bonuses: {
     asOf: string;
@@ -506,6 +634,10 @@ export type MobileBootstrap = {
     shareRankings: boolean;
     /** ISO timestamp of the user's last authenticated activity, or null if never recorded. */
     lastActiveAt: string | null;
+    /** Monthly spend in whole dollars by category for the Wallet Spend Optimizer. */
+    spendProfile: Record<string, number>;
+    /** Activated rotating 5% quarters keyed by "<templateKey>:<YYYY-QN>". */
+    rotatingActivations: Record<string, boolean>;
   };
 };
 
@@ -610,6 +742,33 @@ export type MobileActionPayload =
     }
   | { type: "redemption.delete"; id: string }
   | {
+      type: "certificate.add";
+      title: string;
+      value?: string;
+      expiresOn?: string;
+      cardId?: string;
+      notes?: string;
+    }
+  | {
+      type: "certificate.update";
+      id: string;
+      title: string;
+      value?: string;
+      expiresOn?: string;
+      cardId?: string;
+      notes?: string;
+    }
+  | { type: "certificate.toggleUsed"; id: string; used: boolean }
+  | { type: "certificate.delete"; id: string }
+  | {
+      type: "retention.add";
+      cardId: string;
+      description: string;
+      value?: string;
+      receivedOn?: string;
+    }
+  | { type: "retention.delete"; id: string }
+  | {
       type: "referral.add";
       card?: string;
       cardName?: string;
@@ -619,14 +778,20 @@ export type MobileActionPayload =
   | { type: "referral.delete"; id: string }
   | { type: "spendTarget.setSpent"; id: string; spent: string }
   | { type: "spendTarget.setTracked"; id: string; tracked: boolean }
+  | { type: "invite.create"; email: string; name?: string; sendEmail?: boolean }
+  | { type: "invite.resend"; id: string }
+  | { type: "invite.revoke"; id: string }
   | { type: "settings.setDigest"; enabled: boolean }
   | { type: "settings.setShareRankings"; enabled: boolean }
+  | { type: "settings.saveSpendProfile"; spendProfile: Record<string, number> }
+  | { type: "settings.toggleRotating"; key: string; active: boolean }
   | { type: "settings.sendDigestNow" };
 
 export type MobileActionResponse = {
   ok: true;
   message?: string;
   cardId?: string;
+  inviteUrl?: string;
   statementPreview?: StatementPreviewPayload;
   bootstrap?: MobileBootstrap;
 };

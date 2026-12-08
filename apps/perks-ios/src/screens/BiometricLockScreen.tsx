@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, StyleSheet, Text, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import {
   Button,
   FaceIdIcon,
@@ -59,9 +60,14 @@ export function BiometricLockScreen({
   return (
     <View style={styles.root}>
       <SectionCard style={styles.card}>
-        <View style={styles.iconBadge}>
-          <FaceIdIcon size={34} color={colors.primary} />
-        </View>
+        <LinearGradient
+          colors={[colors.heroGradStart, colors.heroGradEnd]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.iconBadge}
+        >
+          <FaceIdIcon size={34} color="#ffffff" />
+        </LinearGradient>
 
         <View style={styles.textBlock}>
           <Text style={styles.title}>Perks is locked</Text>
@@ -76,6 +82,7 @@ export function BiometricLockScreen({
         <View style={styles.actions}>
           <Button
             label={`Unlock with ${label}`}
+            icon="faceid"
             onPress={() => void handleUnlock()}
             loading={busy}
           />
@@ -105,17 +112,21 @@ const makeStyles = (COLORS: ThemeColors) =>
       width: "100%",
       maxWidth: 380,
       alignItems: "center",
-      paddingVertical: 26,
-      paddingHorizontal: 20,
+      paddingVertical: 28,
+      paddingHorizontal: 22,
       gap: 16,
     },
     iconBadge: {
-      width: 68,
-      height: 68,
-      borderRadius: 20,
-      backgroundColor: COLORS.primarySoft,
+      width: 70,
+      height: 70,
+      borderRadius: 22,
       alignItems: "center",
       justifyContent: "center",
+      shadowColor: COLORS.heroGradStart,
+      shadowOpacity: 0.3,
+      shadowRadius: 12,
+      shadowOffset: { width: 0, height: 6 },
+      elevation: 6,
     },
     textBlock: {
       alignItems: "center",

@@ -1,0 +1,2 @@
+ALTER TABLE "perks_settings" ADD COLUMN "spend_profile_json" text DEFAULT '{}' NOT NULL;--> statement-breakpoint
+ALTER TABLE "perks_settings" ADD COLUMN "rotating_activations_json" text DEFAULT '{}' NOT NULL;

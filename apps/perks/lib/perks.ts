@@ -3,16 +3,21 @@ import {
   and,
   inArray,
   asc,
+  desc,
   db,
   eq,
+  isNull,
   perksBenefit,
   perksCard,
+  perksCertificate,
   perksHiddenMerchant,
+  perksInvite,
   perksPoints,
   perksReferral,
   perksSpendTarget,
   user,
   perksRedemption,
+  perksRetentionOffer,
   perksOffer,
   perksSettings,
   perksUsage,
@@ -178,6 +183,59 @@ export async function otherUserIds(userId: string): Promise<string[]> {
   return rows.map((r) => r.id).filter((id) => id !== userId);
 }
 
+/** All in-app friend invitations (newest first), with the inviter's first name. */
+export async function listInvites() {
+  const rows = await db
+    .select({
+      id: perksInvite.id,
+      email: perksInvite.email,
+      name: perksInvite.name,
+      token: perksInvite.token,
+      invitedByUserId: perksInvite.invitedByUserId,
+      inviterName: user.name,
+      acceptedAt: perksInvite.acceptedAt,
+      createdAt: perksInvite.createdAt,
+    })
+    .from(perksInvite)
+    .innerJoin(user, eq(user.id, perksInvite.invitedByUserId))
+    .orderBy(desc(perksInvite.createdAt));
+
+  return rows.map((r) => ({
+    id: r.id,
+    email: r.email,
+    name: r.name,
+    token: r.token,
+    invitedByUserId: r.invitedByUserId,
+    invitedByFirstName: r.inviterName.split(" ")[0] || r.inviterName,
+    acceptedAt: r.acceptedAt,
+    createdAt: r.createdAt,
+  }));
+}
+
+/** Look up a pending invite by token for pre-filling the sign-up page. */
+export async function getPendingInviteByToken(token: string) {
+  const clean = token.trim();
+  if (!clean) return null;
+  const [row] = await db
+    .select({
+      id: perksInvite.id,
+      email: perksInvite.email,
+      name: perksInvite.name,
+      inviterName: user.name,
+    })
+    .from(perksInvite)
+    .innerJoin(user, eq(user.id, perksInvite.invitedByUserId))
+    .where(and(eq(perksInvite.token, clean), isNull(perksInvite.acceptedAt)))
+    .limit(1);
+  if (!row) return null;
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    invitedByFirstName: row.inviterName.split(" ")[0] || row.inviterName,
+  };
+}
+
 /** Adds the catalog's spend goals to open cards that don't have them yet. */
 export async function ensureSpendTargets(userId: string, cards: PerksCard[]) {
   const rows = cards.flatMap((c) =>
@@ -211,13 +269,50 @@ export async function listHiddenMerchants(userId: string) {
     .orderBy(asc(perksHiddenMerchant.label));
 }
 
+export async function listCertificates(userId: string) {
+  return db
+    .select()
+    .from(perksCertificate)
+    .where(eq(perksCertificate.userId, userId))
+    .orderBy(asc(perksCertificate.expiresOn), desc(perksCertificate.createdAt));
+}
+
+export async function listRetentionOffers(userId: string) {
+  return db
+    .select()
+    .from(perksRetentionOffer)
+    .where(eq(perksRetentionOffer.userId, userId))
+    .orderBy(desc(perksRetentionOffer.receivedOn), desc(perksRetentionOffer.createdAt));
+}
+
 export async function getSettings(userId: string) {
   const [row] = await db
     .select()
     .from(perksSettings)
     .where(eq(perksSettings.userId, userId))
     .limit(1);
-  return row ?? { userId, digestEnabled: true, lastDigestOn: null, shareRankings: true };
+  return (
+    row ?? {
+      userId,
+      digestEnabled: true,
+      lastDigestOn: null,
+      shareRankings: true,
+      spendProfileJson: "{}",
+      rotatingActivationsJson: "{}",
+    }
+  );
+}
+
+export function parseJsonRecord<T>(raw: string | null | undefined): Record<string, T> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, T>)
+      : {};
+  } catch {
+    return {};
+  }
 }
 
 /**

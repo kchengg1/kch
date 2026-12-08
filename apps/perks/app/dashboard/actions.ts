@@ -8,12 +8,14 @@ import {
   eq,
   perksBenefit,
   perksCard,
+  perksCertificate,
   perksHiddenMerchant,
   perksPoints,
   perksPushSubscription,
   perksReferral,
   perksSpendTarget,
   perksRedemption,
+  perksRetentionOffer,
   perksOffer,
   perksSettings,
   perksUsage,
@@ -22,6 +24,7 @@ import {
 import { getTemplate } from "@/lib/catalog";
 import { catalogUpdates, templateRow } from "@/lib/catalog-sync";
 import { sendDigest } from "@/lib/digest";
+import { createFriendInvite, resendFriendInvite, revokeFriendInvite } from "@/lib/invite-service";
 import { sendPush } from "@/lib/push";
 import { parseDollars } from "@/lib/money";
 import { merchantKey } from "@/lib/offer-groups";
@@ -944,5 +947,200 @@ export async function setSpendTargetTrackedAction(id: string, tracked: boolean) 
     .update(perksSpendTarget)
     .set({ tracked })
     .where(and(eq(perksSpendTarget.id, id), eq(perksSpendTarget.userId, user.id)));
+  refresh();
+}
+
+/* ---- Friend invites ----------------------------------------------------- */
+
+export async function createInviteAction(_prev: FormState, form: FormData): Promise<FormState> {
+  const { user } = await requireSession();
+  const res = await createFriendInvite({
+    inviter: { id: user.id, name: user.name, email: user.email },
+    email: text(form, "email"),
+    name: text(form, "name"),
+  });
+  if ("error" in res) return { error: res.error };
+  refresh();
+  return { message: res.message };
+}
+
+export async function resendInviteAction(id: string): Promise<FormState> {
+  const { user } = await requireSession();
+  const res = await resendFriendInvite({
+    inviter: { id: user.id, name: user.name, email: user.email },
+    inviteId: id,
+  });
+  if ("error" in res) return { error: res.error };
+  return { message: res.message };
+}
+
+export async function revokeInviteAction(id: string): Promise<FormState> {
+  await requireSession();
+  const res = await revokeFriendInvite(id);
+  refresh();
+  return res;
+}
+
+/* ---- Certificates & vouchers ------------------------------------------- */
+
+export async function addCertificateAction(_prev: FormState, form: FormData): Promise<FormState> {
+  const { user } = await requireSession();
+  const title = text(form, "title").slice(0, 120);
+  if (!title) return { error: "Give the certificate or voucher a title." };
+  const valueRaw = text(form, "value");
+  const valueCents = valueRaw ? parseDollars(valueRaw) : 0;
+  if (valueCents === null) return { error: "Estimated value should be a dollar amount." };
+  const expiresRaw = text(form, "expiresOn");
+  const expiresOn = expiresRaw ? parseSheetDate(expiresRaw) : null;
+  if (expiresRaw && !expiresOn) return { error: "Expiration date is not valid." };
+  const rawCardId = text(form, "cardId");
+  const cardId = rawCardId ? ((await getCard(rawCardId, user.id))?.id ?? null) : null;
+  await db.insert(perksCertificate).values({
+    id: crypto.randomUUID(),
+    userId: user.id,
+    cardId,
+    title,
+    valueCents,
+    expiresOn,
+    notes: text(form, "notes").slice(0, 200),
+  });
+  refresh();
+  return { message: `Added ${title}.` };
+}
+
+export async function updateCertificateAction(
+  id: string,
+  _prev: FormState,
+  form: FormData,
+): Promise<FormState> {
+  const { user } = await requireSession();
+  const title = text(form, "title").slice(0, 120);
+  if (!title) return { error: "Give the certificate or voucher a title." };
+  const valueRaw = text(form, "value");
+  const valueCents = valueRaw ? parseDollars(valueRaw) : 0;
+  if (valueCents === null) return { error: "Estimated value should be a dollar amount." };
+  const expiresRaw = text(form, "expiresOn");
+  const expiresOn = expiresRaw ? parseSheetDate(expiresRaw) : null;
+  if (expiresRaw && !expiresOn) return { error: "Expiration date is not valid." };
+  const rawCardId = text(form, "cardId");
+  const cardId = rawCardId ? ((await getCard(rawCardId, user.id))?.id ?? null) : null;
+  await db
+    .update(perksCertificate)
+    .set({
+      cardId,
+      title,
+      valueCents,
+      expiresOn,
+      notes: text(form, "notes").slice(0, 200),
+    })
+    .where(and(eq(perksCertificate.id, id), eq(perksCertificate.userId, user.id)));
+  refresh();
+  return { message: "Saved." };
+}
+
+export async function toggleCertificateUsedAction(id: string, used: boolean) {
+  const { user } = await requireSession();
+  await db
+    .update(perksCertificate)
+    .set({ usedOn: used ? today() : null })
+    .where(and(eq(perksCertificate.id, id), eq(perksCertificate.userId, user.id)));
+  refresh();
+}
+
+export async function deleteCertificateAction(id: string) {
+  const { user } = await requireSession();
+  await db
+    .delete(perksCertificate)
+    .where(and(eq(perksCertificate.id, id), eq(perksCertificate.userId, user.id)));
+  refresh();
+}
+
+/* ---- Retention offers --------------------------------------------------- */
+
+export async function addRetentionOfferAction(
+  cardId: string,
+  _prev: FormState,
+  form: FormData,
+): Promise<FormState> {
+  const { user } = await requireSession();
+  const card = await getCard(cardId, user.id);
+  if (!card) return { error: "Card not found." };
+  const description = text(form, "description").slice(0, 160);
+  if (!description) return { error: "Describe the retention offer (e.g. $200 credit)." };
+  const valueRaw = text(form, "value");
+  const valueCents = valueRaw ? parseDollars(valueRaw) : 0;
+  if (valueCents === null) return { error: "Value should be a dollar amount." };
+  const dateRaw = text(form, "receivedOn");
+  const receivedOn = dateRaw ? parseSheetDate(dateRaw) : today();
+  if (dateRaw && !receivedOn) return { error: "Date is not valid." };
+  await db.insert(perksRetentionOffer).values({
+    id: crypto.randomUUID(),
+    cardId: card.id,
+    userId: user.id,
+    receivedOn: receivedOn ?? today(),
+    valueCents,
+    description,
+  });
+  refresh();
+  return { message: "Logged retention offer." };
+}
+
+export async function deleteRetentionOfferAction(id: string) {
+  const { user } = await requireSession();
+  await db
+    .delete(perksRetentionOffer)
+    .where(and(eq(perksRetentionOffer.id, id), eq(perksRetentionOffer.userId, user.id)));
+  refresh();
+}
+
+/* ---- Spend profile & rotating 5% activations --------------------------- */
+
+export async function saveSpendProfileAction(spendProfile: Record<string, number>) {
+  const { user } = await requireSession();
+  const clean: Record<string, number> = {};
+  for (const [k, v] of Object.entries(spendProfile)) {
+    if (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 50000) {
+      clean[k.slice(0, 30)] = Math.round(v);
+    }
+  }
+  const spendProfileJson = JSON.stringify(clean);
+  await db.insert(perksSettings).values({ userId: user.id, spendProfileJson }).onConflictDoUpdate({
+    target: perksSettings.userId,
+    set: { spendProfileJson },
+  });
+  refresh();
+}
+
+export async function toggleRotatingAction(key: string, active: boolean) {
+  const { user } = await requireSession();
+  const cleanKey = key.trim().slice(0, 80);
+  if (!cleanKey) return;
+  const [row] = await db
+    .select()
+    .from(perksSettings)
+    .where(eq(perksSettings.userId, user.id))
+    .limit(1);
+  let map: Record<string, boolean> = {};
+  try {
+    const parsed = JSON.parse(row?.rotatingActivationsJson ?? "{}") as unknown;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      map = parsed as Record<string, boolean>;
+    }
+  } catch {
+    map = {};
+  }
+  if (active) {
+    map[cleanKey] = true;
+  } else {
+    delete map[cleanKey];
+  }
+  const rotatingActivationsJson = JSON.stringify(map);
+  await db
+    .insert(perksSettings)
+    .values({ userId: user.id, rotatingActivationsJson })
+    .onConflictDoUpdate({
+      target: perksSettings.userId,
+      set: { rotatingActivationsJson },
+    });
   refresh();
 }

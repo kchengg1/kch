@@ -9,6 +9,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
+import { AppIcon } from "./ui";
 import { tapHaptic } from "../lib/haptics";
 import {
   hasCrossedSwipeThreshold,
@@ -172,8 +173,8 @@ export const SwipeableOfferRow = React.memo(function SwipeableOfferRow({
     extrapolate: "clamp",
   });
 
-  const usedBg = isDark ? "#0f766e" : colors.greenFill;
-  const skipBg = isDark ? "#334155" : colors.muted;
+  const usedBg = colors.greenFill;
+  const skipBg = isDark ? "#48484A" : "#8E8E93";
 
   return (
     <View style={styles.container} onLayout={handleLayout}>
@@ -187,9 +188,16 @@ export const SwipeableOfferRow = React.memo(function SwipeableOfferRow({
           { backgroundColor: usedBg, opacity: usedOpacity },
         ]}
       >
-        <Animated.Text style={[styles.backdropLabel, { transform: [{ scale: usedScale }] }]}>
-          ✓ Used
-        </Animated.Text>
+        <Animated.View style={[styles.backdropPill, { transform: [{ scale: usedScale }] }]}>
+          <AppIcon
+            name="checkmark.circle.fill"
+            size={18}
+            color="#ffffff"
+            weight="semibold"
+            fallback="✓"
+          />
+          <Animated.Text style={styles.backdropLabel}>Used</Animated.Text>
+        </Animated.View>
       </Animated.View>
 
       <Animated.View
@@ -202,9 +210,16 @@ export const SwipeableOfferRow = React.memo(function SwipeableOfferRow({
           { backgroundColor: skipBg, opacity: skipOpacity },
         ]}
       >
-        <Animated.Text style={[styles.backdropLabel, { transform: [{ scale: skipScale }] }]}>
-          Skip ✕
-        </Animated.Text>
+        <Animated.View style={[styles.backdropPill, { transform: [{ scale: skipScale }] }]}>
+          <Animated.Text style={styles.backdropLabel}>Skip</Animated.Text>
+          <AppIcon
+            name="xmark.circle.fill"
+            size={18}
+            color="#ffffff"
+            weight="semibold"
+            fallback="✕"
+          />
+        </Animated.View>
       </Animated.View>
 
       <Animated.View
@@ -239,11 +254,16 @@ const makeStyles = (COLORS: ThemeColors) =>
     backdropSkip: {
       justifyContent: "flex-end",
     },
+    backdropPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
     backdropLabel: {
       color: "#ffffff",
       fontSize: 15,
       fontWeight: "700",
-      letterSpacing: 0.2,
+      letterSpacing: 0.1,
     },
     foreground: {
       backgroundColor: COLORS.card,

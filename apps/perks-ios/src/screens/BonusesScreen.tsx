@@ -16,8 +16,11 @@ import {
   CardSwatch,
   CollapsibleSection,
   FieldInput,
+  LargeTitleHeader,
   NUM_STYLE,
   SectionCard,
+  useTabBarClearance,
+  useTheme,
   useThemedStyles,
   type ThemeColors,
 } from "../components/ui";
@@ -131,7 +134,9 @@ export const BonusesScreen = React.memo(function BonusesScreen({
   headerSlot?: React.ReactNode;
   initialShareTemplateKey?: string | null;
 }) {
+  const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
+  const tabBarClearance = useTabBarClearance();
   const [filter, setFilter] = useState<"all" | "eligible">("all");
   const [shareOpen, setShareOpen] = useState(Boolean(initialShareTemplateKey));
   const [selectedTemplate, setSelectedTemplate] = useState<string>(
@@ -225,20 +230,20 @@ export const BonusesScreen = React.memo(function BonusesScreen({
       maxToRenderPerBatch={8}
       windowSize={5}
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+      contentContainerStyle={[styles.content, { paddingBottom: tabBarClearance + 18 }]}
       ItemSeparatorComponent={ItemSpacer}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+      refreshControl={
+        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
+      }
       ListHeaderComponent={
         <View style={styles.headerContainer}>
           {headerSlot}
 
-          <View style={styles.headerBlock}>
-            <Text style={styles.title}>Bonuses & referrals</Text>
-            <Text style={styles.subtitle}>
-              Shared referral links, issuer rules, and sign-up bonus eligibility from your card
-              history.
-            </Text>
-          </View>
+          <LargeTitleHeader
+            title="Bonuses"
+            eyebrow={`${data.bonuses.fiveTwentyFour}/24 status · ${data.bonuses.offers.length} offers`}
+          />
 
           <View style={styles.sectionBlock}>
             <View style={styles.filterHeader}>
@@ -246,6 +251,7 @@ export const BonusesScreen = React.memo(function BonusesScreen({
               <Button
                 label={shareOpen ? "Close" : "Share a link"}
                 size="sm"
+                icon={shareOpen ? undefined : "square.and.arrow.up"}
                 variant={shareOpen ? "secondary" : "primary"}
                 onPress={() => setShareOpen((v) => !v)}
               />

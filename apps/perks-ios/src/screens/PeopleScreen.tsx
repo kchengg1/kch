@@ -1,18 +1,50 @@
 import React, { useMemo, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import {
+  Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import * as Clipboard from "expo-clipboard";
+import {
+  AppIcon,
   Badge,
+  Button,
   CardSwatch,
+  CollapsibleSection,
+  DisclosureChevron,
+  FieldInput,
+  GroupedCard,
+  IconButton,
+  LargeTitleHeader,
   Meter,
+  ModalSheetHeader,
   NUM_STYLE,
   SectionCard,
+  useTabBarClearance,
+  useTheme,
   useThemedStyles,
   type ThemeColors,
 } from "../components/ui";
 import { dueLabel, formatCents, formatDate, ordinal } from "../lib/format";
-import { tapHaptic } from "../lib/haptics";
+import { successHaptic, tapHaptic } from "../lib/haptics";
 import { formatLastActive } from "../lib/last-active";
-import type { MobileBootstrap, MobilePersonCard, MobilePersonOfferGroup } from "../types";
+import type {
+  MobileActionPayload,
+  MobileActionResponse,
+  MobileBootstrap,
+  MobileInvite,
+  MobilePersonCard,
+  MobilePersonOfferGroup,
+} from "../types";
 
 const PersonCardItem = React.memo(function PersonCardItem({
   card,
@@ -21,6 +53,7 @@ const PersonCardItem = React.memo(function PersonCardItem({
   card: MobilePersonCard;
   year: string;
 }) {
+  const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const [expanded, setExpanded] = useState(false);
   const hasBreakdown = card.credits.used.length > 0 || card.credits.unused.length > 0;
@@ -56,7 +89,13 @@ const PersonCardItem = React.memo(function PersonCardItem({
               />
             ) : null}
             {hasBreakdown ? (
-              <Text style={styles.chevronText}>{expanded ? "Hide" : "Credits"}</Text>
+              <AppIcon
+                name={expanded ? "chevron.up" : "chevron.down"}
+                size={13}
+                color={colors.muted}
+                weight="bold"
+                fallback={expanded ? "⌃" : "⌄"}
+              />
             ) : null}
           </View>
         </View>
@@ -167,18 +206,39 @@ const SharedOfferItem = React.memo(function SharedOfferItem({
   );
 });
 
+function buildShareMessage(invite: MobileInvite, testflightUrl: string | null): string {
+  const first = invite.name.trim().split(/\s+/)[0] || "";
+  const greeting = first ? `Hey ${first}, ` : "";
+  const ios = testflightUrl ? `\n\niPhone app (TestFlight): ${testflightUrl}` : "";
+  return `${greeting}join me on Perks to track credit card perks and offers: ${invite.inviteUrl}${ios}`;
+}
+
 export const PeopleScreen = React.memo(function PeopleScreen({
   data,
   refreshing,
+  busyKey,
   onRefresh,
+  onRunRawAction,
 }: {
   data: MobileBootstrap;
   refreshing: boolean;
+  busyKey: string | null;
   onRefresh: () => void;
+  onRunRawAction: (payload: MobileActionPayload, key: string) => Promise<MobileActionResponse>;
 }) {
+  const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
-  const { leaderboard, others } = data.people;
+  const tabBarClearance = useTabBarClearance();
+  const { leaderboard, others, invites, emailConfigured, testflightUrl } = data.people;
+  const pendingInvites = useMemo(() => invites.filter((i) => !i.acceptedAt), [invites]);
+  const joinedInvites = useMemo(() => invites.filter((i) => Boolean(i.acceptedAt)), [invites]);
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteName, setInviteName] = useState("");
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const year = data.today.slice(0, 4);
 
   const person = useMemo(
@@ -186,176 +246,497 @@ export const PeopleScreen = React.memo(function PeopleScreen({
     [others, selectedPersonId],
   );
 
+  async function handleCreateInvite() {
+    setInviteError(null);
+    const email = inviteEmail.trim();
+    if (!email) {
+      setInviteError("Enter your friend’s email address.");
+      return;
+    }
+    try {
+      await onRunRawAction(
+        { type: "invite.create", email, name: inviteName.trim() || undefined },
+        "invite.create",
+      );
+      setInviteName("");
+      setInviteEmail("");
+    } catch {
+      // Error surfaced via banner
+    }
+  }
+
+  async function handleCopyInvite(invite: MobileInvite) {
+    await Clipboard.setStringAsync(invite.inviteUrl);
+    successHaptic();
+    setCopiedId(invite.id);
+    setTimeout(() => setCopiedId((curr) => (curr === invite.id ? null : curr)), 2000);
+  }
+
+  async function handleShareInvite(invite: MobileInvite) {
+    tapHaptic();
+    await Share.share({
+      message: buildShareMessage(invite, testflightUrl),
+      url: invite.inviteUrl,
+    });
+  }
+
+  function handleRevokeInvite(invite: MobileInvite) {
+    Alert.alert(
+      "Revoke invite?",
+      `${invite.name || invite.email} won’t be able to create an account until you invite them again.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Revoke",
+          style: "destructive",
+          onPress: () => {
+            void onRunRawAction(
+              { type: "invite.revoke", id: invite.id },
+              `invite.revoke:${invite.id}`,
+            ).catch(() => undefined);
+          },
+        },
+      ],
+    );
+  }
+
   return (
-    <ScrollView
-      contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-    >
-      <View style={styles.headerBlock}>
-        <Text style={styles.title}>People</Text>
-        <Text style={styles.subtitle}>
-          How everyone in the group is doing with their cards this year, and every Amex Offer and
-          Chase Offer on their cards.
-        </Text>
-      </View>
+    <View style={styles.screenRoot}>
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingBottom: tabBarClearance + 22 }]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.primary}
+          />
+        }
+      >
+        <LargeTitleHeader
+          title="People"
+          eyebrow={
+            others.length > 0
+              ? `${others.length + 1} in group`
+              : pendingInvites.length > 0
+                ? `${pendingInvites.length} pending invite`
+                : undefined
+          }
+          right={
+            <IconButton
+              icon="person.badge.plus"
+              label="Invite a friend"
+              tone="primary"
+              onPress={() => setInviteOpen(true)}
+            />
+          }
+        />
 
-      {leaderboard.length >= 2 ? (
-        <SectionCard style={styles.leaderboardCard}>
-          <Text style={styles.sectionLabel}>Credits used in {year}</Text>
-          <View style={styles.leaderList}>
-            {leaderboard.map((row, idx) => {
-              const canSelect = !row.isMe && others.some((o) => o.id === row.userId);
-              return (
-                <Pressable
-                  key={row.userId}
-                  disabled={!canSelect}
-                  onPress={() => {
-                    tapHaptic();
-                    setSelectedPersonId(row.userId);
-                  }}
-                  style={styles.leaderRow}
-                >
-                  <View style={styles.leaderTop}>
-                    <View style={styles.leaderNameRow}>
-                      <Text style={[styles.rankLabel, NUM_STYLE]}>{ordinal(idx + 1)}</Text>
-                      <Text style={[styles.leaderName, row.isMe && styles.leaderNameMe]}>
-                        {row.isMe ? "You" : row.firstName}
-                      </Text>
-                    </View>
-                    <Text style={[styles.leaderStats, NUM_STYLE]}>
-                      <Text style={styles.leaderAmount}>{formatCents(row.capturedCents)}</Text>
-                      {row.availableCents > 0
-                        ? ` of ${formatCents(row.availableCents)} · ${Math.round(row.share * 100)}%`
-                        : ""}
-                    </Text>
-                  </View>
-                  <Meter
-                    value={row.capturedCents}
-                    max={row.availableCents}
-                    tone={idx === 0 ? "green" : "dark"}
-                  />
-                </Pressable>
-              );
-            })}
-          </View>
-          <Text style={styles.footHint}>
-            Only people sharing group rankings in Settings are listed.
-          </Text>
-        </SectionCard>
-      ) : null}
-
-      {!person ? (
-        <SectionCard>
-          <Text style={styles.subtitle}>
-            Nobody else has added cards or pasted an offers page yet. Once they do, they show up
-            here.
-          </Text>
-        </SectionCard>
-      ) : (
-        <>
-          {others.length > 1 ? (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.personPills}
+        {pendingInvites.length > 0 ? (
+          <GroupedCard>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                tapHaptic();
+                setInviteOpen(true);
+              }}
+              style={({ pressed }) => [styles.pendingBannerRow, pressed && { opacity: 0.65 }]}
             >
-              {others.map((p) => {
-                const active = p.id === person.id;
+              <View style={[styles.pendingIconBox, { backgroundColor: colors.primary }]}>
+                <AppIcon name="envelope.badge.fill" size={14} color="#FFFFFF" />
+              </View>
+              <View style={styles.flexShrink}>
+                <Text style={styles.inviteName}>
+                  {pendingInvites.length} pending invite{pendingInvites.length === 1 ? "" : "s"}
+                </Text>
+                <Text style={styles.metaText} numberOfLines={1}>
+                  {pendingInvites.map((i) => i.name || i.email).join(", ")}
+                </Text>
+              </View>
+              <DisclosureChevron />
+            </Pressable>
+          </GroupedCard>
+        ) : null}
+
+        {leaderboard.length >= 2 ? (
+          <SectionCard style={styles.leaderboardCard}>
+            <Text style={styles.sectionLabel}>Credits used in {year}</Text>
+            <View style={styles.leaderList}>
+              {leaderboard.map((row, idx) => {
+                const canSelect = !row.isMe && others.some((o) => o.id === row.userId);
                 return (
                   <Pressable
-                    key={p.id}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: active }}
+                    key={row.userId}
+                    disabled={!canSelect}
                     onPress={() => {
                       tapHaptic();
-                      setSelectedPersonId(p.id);
+                      setSelectedPersonId(row.userId);
                     }}
-                    style={[styles.personPill, active && styles.personPillActive]}
+                    style={styles.leaderRow}
                   >
-                    <Text style={[styles.personPillText, active && styles.personPillTextActive]}>
-                      {p.firstName}
-                    </Text>
+                    <View style={styles.leaderTop}>
+                      <View style={styles.leaderNameRow}>
+                        <Text style={[styles.rankLabel, NUM_STYLE]}>{ordinal(idx + 1)}</Text>
+                        <Text style={[styles.leaderName, row.isMe && styles.leaderNameMe]}>
+                          {row.isMe ? "You" : row.firstName}
+                        </Text>
+                      </View>
+                      <Text style={[styles.leaderStats, NUM_STYLE]}>
+                        <Text style={styles.leaderAmount}>{formatCents(row.capturedCents)}</Text>
+                        {row.availableCents > 0
+                          ? ` of ${formatCents(row.availableCents)} · ${Math.round(row.share * 100)}%`
+                          : ""}
+                      </Text>
+                    </View>
+                    <Meter
+                      value={row.capturedCents}
+                      max={row.availableCents}
+                      tone={idx === 0 ? "green" : "dark"}
+                    />
                   </Pressable>
                 );
               })}
-            </ScrollView>
-          ) : null}
+            </View>
+            <Text style={styles.footHint}>
+              Only people sharing group rankings in Settings are listed.
+            </Text>
+          </SectionCard>
+        ) : null}
 
-          <Text style={styles.metaText}>Last active: {formatLastActive(person.lastActiveAt)}</Text>
+        {!person ? (
+          <SectionCard>
+            <Text style={styles.subtitle}>
+              Nobody else has added cards or pasted an offers page yet. Once they do, they show up
+              here.
+            </Text>
+          </SectionCard>
+        ) : (
+          <>
+            {others.length > 1 ? (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.personPills}
+              >
+                {others.map((p) => {
+                  const active = p.id === person.id;
+                  return (
+                    <Pressable
+                      key={p.id}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: active }}
+                      onPress={() => {
+                        tapHaptic();
+                        setSelectedPersonId(p.id);
+                      }}
+                      style={[styles.personPill, active && styles.personPillActive]}
+                    >
+                      <Text style={[styles.personPillText, active && styles.personPillTextActive]}>
+                        {p.firstName}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            ) : null}
 
-          <View style={styles.sectionBlock}>
-            <Text style={styles.sectionHeading}>{person.firstName}’s cards</Text>
-            {person.cards && person.cards.length > 0 ? (
-              <>
-                <Text style={styles.metaText}>Tap a card to see its credit breakdown.</Text>
-                <View style={styles.cardStack}>
-                  {person.cards.map((c) => (
-                    <PersonCardItem key={c.cardId} card={c} year={year} />
-                  ))}
-                </View>
-              </>
-            ) : (
-              <SectionCard>
-                <Text style={styles.subtitle}>
-                  {person.sharing
-                    ? "No open cards yet."
-                    : `${person.firstName} keeps card totals private (Group rankings is off in their Settings).`}
-                </Text>
-              </SectionCard>
-            )}
-          </View>
-
-          <View style={styles.sectionBlock}>
-            <Text style={styles.sectionHeading}>
-              {person.firstName}’s offers{" "}
-              <Text style={styles.countText}>· {person.offers?.groups.length ?? 0} available</Text>
+            <Text style={styles.metaText}>
+              Last active: {formatLastActive(person.lastActiveAt)}
             </Text>
 
-            {!person.offers || person.offers.groups.length === 0 ? (
-              <SectionCard>
-                <Text style={styles.subtitle}>No offers pasted yet.</Text>
-              </SectionCard>
-            ) : (
-              <>
-                <Text
-                  style={[
-                    styles.freshnessText,
-                    person.offers.stale ? styles.freshnessStale : styles.freshnessFresh,
-                  ]}
-                >
-                  {person.offers.lastPastedOn
-                    ? `Last pasted ${formatDate(person.offers.lastPastedOn, data.today)}${
-                        person.offers.stale ? ", so this may be out of date" : ""
-                      }. Offers are targeted, so these may not be on your cards.`
-                    : "Pasted without picking a card, so freshness is unknown."}
-                </Text>
-
-                <SectionCard style={styles.divideCard}>
-                  {person.offers.groups.map((g, idx) => (
-                    <View key={g.key} style={idx > 0 ? styles.rowDivider : undefined}>
-                      <SharedOfferItem group={g} today={data.today} />
-                    </View>
-                  ))}
+            <View style={styles.sectionBlock}>
+              <Text style={styles.sectionHeading}>{person.firstName}’s cards</Text>
+              {person.cards && person.cards.length > 0 ? (
+                <>
+                  <Text style={styles.metaText}>Tap a card to see its credit breakdown.</Text>
+                  <View style={styles.cardStack}>
+                    {person.cards.map((c) => (
+                      <PersonCardItem key={c.cardId} card={c} year={year} />
+                    ))}
+                  </View>
+                </>
+              ) : (
+                <SectionCard>
+                  <Text style={styles.subtitle}>
+                    {person.sharing
+                      ? "No open cards yet."
+                      : `${person.firstName} keeps card totals private (Group rankings is off in their Settings).`}
+                  </Text>
                 </SectionCard>
-              </>
-            )}
-          </View>
-        </>
-      )}
-    </ScrollView>
+              )}
+            </View>
+
+            <View style={styles.sectionBlock}>
+              <Text style={styles.sectionHeading}>
+                {person.firstName}’s offers{" "}
+                <Text style={styles.countText}>
+                  · {person.offers?.groups.length ?? 0} available
+                </Text>
+              </Text>
+
+              {!person.offers || person.offers.groups.length === 0 ? (
+                <SectionCard>
+                  <Text style={styles.subtitle}>No offers pasted yet.</Text>
+                </SectionCard>
+              ) : (
+                <>
+                  <Text
+                    style={[
+                      styles.freshnessText,
+                      person.offers.stale ? styles.freshnessStale : styles.freshnessFresh,
+                    ]}
+                  >
+                    {person.offers.lastPastedOn
+                      ? `Last pasted ${formatDate(person.offers.lastPastedOn, data.today)}${
+                          person.offers.stale ? ", so this may be out of date" : ""
+                        }. Offers are targeted, so these may not be on your cards.`
+                      : "Pasted without picking a card, so freshness is unknown."}
+                  </Text>
+
+                  <SectionCard style={styles.divideCard}>
+                    {person.offers.groups.map((g, idx) => (
+                      <View key={g.key} style={idx > 0 ? styles.rowDivider : undefined}>
+                        <SharedOfferItem group={g} today={data.today} />
+                      </View>
+                    ))}
+                  </SectionCard>
+                </>
+              )}
+            </View>
+          </>
+        )}
+      </ScrollView>
+
+      <Modal
+        visible={inviteOpen}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setInviteOpen(false)}
+      >
+        <KeyboardAvoidingView
+          style={[styles.sheetRoot, { paddingTop: Platform.OS === "android" ? insets.top : 0 }]}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          <ModalSheetHeader
+            title="Invite a Friend"
+            closeLabel="Done"
+            onClose={() => setInviteOpen(false)}
+          />
+          <ScrollView
+            contentContainerStyle={[
+              styles.sheetContent,
+              { paddingBottom: Math.max(insets.bottom + 24, 32) },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <SectionCard style={styles.inviteCard}>
+              <Text style={styles.subtitle}>
+                {emailConfigured
+                  ? "We’ll allow their email immediately and send a personal sign-up link."
+                  : "We’ll allow their email immediately — share or copy their link below."}
+              </Text>
+
+              <FieldInput
+                label="Name (optional)"
+                value={inviteName}
+                onChangeText={(val) => {
+                  setInviteName(val);
+                  setInviteError(null);
+                }}
+                placeholder="Nick Pan"
+                autoCapitalize="words"
+              />
+
+              <FieldInput
+                label="Email"
+                value={inviteEmail}
+                onChangeText={(val) => {
+                  setInviteEmail(val);
+                  setInviteError(null);
+                }}
+                placeholder="nick@example.com"
+                keyboardType="email-address"
+                autoCapitalize="none"
+                textContentType="emailAddress"
+                autoComplete="email"
+              />
+
+              {inviteError ? <Text style={styles.errorText}>{inviteError}</Text> : null}
+
+              <Button
+                label={emailConfigured ? "Send invite" : "Create invite"}
+                loading={busyKey === "invite.create"}
+                onPress={() => void handleCreateInvite()}
+              />
+            </SectionCard>
+
+            {pendingInvites.length > 0 ? (
+              <SectionCard style={styles.inviteCard}>
+                <Text style={styles.sectionLabel}>Pending invites ({pendingInvites.length})</Text>
+                {pendingInvites.map((inv, idx) => (
+                  <View key={inv.id} style={[styles.inviteRow, idx > 0 && styles.rowDivider]}>
+                    <View style={styles.inviteRowTop}>
+                      <View style={styles.flexShrink}>
+                        <Text style={styles.inviteName}>{inv.name || inv.email}</Text>
+                        {inv.name ? <Text style={styles.metaText}>{inv.email}</Text> : null}
+                        <Text style={styles.footHint}>Invited by {inv.invitedByFirstName}</Text>
+                      </View>
+                      <Badge label="Pending" tone="amber" />
+                    </View>
+                    <View style={styles.inviteActions}>
+                      <Button
+                        label="Share"
+                        size="sm"
+                        icon="square.and.arrow.up"
+                        variant="secondary"
+                        onPress={() => void handleShareInvite(inv)}
+                      />
+                      <Button
+                        label={copiedId === inv.id ? "Copied" : "Copy link"}
+                        size="sm"
+                        variant="secondary"
+                        onPress={() => void handleCopyInvite(inv)}
+                      />
+                      {emailConfigured ? (
+                        <Button
+                          label="Resend"
+                          size="sm"
+                          variant="ghost"
+                          loading={busyKey === `invite.resend:${inv.id}`}
+                          onPress={() => {
+                            void onRunRawAction(
+                              { type: "invite.resend", id: inv.id },
+                              `invite.resend:${inv.id}`,
+                            ).catch(() => undefined);
+                          }}
+                        />
+                      ) : null}
+                      <Button
+                        label="Revoke"
+                        size="sm"
+                        variant="ghost"
+                        loading={busyKey === `invite.revoke:${inv.id}`}
+                        onPress={() => handleRevokeInvite(inv)}
+                      />
+                    </View>
+                  </View>
+                ))}
+              </SectionCard>
+            ) : null}
+
+            {joinedInvites.length > 0 ? (
+              <CollapsibleSection
+                title="Joined via invite"
+                countLabel={String(joinedInvites.length)}
+              >
+                {joinedInvites.map((inv) => (
+                  <View key={inv.id} style={styles.joinedRow}>
+                    <View style={styles.flexShrink}>
+                      <Text style={styles.breakdownName}>{inv.name || inv.email}</Text>
+                      {inv.name ? <Text style={styles.metaText}>{inv.email}</Text> : null}
+                    </View>
+                    <Badge label="Joined" tone="green" />
+                  </View>
+                ))}
+              </CollapsibleSection>
+            ) : null}
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </Modal>
+    </View>
   );
 });
 
 const makeStyles = (COLORS: ThemeColors) =>
   StyleSheet.create({
-    content: {
+    screenRoot: {
+      flex: 1,
+      backgroundColor: COLORS.bg,
+    },
+    sheetRoot: {
+      flex: 1,
+      backgroundColor: COLORS.bg,
+    },
+    sheetContent: {
       paddingHorizontal: 16,
       paddingTop: 14,
+      gap: 14,
+    },
+    pendingBannerRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      gap: 12,
+    },
+    pendingIconBox: {
+      width: 30,
+      height: 30,
+      borderRadius: 8,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    content: {
+      paddingHorizontal: 16,
+      paddingTop: 6,
       paddingBottom: 28,
       gap: 16,
     },
+    headerRow: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      justifyContent: "space-between",
+      gap: 12,
+    },
     headerBlock: {
+      flex: 1,
       gap: 3,
+    },
+    inviteCard: {
+      gap: 12,
+    },
+    inviteHeader: {
+      gap: 4,
+    },
+    errorText: {
+      fontSize: 13,
+      color: COLORS.redInk,
+      fontWeight: "500",
+    },
+    inviteListWrap: {
+      borderTopWidth: 1,
+      borderTopColor: COLORS.border,
+      paddingTop: 12,
+      gap: 8,
+    },
+    inviteRow: {
+      paddingTop: 10,
+      gap: 8,
+    },
+    inviteRowTop: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      justifyContent: "space-between",
+      gap: 10,
+    },
+    inviteName: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: COLORS.ink,
+    },
+    inviteActions: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+    },
+    joinedRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 10,
+      paddingVertical: 4,
     },
     title: {
       fontSize: 24,

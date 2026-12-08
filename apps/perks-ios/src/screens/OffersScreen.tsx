@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -8,16 +11,24 @@ import {
   Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Clipboard from "expo-clipboard";
 import { SwipeableOfferRow } from "../components/SwipeableOfferRow";
 import {
+  AppIcon,
   Badge,
   Button,
   CardSwatch,
   CollapsibleSection,
   FieldInput,
+  GlassSurface,
+  IconButton,
+  LargeTitleHeader,
+  ModalSheetHeader,
   NUM_STYLE,
   SectionCard,
+  useTabBarClearance,
+  useTheme,
   useThemedStyles,
   type ThemeColors,
 } from "../components/ui";
@@ -69,6 +80,7 @@ const OfferGroupCard = React.memo(function OfferGroupCard({
     optimistic: boolean,
   ) => void;
 }) {
+  const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const due = dueLabel(group.daysLeft);
 
@@ -121,11 +133,17 @@ const OfferGroupCard = React.memo(function OfferGroupCard({
               style={[styles.cardChip, added && styles.cardChipAdded]}
             >
               <CardSwatch style={item.cardStyle} />
+              <AppIcon
+                name={added ? "checkmark.circle.fill" : "plus.circle"}
+                size={13}
+                color={added ? colors.greenInk : colors.muted}
+                weight="semibold"
+                fallback={added ? "✓" : "+"}
+              />
               <Text
                 style={[styles.cardChipLabel, added && styles.cardChipLabelAdded]}
                 numberOfLines={1}
               >
-                {added ? "✓ " : "+ "}
                 {item.cardName}
               </Text>
             </Pressable>
@@ -178,7 +196,10 @@ export const OffersScreen = React.memo(function OffersScreen({
   onRefresh: () => void;
   onAction: (payload: MobileActionPayload, key: string) => Promise<void>;
 }) {
+  const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
+  const tabBarClearance = useTabBarClearance();
   const listRef = useRef<FlatList<MobileOfferGroup>>(null);
   const activeSwipeCountRef = useRef(0);
   const actionQueueRef = useRef<Promise<void>>(Promise.resolve());
@@ -403,124 +424,33 @@ export const OffersScreen = React.memo(function OffersScreen({
         initialNumToRender={8}
         maxToRenderPerBatch={8}
         windowSize={5}
-        contentContainerStyle={[styles.content, undoState && styles.contentWithToast]}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: tabBarClearance + (undoState ? 76 : 18) },
+        ]}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.primary}
+          />
+        }
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={styles.sectionStack}>
-            <View style={styles.headerRow}>
-              <View style={styles.flexShrink}>
-                <Text style={styles.title}>Offers</Text>
-                <Text style={[styles.subtitle, NUM_STYLE]}>
-                  {visibleStrong.length} worth a look · {formatCents(visibleStrongValueCents)}{" "}
-                  potential back
-                </Text>
-              </View>
-              <Button
-                label={showPaste ? "Close" : "Paste offers"}
-                size="sm"
-                variant={showPaste ? "secondary" : "primary"}
-                onPress={() => setShowPaste((v) => !v)}
-              />
-            </View>
-
-            {showPaste ? (
-              <SectionCard style={styles.pastePanel}>
-                <Text style={styles.smallLabel}>Which card are these offers from?</Text>
-                <View style={styles.cardChipRow}>
-                  <Pressable
-                    onPress={() => {
-                      setPasteCardId("");
-                      setAutoDetectedName(null);
-                    }}
-                    style={[styles.cardChip, pasteCardId === "" && styles.cardChipSelected]}
-                  >
-                    <Text style={styles.cardChipLabel}>Any card</Text>
-                  </Pressable>
-                  {openCards.map((c) => (
-                    <Pressable
-                      key={c.id}
-                      onPress={() => {
-                        setPasteCardId(c.id);
-                        setAutoDetectedName(null);
-                      }}
-                      style={[styles.cardChip, pasteCardId === c.id && styles.cardChipSelected]}
-                    >
-                      <CardSwatch style={c.style} />
-                      <Text style={styles.cardChipLabel} numberOfLines={1}>
-                        {c.name}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-
-                {autoDetectedName ? (
-                  <Text style={styles.autoDetectedText}>
-                    Auto-selected {autoDetectedName} from pasted text.
-                  </Text>
-                ) : null}
-
-                <View style={styles.rowGap}>
-                  <Button
-                    label="Paste from clipboard"
-                    size="sm"
-                    variant="secondary"
-                    onPress={() => void handleClipboardPaste()}
-                  />
-                </View>
-
-                <FieldInput
-                  label="Copied Amex / Chase offers page text"
-                  value={pasteText}
-                  onChangeText={handlePasteTextChange}
-                  multiline
-                  placeholder={"JetBlue\nSpend $250 or more, earn $50 back\nExpires 12/15/2026"}
+            <LargeTitleHeader
+              title="Offers"
+              eyebrow={`${visibleStrong.length} worth a look · ${formatCents(visibleStrongValueCents)}`}
+              right={
+                <IconButton
+                  icon="plus"
+                  label="Paste offers"
+                  tone="primary"
+                  onPress={() => setShowPaste(true)}
                 />
-
-                <Button
-                  label={
-                    selectedPasteCard ? `Save offers to ${selectedPasteCard.name}` : "Save offers"
-                  }
-                  loading={busyKey === "offers.paste"}
-                  disabled={!pasteText.trim()}
-                  onPress={() =>
-                    void onAction(
-                      {
-                        type: "offers.paste",
-                        cardId: pasteCardId || undefined,
-                        text: pasteText,
-                      },
-                      "offers.paste",
-                    ).then(() => {
-                      setPasteText("");
-                      setAutoDetectedName(null);
-                      setShowPaste(false);
-                    })
-                  }
-                />
-
-                {selectedPasteCard ? (
-                  <Button
-                    label={`Mark ${selectedPasteCard.name} checked (no new offers)`}
-                    variant="secondary"
-                    loading={busyKey === "offers.markChecked"}
-                    onPress={() =>
-                      void onAction(
-                        {
-                          type: "offers.markChecked",
-                          cardId: selectedPasteCard.id,
-                        },
-                        "offers.markChecked",
-                      ).then(() => {
-                        setPasteText("");
-                        setAutoDetectedName(null);
-                        setShowPaste(false);
-                      })
-                    }
-                  />
-                ) : null}
-              </SectionCard>
-            ) : null}
+              }
+            />
 
             <View style={styles.sortRow}>
               {(
@@ -750,32 +680,167 @@ export const OffersScreen = React.memo(function OffersScreen({
       />
 
       {undoState ? (
-        <View style={styles.undoToastWrap} pointerEvents="box-none">
-          <View style={styles.undoToast}>
-            <Text style={styles.undoToastText} numberOfLines={1}>
-              {undoState.label}
-            </Text>
-            <View style={styles.rowGap}>
-              <Pressable
-                accessibilityRole="button"
-                disabled={isRestoringUndo}
-                onPress={() => handleUndoRestore(undoState)}
-                style={({ pressed }) => [styles.undoActionBtn, pressed && styles.rowPressed]}
-              >
-                <Text style={styles.undoActionText}>{isRestoringUndo ? "Undoing…" : "Undo"}</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Dismiss undo notification"
-                onPress={() => setUndoState(null)}
-                style={({ pressed }) => [styles.undoCloseBtn, pressed && styles.rowPressed]}
-              >
-                <Text style={styles.undoCloseText}>✕</Text>
-              </Pressable>
-            </View>
+        <View
+          style={[styles.undoToastWrap, { bottom: tabBarClearance + 10 }]}
+          pointerEvents="box-none"
+        >
+          <View style={styles.undoToastShadow}>
+            <GlassSurface style={styles.undoToast} interactive>
+              <Text style={styles.undoToastText} numberOfLines={1}>
+                {undoState.label}
+              </Text>
+              <View style={styles.rowGap}>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={isRestoringUndo}
+                  onPress={() => handleUndoRestore(undoState)}
+                  style={({ pressed }) => [styles.undoActionBtn, pressed && styles.rowPressed]}
+                >
+                  <AppIcon
+                    name="arrow.uturn.backward"
+                    size={13}
+                    color={colors.primary}
+                    weight="bold"
+                    fallback="↺"
+                  />
+                  <Text style={styles.undoActionText}>{isRestoringUndo ? "Undoing…" : "Undo"}</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Dismiss undo notification"
+                  onPress={() => setUndoState(null)}
+                  style={({ pressed }) => [styles.undoCloseBtn, pressed && styles.rowPressed]}
+                >
+                  <AppIcon name="xmark" size={12} color={colors.muted} weight="bold" fallback="✕" />
+                </Pressable>
+              </View>
+            </GlassSurface>
           </View>
         </View>
       ) : null}
+
+      <Modal
+        visible={showPaste}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setShowPaste(false)}
+      >
+        <KeyboardAvoidingView
+          style={[styles.sheetRoot, { paddingTop: Platform.OS === "android" ? insets.top : 0 }]}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          <ModalSheetHeader
+            title="Paste Offers"
+            closeLabel="Cancel"
+            onClose={() => setShowPaste(false)}
+          />
+          <ScrollView
+            contentContainerStyle={[
+              styles.sheetContent,
+              { paddingBottom: Math.max(insets.bottom + 24, 32) },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <SectionCard style={styles.pastePanel}>
+              <Text style={styles.smallLabel}>Card</Text>
+              <View style={styles.cardChipRow}>
+                <Pressable
+                  onPress={() => {
+                    setPasteCardId("");
+                    setAutoDetectedName(null);
+                  }}
+                  style={[styles.cardChip, pasteCardId === "" && styles.cardChipSelected]}
+                >
+                  <Text style={styles.cardChipLabel}>Any card</Text>
+                </Pressable>
+                {openCards.map((c) => (
+                  <Pressable
+                    key={c.id}
+                    onPress={() => {
+                      setPasteCardId(c.id);
+                      setAutoDetectedName(null);
+                    }}
+                    style={[styles.cardChip, pasteCardId === c.id && styles.cardChipSelected]}
+                  >
+                    <CardSwatch style={c.style} />
+                    <Text style={styles.cardChipLabel} numberOfLines={1}>
+                      {c.name}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              {autoDetectedName ? (
+                <Text style={styles.autoDetectedText}>
+                  Auto-selected {autoDetectedName} from pasted text.
+                </Text>
+              ) : null}
+
+              <View style={styles.rowGap}>
+                <Button
+                  label="Paste from clipboard"
+                  size="sm"
+                  icon="doc.on.clipboard"
+                  variant="secondary"
+                  onPress={() => void handleClipboardPaste()}
+                />
+              </View>
+
+              <FieldInput
+                label="Amex / Chase offers text"
+                value={pasteText}
+                onChangeText={handlePasteTextChange}
+                multiline
+                placeholder={"JetBlue\nSpend $250 or more, earn $50 back\nExpires 12/15/2026"}
+              />
+
+              <Button
+                label={
+                  selectedPasteCard ? `Save offers to ${selectedPasteCard.name}` : "Save offers"
+                }
+                loading={busyKey === "offers.paste"}
+                disabled={!pasteText.trim()}
+                onPress={() =>
+                  void onAction(
+                    {
+                      type: "offers.paste",
+                      cardId: pasteCardId || undefined,
+                      text: pasteText,
+                    },
+                    "offers.paste",
+                  ).then(() => {
+                    setPasteText("");
+                    setAutoDetectedName(null);
+                    setShowPaste(false);
+                  })
+                }
+              />
+
+              {selectedPasteCard ? (
+                <Button
+                  label={`Mark ${selectedPasteCard.name} checked`}
+                  variant="secondary"
+                  loading={busyKey === "offers.markChecked"}
+                  onPress={() =>
+                    void onAction(
+                      {
+                        type: "offers.markChecked",
+                        cardId: selectedPasteCard.id,
+                      },
+                      "offers.markChecked",
+                    ).then(() => {
+                      setPasteText("");
+                      setAutoDetectedName(null);
+                      setShowPaste(false);
+                    })
+                  }
+                />
+              ) : null}
+            </SectionCard>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 });
@@ -790,9 +855,6 @@ const makeStyles = (COLORS: ThemeColors) =>
       paddingHorizontal: 16,
       paddingTop: 14,
       paddingBottom: 28,
-    },
-    contentWithToast: {
-      paddingBottom: 88,
     },
     sectionStack: {
       gap: 14,
@@ -811,10 +873,10 @@ const makeStyles = (COLORS: ThemeColors) =>
       flex: 1,
     },
     title: {
-      fontSize: 24,
+      fontSize: 26,
       fontWeight: "700",
       color: COLORS.ink,
-      letterSpacing: -0.3,
+      letterSpacing: -0.5,
     },
     subtitle: {
       fontSize: 13,
@@ -829,54 +891,55 @@ const makeStyles = (COLORS: ThemeColors) =>
       position: "absolute",
       left: 16,
       right: 16,
-      bottom: 12,
+      bottom: 92,
+      zIndex: 25,
+    },
+    undoToastShadow: {
+      borderRadius: 18,
+      shadowColor: COLORS.shadow,
+      shadowOpacity: COLORS.isDark ? 0.42 : 0.16,
+      shadowRadius: 18,
+      shadowOffset: { width: 0, height: 8 },
+      elevation: 8,
     },
     undoToast: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
       gap: 10,
-      backgroundColor: COLORS.heroBg,
-      borderRadius: 14,
-      paddingLeft: 14,
+      borderRadius: 18,
+      overflow: "hidden",
+      paddingLeft: 16,
       paddingRight: 8,
       paddingVertical: 8,
-      shadowColor: "#000000",
-      shadowOpacity: 0.22,
-      shadowRadius: 12,
-      shadowOffset: { width: 0, height: 4 },
-      elevation: 6,
     },
     undoToastText: {
-      fontSize: 13,
+      fontSize: 13.5,
       fontWeight: "600",
-      color: COLORS.heroInk,
+      color: COLORS.ink,
       flex: 1,
     },
     undoActionBtn: {
-      minHeight: 38,
+      minHeight: 36,
       paddingHorizontal: 12,
-      borderRadius: 9,
-      backgroundColor: COLORS.heroSurface,
+      borderRadius: 999,
+      backgroundColor: COLORS.primarySoft,
+      flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
+      gap: 5,
     },
     undoActionText: {
       fontSize: 13,
       fontWeight: "700",
-      color: COLORS.heroGold,
+      color: COLORS.primary,
     },
     undoCloseBtn: {
-      minWidth: 38,
-      minHeight: 38,
+      minWidth: 34,
+      minHeight: 34,
       alignItems: "center",
       justifyContent: "center",
-      borderRadius: 9,
-    },
-    undoCloseText: {
-      fontSize: 14,
-      fontWeight: "600",
-      color: COLORS.heroMuted,
+      borderRadius: 999,
     },
     rowGap: {
       flexDirection: "row",
@@ -897,26 +960,24 @@ const makeStyles = (COLORS: ThemeColors) =>
       gap: 6,
     },
     sortPill: {
-      minHeight: 36,
-      paddingHorizontal: 12,
-      paddingVertical: 7,
+      minHeight: 34,
+      paddingHorizontal: 13,
+      paddingVertical: 6,
       borderRadius: 999,
-      borderWidth: 1,
-      borderColor: COLORS.borderStrong,
       backgroundColor: COLORS.card,
       justifyContent: "center",
     },
     sortPillActive: {
       backgroundColor: COLORS.primary,
-      borderColor: COLORS.primary,
     },
     sortPillText: {
-      fontSize: 12,
-      fontWeight: "600",
+      fontSize: 13.5,
+      fontWeight: "500",
       color: COLORS.ink,
     },
     sortPillTextActive: {
       color: COLORS.primaryInk,
+      fontWeight: "600",
     },
     categoryScroll: {
       gap: 6,
@@ -924,46 +985,39 @@ const makeStyles = (COLORS: ThemeColors) =>
     },
     categoryPill: {
       minHeight: 32,
-      paddingHorizontal: 11,
+      paddingHorizontal: 12,
       paddingVertical: 5,
       borderRadius: 999,
-      borderWidth: 1,
-      borderColor: COLORS.border,
-      backgroundColor: COLORS.card,
+      backgroundColor: COLORS.subtle,
       justifyContent: "center",
     },
     categoryPillActive: {
-      borderColor: COLORS.primary,
-      backgroundColor: COLORS.subtle,
+      backgroundColor: COLORS.primarySoft,
     },
     categoryPillText: {
-      fontSize: 12,
-      fontWeight: "600",
+      fontSize: 13,
+      fontWeight: "500",
       color: COLORS.muted,
     },
     categoryPillTextActive: {
       color: COLORS.primary,
+      fontWeight: "600",
     },
     offerListCell: {
       backgroundColor: COLORS.card,
-      borderLeftWidth: 1,
-      borderRightWidth: 1,
-      borderColor: COLORS.border,
       overflow: "hidden",
     },
     offerListCellFirst: {
       marginTop: 14,
-      borderTopWidth: 1,
-      borderTopLeftRadius: 14,
-      borderTopRightRadius: 14,
+      borderTopLeftRadius: 16,
+      borderTopRightRadius: 16,
     },
     offerListCellLast: {
-      borderBottomWidth: 1,
-      borderBottomLeftRadius: 14,
-      borderBottomRightRadius: 14,
+      borderBottomLeftRadius: 16,
+      borderBottomRightRadius: 16,
     },
     offerCellContent: {
-      paddingHorizontal: 14,
+      paddingHorizontal: 16,
     },
     offerCellContentFirst: {
       paddingTop: 6,
@@ -972,11 +1026,20 @@ const makeStyles = (COLORS: ThemeColors) =>
       paddingBottom: 6,
     },
     weakOfferRow: {
-      marginHorizontal: -14,
+      marginHorizontal: -16,
     },
     rowDivider: {
-      borderTopWidth: 1,
-      borderTopColor: COLORS.border,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: COLORS.hairline,
+    },
+    sheetRoot: {
+      flex: 1,
+      backgroundColor: COLORS.bg,
+    },
+    sheetContent: {
+      paddingHorizontal: 16,
+      paddingTop: 14,
+      gap: 14,
     },
     offerBlock: {
       paddingVertical: 10,

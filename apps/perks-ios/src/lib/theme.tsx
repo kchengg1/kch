@@ -7,11 +7,17 @@ import { getCachedThemedStyles } from "./theme-cache";
 export type ThemeMode = StoredThemeMode;
 
 export type ThemeColors = {
+  isDark: boolean;
   bg: string;
   card: string;
   subtle: string;
   border: string;
   borderStrong: string;
+  hairline: string;
+  shadow: string;
+  glassTint: string;
+  glassFallbackBg: string;
+  glassBorder: string;
   ink: string;
   muted: string;
   faint: string;
@@ -22,6 +28,9 @@ export type ThemeColors = {
   accentSoft: string;
   heroBg: string;
   heroAccentBg: string;
+  heroGradStart: string;
+  heroGradMid: string;
+  heroGradEnd: string;
   heroSurface: string;
   heroInk: string;
   heroMuted: string;
@@ -40,74 +49,92 @@ export type ThemeColors = {
   redFill: string;
 };
 
-/** Sapphire Concierge — Light (Airy ceramic, deep sapphire navy, concierge teal & warm amber). */
+/** Apple HIG System Palette — Light (True iOS grouped canvas, borderless white cards, System Blue). */
 export const LIGHT_COLORS: ThemeColors = {
-  bg: "#f2f5fa",
-  card: "#ffffff",
-  subtle: "#e8eef7",
-  border: "#dce4f0",
-  borderStrong: "#c2d0e6",
-  ink: "#0f1f3d",
-  muted: "#506484",
-  faint: "#8697b2",
-  primary: "#1e3a8a",
-  primaryInk: "#f8faff",
-  primarySoft: "rgba(30, 58, 138, 0.10)",
-  accent: "#d97706",
-  accentSoft: "rgba(217, 119, 6, 0.12)",
-  heroBg: "#162d66",
-  heroAccentBg: "#1e3a8a",
-  heroSurface: "rgba(255, 255, 255, 0.13)",
-  heroInk: "#f8faff",
-  heroMuted: "rgba(248, 250, 255, 0.76)",
-  heroGold: "#fcd34d",
-  greenBg: "#ccfbf1",
-  greenBorder: "#99f6e4",
-  greenInk: "#115e59",
-  greenFill: "#0d9488",
-  amberBg: "#fef3c7",
-  amberBorder: "#fde68a",
-  amberInk: "#92400e",
-  amberFill: "#d97706",
-  redBg: "#ffe4e6",
-  redBorder: "#fecdd3",
-  redInk: "#9f1239",
-  redFill: "#e11d48",
+  isDark: false,
+  bg: "#F2F2F7",
+  card: "#FFFFFF",
+  subtle: "rgba(118, 118, 128, 0.12)",
+  border: "rgba(60, 60, 67, 0.08)",
+  borderStrong: "rgba(60, 60, 67, 0.18)",
+  hairline: "rgba(60, 60, 67, 0.16)",
+  shadow: "#000000",
+  glassTint: "rgba(255, 255, 255, 0.72)",
+  glassFallbackBg: "rgba(249, 249, 251, 0.92)",
+  glassBorder: "rgba(255, 255, 255, 0.78)",
+  ink: "#000000",
+  muted: "rgba(60, 60, 67, 0.62)",
+  faint: "rgba(60, 60, 67, 0.36)",
+  primary: "#007AFF",
+  primaryInk: "#FFFFFF",
+  primarySoft: "rgba(0, 122, 255, 0.12)",
+  accent: "#FF9500",
+  accentSoft: "rgba(255, 149, 0, 0.14)",
+  heroBg: "#1C1C1E",
+  heroAccentBg: "#007AFF",
+  heroGradStart: "#1C1C1E",
+  heroGradMid: "#2C2C2E",
+  heroGradEnd: "#1C1C1E",
+  heroSurface: "rgba(255, 255, 255, 0.14)",
+  heroInk: "#FFFFFF",
+  heroMuted: "rgba(235, 235, 245, 0.72)",
+  heroGold: "#FFD60A",
+  greenBg: "rgba(52, 199, 89, 0.14)",
+  greenBorder: "rgba(52, 199, 89, 0.28)",
+  greenInk: "#1B8A3A",
+  greenFill: "#34C759",
+  amberBg: "rgba(255, 149, 0, 0.14)",
+  amberBorder: "rgba(255, 149, 0, 0.28)",
+  amberInk: "#B25E00",
+  amberFill: "#FF9500",
+  redBg: "rgba(255, 59, 48, 0.12)",
+  redBorder: "rgba(255, 59, 48, 0.26)",
+  redInk: "#D70015",
+  redFill: "#FF3B30",
 };
 
-/** Sapphire Concierge — Dark (Midnight sapphire, elevated navy surfaces, luminous sky & teal). */
+/** Apple HIG System Palette — Dark (True OLED black canvas, #1C1C1E elevated cards, System Blue). */
 export const DARK_COLORS: ThemeColors = {
-  bg: "#0a1020",
-  card: "#111a30",
-  subtle: "#192542",
-  border: "#223154",
-  borderStrong: "#314573",
-  ink: "#f0f5ff",
-  muted: "#93a6cc",
-  faint: "#6276a0",
-  primary: "#60a5fa",
-  primaryInk: "#071226",
-  primarySoft: "rgba(96, 165, 250, 0.16)",
-  accent: "#fbbf24",
-  accentSoft: "rgba(251, 191, 36, 0.15)",
-  heroBg: "#13254d",
-  heroAccentBg: "#1b3670",
+  isDark: true,
+  bg: "#000000",
+  card: "#1C1C1E",
+  subtle: "rgba(118, 118, 128, 0.24)",
+  border: "rgba(255, 255, 255, 0.08)",
+  borderStrong: "rgba(255, 255, 255, 0.16)",
+  hairline: "rgba(84, 84, 88, 0.65)",
+  shadow: "#000000",
+  glassTint: "rgba(28, 28, 30, 0.72)",
+  glassFallbackBg: "rgba(28, 28, 30, 0.92)",
+  glassBorder: "rgba(255, 255, 255, 0.14)",
+  ink: "#FFFFFF",
+  muted: "rgba(235, 235, 245, 0.60)",
+  faint: "rgba(235, 235, 245, 0.34)",
+  primary: "#0A84FF",
+  primaryInk: "#FFFFFF",
+  primarySoft: "rgba(10, 132, 255, 0.20)",
+  accent: "#FF9F0A",
+  accentSoft: "rgba(255, 159, 10, 0.18)",
+  heroBg: "#1C1C1E",
+  heroAccentBg: "#0A84FF",
+  heroGradStart: "#1C1C1E",
+  heroGradMid: "#2C2C2E",
+  heroGradEnd: "#1C1C1E",
   heroSurface: "rgba(255, 255, 255, 0.10)",
-  heroInk: "#f0f5ff",
-  heroMuted: "rgba(240, 245, 255, 0.74)",
-  heroGold: "#fcd34d",
-  greenBg: "rgba(45, 212, 191, 0.15)",
-  greenBorder: "rgba(45, 212, 191, 0.34)",
-  greenInk: "#5eead4",
-  greenFill: "#2dd4bf",
-  amberBg: "rgba(251, 191, 36, 0.15)",
-  amberBorder: "rgba(251, 191, 36, 0.32)",
-  amberInk: "#fde68a",
-  amberFill: "#fbbf24",
-  redBg: "rgba(251, 113, 133, 0.16)",
-  redBorder: "rgba(251, 113, 133, 0.34)",
-  redInk: "#fda4af",
-  redFill: "#fb7185",
+  heroInk: "#FFFFFF",
+  heroMuted: "rgba(235, 235, 245, 0.68)",
+  heroGold: "#FFD60A",
+  greenBg: "rgba(48, 209, 88, 0.16)",
+  greenBorder: "rgba(48, 209, 88, 0.30)",
+  greenInk: "#30D158",
+  greenFill: "#30D158",
+  amberBg: "rgba(255, 159, 10, 0.16)",
+  amberBorder: "rgba(255, 159, 10, 0.30)",
+  amberInk: "#FFD60A",
+  amberFill: "#FF9F0A",
+  redBg: "rgba(255, 69, 58, 0.16)",
+  redBorder: "rgba(255, 69, 58, 0.30)",
+  redInk: "#FF6961",
+  redFill: "#FF453A",
 };
 
 export function isLightHex(hex: string): boolean {
