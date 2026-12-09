@@ -1,6 +1,134 @@
 {
   "releases": [
     {
+      "id": "2026-12-09-december-catalog-refresh",
+      "date": "2026-12-09",
+      "title": "December Catalog Refresh",
+      "summary": "Reviewed against current US card terms on Dec 2, 2026: earn and benefit updates for Amex Gold, Amex Business Platinum, Amex Business Gold, Chase Aeroplan, IHG Premier and Costco Anywhere Visa.",
+      "sourceLabel": "Issuer terms",
+      "sourceUrl": null,
+      "items": [
+        {
+          "id": "2026-12-09-december-catalog-refresh-amex-gold",
+          "cardKey": "amex-gold",
+          "cardName": "Amex Gold",
+          "changeType": "benefit_added",
+          "headline": "Hertz Five Star status and 5x prepaid hotels through Amex Travel",
+          "detail": "Adds Hertz Five Star status (enrollment required) and 5x on prepaid hotels booked through Amex Travel.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "American Express",
+              "url": "https://www.americanexpress.com/us/credit-cards/card/gold-card/28810/"
+            },
+            {
+              "title": "The Points Guy",
+              "url": "https://thepointsguy.com/news/american-express-gold-refresh-2026/"
+            },
+            {
+              "title": "NerdWallet",
+              "url": "https://www.nerdwallet.com/credit-cards/news/american-express-gold-card-unveils-new-and-updated-benefits"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-09-december-catalog-refresh-amex-business-platinum",
+          "cardKey": "amex-business-platinum",
+          "cardName": "Amex Business Platinum",
+          "changeType": "earn_changed",
+          "headline": "Shipping rises from 1.5x to 2x",
+          "detail": "2x on U.S. shipping providers, electronics, software and cloud, on up to $2 million a year.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "American Express",
+              "url": "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/compare-credit-cards/compare-american-express-membership-rewards-credit-cards/"
+            },
+            {
+              "title": "Frequent Miler",
+              "url": "https://frequentmiler.com/amex-business-platinum-changes-zo-workspace-memberhip-narrowed-wireless-credits-and-shipping-category/"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-09-december-catalog-refresh-amex-business-gold",
+          "cardKey": "amex-business-gold",
+          "cardName": "Amex Business Gold",
+          "changeType": "earn_changed",
+          "headline": "Flights leave the 4x categories; wireless joins",
+          "detail": "Flights are no longer a 4x top-two category (3x on flights and prepaid hotels through Amex Travel instead). U.S. wireless phone service is now a 4x category.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "AwardWallet",
+              "url": "https://awardwallet.com/news/amex-membership-rewards/amex-business-gold-bonus-category-changes/"
+            },
+            {
+              "title": "Upgraded Points",
+              "url": "https://upgradedpoints.com/news/amex-business-gold-merchant-changes/"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-09-december-catalog-refresh-chase-aeroplan",
+          "cardKey": "chase-aeroplan",
+          "cardName": "Chase Air Canada Aeroplan",
+          "changeType": "earn_changed",
+          "headline": "Adds 3x travel and 2x gas; dining and groceries drop to 2x in 2027",
+          "detail": "3x on travel and 2x on gas from the Sep 10, 2026 refresh. Dining and groceries drop from 3x to 2x on Jan 1, 2027.",
+          "effectiveOn": "2027-01-01",
+          "sources": [
+            {
+              "title": "The Points Guy",
+              "url": "https://thepointsguy.com/news/chase-aeroplan-card-refresh-september-2026"
+            },
+            {
+              "title": "Chase",
+              "url": "https://creditcards.chase.com/travel-credit-cards/aircanada/aeroplan"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-09-december-catalog-refresh-chase-ihg-premier",
+          "cardKey": "chase-ihg-premier",
+          "cardName": "IHG One Rewards Premier",
+          "changeType": "benefit_changed",
+          "headline": "Existing cardmembers keep Platinum through 2027; 5x groceries added",
+          "detail": "New cardmembers get Gold Elite; existing cardmembers keep Platinum through Dec 31, 2027. Adds 5x on groceries. Broad 5x travel and hotels end after Dec 31, 2026; from 2027 only flights booked directly and car rentals earn 5x.",
+          "effectiveOn": "2027-01-01",
+          "sources": [
+            {
+              "title": "The Points Guy",
+              "url": "https://thepointsguy.com/news/ihg-credit-card-refresh-2026/"
+            },
+            {
+              "title": "Frequent Miler",
+              "url": "https://frequentmiler.com/all-the-existing-ihg-credit-cards-have-been-refreshed-here-are-the-changes/"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-09-december-catalog-refresh-costco-citi",
+          "cardKey": "costco-citi",
+          "cardName": "Costco Anywhere Visa (Citi)",
+          "changeType": "earn_changed",
+          "headline": "Gas: 5% at Costco, 4% elsewhere",
+          "detail": "5% at Costco gas and 4% at other gas stations and EV charging, up to $7,000 a year combined.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Citi",
+              "url": "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-credit-card"
+            },
+            {
+              "title": "Costco",
+              "url": "https://www.costco.com/my-life-benefits-costco-anywhere-visa.html"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "2026-12-06-catalog-expansion-rotating",
       "date": "2026-12-06",
       "title": "8 Popular Rewards Cards Added & Live 5% Rotating Calendar",
