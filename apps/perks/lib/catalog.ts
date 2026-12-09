@@ -6,7 +6,7 @@ import type { Cadence } from "./periods";
  * edited, switched off or deleted. Issuers change benefits often: treat this
  * as a starting point and confirm against the card's own benefits page.
  */
-export const CATALOG_REVIEWED = "2026-11-16";
+export const CATALOG_REVIEWED = "2026-12-02";
 
 /**
  * Benefits a card no longer has, or that were renamed. Cards set up before the
@@ -371,6 +371,7 @@ export const CATALOG: CardTemplate[] = [
         notes:
           "Restaurants worldwide up to $50,000 a year; U.S. supermarkets up to $25,000 a year.",
       },
+      { name: "Hertz Five Star status", cadence: "perk", enroll: true },
     ],
   },
   {
@@ -960,7 +961,7 @@ export const CATALOG: CardTemplate[] = [
         name: "Gold Elite status and 4th award night free",
         cadence: "perk",
         notes:
-          "Status dropped from Platinum to Gold in October 2026. 15 elite night credits each January. From 2027 the fourth award night is free only after $5,000 of spend in the calendar year.",
+          "New cardmembers get Gold since October 2026; existing cardmembers keep Platinum through Dec 31, 2027, then move to Gold. 15 elite night credits each January. From 2027 the fourth award night is free only after $5,000 of spend in the calendar year.",
       },
     ],
   },
