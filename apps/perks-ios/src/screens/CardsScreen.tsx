@@ -111,7 +111,7 @@ const CompactCardRow = React.memo(function CompactCardRow({
       <CardSwatch style={card.style} size="md" />
       <View style={styles.compactBody}>
         <View style={styles.compactTopLine}>
-          <Text style={styles.compactName} numberOfLines={1}>
+          <Text style={[styles.compactName, styles.flexShrink]} numberOfLines={1}>
             {card.name}
           </Text>
           <Text style={[styles.compactAmount, NUM_STYLE]} numberOfLines={1}>
@@ -120,7 +120,7 @@ const CompactCardRow = React.memo(function CompactCardRow({
         </View>
 
         <View style={styles.compactSubLine}>
-          <Text style={[styles.compactSub, NUM_STYLE]} numberOfLines={1}>
+          <Text style={[styles.compactSub, styles.flexShrink, NUM_STYLE]} numberOfLines={1}>
             {card.closed
               ? `${card.issuer || "Card"} · Closed`
               : hasCredits
@@ -303,6 +303,13 @@ const WhichCardPane = React.memo(function WhichCardPane({
     () => buildCheatSheet(openCards, valueOf, rotatingOptions),
     [openCards, valueOf, rotatingOptions],
   );
+  const cheatRows = useMemo(() => {
+    const rows: [(typeof cheatSheet)[number], (typeof cheatSheet)[number] | null][] = [];
+    for (let i = 0; i < cheatSheet.length; i += 2) {
+      rows.push([cheatSheet[i]!, cheatSheet[i + 1] ?? null]);
+    }
+    return rows;
+  }, [cheatSheet]);
   const spendAnalysis = useMemo(
     () =>
       analyzeWalletSpend({
@@ -379,6 +386,7 @@ const WhichCardPane = React.memo(function WhichCardPane({
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
+            style={styles.catScrollView}
             contentContainerStyle={styles.catScroll}
           >
             {CATEGORIES.map((cat) => {
@@ -458,7 +466,7 @@ const WhichCardPane = React.memo(function WhichCardPane({
                           <Text style={styles.offerBannerTitle} numberOfLines={1}>
                             {card.name}
                           </Text>
-                          <Text style={styles.compactSub} numberOfLines={1}>
+                          <Text style={styles.compactSub} numberOfLines={2}>
                             5% on {info.description}
                           </Text>
                         </View>
@@ -494,40 +502,52 @@ const WhichCardPane = React.memo(function WhichCardPane({
               <View style={styles.sectionGroup}>
                 <SectionHeader title="Wallet cheat sheet" trailing="Tap a category" />
                 <View style={styles.cheatGrid}>
-                  {cheatSheet.map((item) => {
-                    const card = item.pick ? cardById.get(item.pick.cardId) : null;
-                    return (
-                      <ScalePressable
-                        key={item.category}
-                        haptic
-                        scaleTo={0.975}
-                        onPress={() => setQuery(item.label)}
-                        style={styles.cheatTile}
-                      >
-                        <View style={styles.cheatTileTop}>
-                          <Text style={styles.cheatCat} numberOfLines={1}>
-                            {item.shortLabel.toUpperCase()}
-                          </Text>
-                          {item.pick ? (
-                            <Text style={[styles.cheatPct, NUM_STYLE]}>
-                              ~{item.pick.returnPct}%
+                  {cheatRows.map(([left, right]) => (
+                    <View key={left.category} style={styles.cheatRow}>
+                      {[left, right].map((item, colIdx) => {
+                        if (!item) {
+                          return <View key={`spacer-${colIdx}`} style={styles.cheatTileSpacer} />;
+                        }
+                        const card = item.pick ? cardById.get(item.pick.cardId) : null;
+                        return (
+                          <ScalePressable
+                            key={item.category}
+                            haptic
+                            scaleTo={0.975}
+                            onPress={() => setQuery(item.label)}
+                            style={styles.cheatTile}
+                          >
+                            <View style={styles.cheatTileTop}>
+                              <Text style={styles.cheatCat} numberOfLines={1}>
+                                {item.shortLabel.toUpperCase()}
+                              </Text>
+                              {item.pick ? (
+                                <View style={styles.cheatPctPill}>
+                                  <Text style={[styles.cheatPct, NUM_STYLE]} numberOfLines={1}>
+                                    ~{item.pick.returnPct}%
+                                  </Text>
+                                </View>
+                              ) : null}
+                            </View>
+                            <Text style={styles.cheatCardName} numberOfLines={1}>
+                              {item.pick ? item.pick.cardName : "None"}
                             </Text>
-                          ) : null}
-                        </View>
-                        <View style={styles.cheatCardRow}>
-                          {card ? <CardSwatch style={card.style} size="sm" /> : null}
-                          <Text style={styles.cheatCardName} numberOfLines={1}>
-                            {item.pick ? item.pick.cardName : "None"}
-                          </Text>
-                        </View>
-                        <Text style={[styles.cheatRate, NUM_STYLE]} numberOfLines={1}>
-                          {item.pick
-                            ? `${Number(item.pick.x.toFixed(1))}x ${shortCurrency(item.pick.currency)}`
-                            : "No catalog card"}
-                        </Text>
-                      </ScalePressable>
-                    );
-                  })}
+                            <View style={styles.cheatCardRow}>
+                              {card ? <CardSwatch style={card.style} size="sm" /> : null}
+                              <Text
+                                style={[styles.cheatRate, styles.flexShrink, NUM_STYLE]}
+                                numberOfLines={1}
+                              >
+                                {item.pick
+                                  ? `${Number(item.pick.x.toFixed(1))}x ${shortCurrency(item.pick.currency)}`
+                                  : "No catalog card"}
+                              </Text>
+                            </View>
+                          </ScalePressable>
+                        );
+                      })}
+                    </View>
+                  ))}
                 </View>
               </View>
 
@@ -541,7 +561,7 @@ const WhichCardPane = React.memo(function WhichCardPane({
                 <SectionCard style={styles.optimizerCard}>
                   <View style={styles.optimizerTopRow}>
                     <View style={styles.flexShrink}>
-                      <Text style={styles.cheatCat}>PROJECTED ANNUAL REWARDS</Text>
+                      <Text style={styles.microLabel}>PROJECTED ANNUAL REWARDS</Text>
                       <Text style={[styles.optimizerTotal, NUM_STYLE]}>
                         ~{formatCents(spendAnalysis.annualRewardsCents)}/yr
                       </Text>
@@ -560,7 +580,7 @@ const WhichCardPane = React.memo(function WhichCardPane({
 
                   {spendAnalysis.recommendations.length > 0 ? (
                     <View style={styles.optimizerGapList}>
-                      <Text style={styles.cheatCat}>TOP WALLET UPGRADES</Text>
+                      <Text style={styles.microLabel}>TOP WALLET UPGRADES</Text>
                       {spendAnalysis.recommendations.map((r, idx) => {
                         const catEntry = catalogByKey.get(r.templateKey);
                         return (
@@ -1433,6 +1453,7 @@ const makeStyles = (COLORS: ThemeColors) =>
     },
     flexShrink: {
       flex: 1,
+      minWidth: 0,
     },
     sectionGroup: {
       gap: 0,
@@ -1462,7 +1483,6 @@ const makeStyles = (COLORS: ThemeColors) =>
       fontWeight: "600",
       color: COLORS.ink,
       letterSpacing: -0.25,
-      flex: 1,
     },
     compactAmount: {
       fontSize: 16,
@@ -1479,7 +1499,6 @@ const makeStyles = (COLORS: ThemeColors) =>
     compactSub: {
       fontSize: 13,
       color: COLORS.muted,
-      flex: 1,
     },
     compactStatus: {
       fontSize: 12.5,
@@ -1501,9 +1520,13 @@ const makeStyles = (COLORS: ThemeColors) =>
       fontWeight: "600",
       color: COLORS.ink,
     },
+    catScrollView: {
+      marginHorizontal: -16,
+    },
     catScroll: {
       flexDirection: "row",
-      gap: 7,
+      gap: 8,
+      paddingHorizontal: 16,
       paddingVertical: 2,
     },
     catChip: {
@@ -1570,17 +1593,22 @@ const makeStyles = (COLORS: ThemeColors) =>
       letterSpacing: -0.2,
     },
     cheatGrid: {
+      gap: 10,
+    },
+    cheatRow: {
       flexDirection: "row",
-      flexWrap: "wrap",
       gap: 10,
     },
     cheatTile: {
-      width: "48%",
-      flexGrow: 1,
+      flex: 1,
+      minWidth: 0,
       backgroundColor: COLORS.card,
       borderRadius: 16,
-      padding: 13,
+      padding: 14,
       gap: 8,
+    },
+    cheatTileSpacer: {
+      flex: 1,
     },
     cheatTileTop: {
       flexDirection: "row",
@@ -1588,15 +1616,29 @@ const makeStyles = (COLORS: ThemeColors) =>
       justifyContent: "space-between",
       gap: 6,
     },
+    microLabel: {
+      fontSize: 11,
+      fontWeight: "700",
+      letterSpacing: 0.5,
+      color: COLORS.muted,
+    },
     cheatCat: {
       fontSize: 11,
       fontWeight: "700",
       letterSpacing: 0.5,
       color: COLORS.muted,
       flex: 1,
+      minWidth: 0,
+    },
+    cheatPctPill: {
+      backgroundColor: COLORS.greenBg,
+      paddingHorizontal: 7,
+      paddingVertical: 2,
+      borderRadius: 999,
+      flexShrink: 0,
     },
     cheatPct: {
-      fontSize: 12.5,
+      fontSize: 12,
       fontWeight: "700",
       color: COLORS.greenInk,
     },
@@ -1609,8 +1651,7 @@ const makeStyles = (COLORS: ThemeColors) =>
       fontSize: 14.5,
       fontWeight: "600",
       color: COLORS.ink,
-      letterSpacing: -0.2,
-      flex: 1,
+      letterSpacing: -0.25,
     },
     cheatRate: {
       fontSize: 12,
