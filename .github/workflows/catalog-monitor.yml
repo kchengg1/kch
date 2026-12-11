@@ -47,6 +47,34 @@ jobs:
           node --experimental-strip-types apps/perks/scripts/catalog-monitor.mjs \
             --output-report /tmp/catalog-report.md
 
+      - name: Auto-publish news feed updates to default branch
+        id: news
+        if: steps.monitor.outputs.news_updated == 'true'
+        run: |
+          pnpm prettier --write apps/perks/data/catalog-news.json
+          if git diff --quiet apps/perks/data/catalog-news.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          pnpm --filter @kch/perks test -- lib/catalog-news.test.ts
+          DEFAULT_BRANCH="${{ github.event.repository.default_branch }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/perks/data/catalog-news.json
+          git commit -m "chore(perks): auto-update card news feed ($(date -u +%Y-%m-%d))"
+          # Stash any catalog.ts changes before rebasing onto default branch so only the news feed push lands cleanly.
+          STASHED=false
+          if ! git diff --quiet apps/perks/lib/catalog.ts; then
+            git stash push -m "catalog-ts-pending" -- apps/perks/lib/catalog.ts
+            STASHED=true
+          fi
+          git pull --rebase origin "$DEFAULT_BRANCH"
+          git push origin "HEAD:${DEFAULT_BRANCH}"
+          if [ "$STASHED" = "true" ]; then
+            git stash pop
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
       - name: Format and verify updated catalog
         id: verify
         if: steps.monitor.outputs.updated == 'true'

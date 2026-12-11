@@ -5,7 +5,7 @@ import { applyCatalogUpdatesAction } from "@/app/dashboard/actions";
 import { CardIcon } from "@/components/card-icon";
 import { CatalogNewsFeed } from "@/components/catalog-news-feed";
 import { CATALOG_REVIEWED } from "@/lib/catalog";
-import { buildCatalogNews } from "@/lib/catalog-news";
+import { buildCatalogNews, loadCatalogNewsReleases } from "@/lib/catalog-news";
 import { catalogUpdates, updateCount } from "@/lib/catalog-sync";
 import { loadPortfolio, today as getToday } from "@/lib/perks";
 import { formatDate } from "@/lib/periods";
@@ -16,7 +16,10 @@ export const metadata: Metadata = { title: "Card News" };
 export default async function NewsPage() {
   const { user } = await requireSession();
   const today = getToday();
-  const { cards, benefits } = await loadPortfolio(user.id);
+  const [{ cards, benefits }, newsReleases] = await Promise.all([
+    loadPortfolio(user.id),
+    loadCatalogNewsReleases(),
+  ]);
   const open = cards.filter((c) => !c.closed);
 
   const pendingUpdates = open
@@ -32,6 +35,7 @@ export default async function NewsPage() {
   const news = buildCatalogNews(
     cards,
     pendingUpdates.map((u) => u.card.id),
+    newsReleases,
   );
 
   return (

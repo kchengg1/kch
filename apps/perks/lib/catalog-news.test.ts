@@ -5,8 +5,13 @@ import {
   CATALOG_NEWS_RELEASES,
   CatalogNewsFeedSchema,
   buildCatalogNews,
+  buildReleaseFromDocPosts,
   buildReleaseFromFindings,
+  collectExistingSourceUrls,
+  loadCatalogNewsReleases,
+  mergeNewsRelease,
   prependNewsRelease,
+  resetCatalogNewsCacheForTests,
 } from "./catalog-news";
 
 describe("catalog-news.json integrity", () => {
@@ -168,5 +173,156 @@ describe("buildReleaseFromFindings & prependNewsRelease", () => {
       ],
     });
     expect(release).toBeNull();
+  });
+});
+
+describe("buildReleaseFromDocPosts & mergeNewsRelease", () => {
+  it("filters expired and non-card gift-card promos, links catalog cards, and deduplicates URLs", () => {
+    const existingUrls = collectExistingSourceUrls({ releases: CATALOG_NEWS_RELEASES });
+    const release = buildReleaseFromDocPosts({
+      date: "2026-12-11",
+      catalog: CATALOG,
+      existingUrls,
+      posts: [
+        {
+          title: "Stop&Shop/Giant: 3x Fuel Points on Mastercard Gift Cards",
+          link: "https://www.doctorofcredit.com/stop-shop-gc/",
+          content: "Buy Mastercard gift cards at Stop&Shop for 3x fuel points.",
+        },
+        {
+          title: "[Expired] Xfinity Rewards: $10 Amazon Book Voucher",
+          link: "https://www.doctorofcredit.com/xfinity-book/",
+          content: "Expired book voucher.",
+        },
+        {
+          title: "AmEx Offers: $5 off $25 Starbucks eGiftcard",
+          link: "https://www.doctorofcredit.com/amex-starbucks/",
+          content: "Check your AmEx Offers for $5 off $25 Starbucks.",
+        },
+        {
+          title: "Bilt Adds Lufthansa As 1:1 Transfer Partner",
+          link: "https://www.doctorofcredit.com/bilt-adds-lufthansa/?utm_source=rss",
+          content:
+            "Bilt has announced Lufthansa Group Miles & More as a 1:1 transfer partner. Transfers are live immediately.",
+        },
+        {
+          title:
+            "Southwest To Open 70,000 Square Foot Lounge In Denver International Airport (DEN)",
+          link: "https://www.doctorofcredit.com/southwest-denver-lounge/",
+          content:
+            "Southwest sent out a press release announcing the Southwest Icon Lounge in Denver Concourse C.",
+        },
+      ],
+    });
+
+    expect(release).not.toBeNull();
+    expect(release!.id).toBe("2026-12-11-doc-digest");
+    expect(release!.items).toHaveLength(2);
+
+    const biltItem = release!.items[0]!;
+    expect(biltItem.cardKey).toBe("bilt-mastercard");
+    expect(biltItem.changeType).toBe("benefit_added");
+    expect(biltItem.sources?.[0]?.url).toBe("https://www.doctorofcredit.com/bilt-adds-lufthansa");
+
+    const swItem = release!.items[1]!;
+    expect(swItem.cardKey).toBeNull();
+    expect(swItem.cardName).toBe("Southwest");
+    expect(swItem.changeType).toBe("benefit_added");
+
+    // Re-running with the same URLs produces null (no duplicates).
+    const afterMerge = mergeNewsRelease({ releases: CATALOG_NEWS_RELEASES }, release!);
+    const updatedUrls = collectExistingSourceUrls(afterMerge);
+    const repeat = buildReleaseFromDocPosts({
+      date: "2026-12-11",
+      catalog: CATALOG,
+      existingUrls: updatedUrls,
+      posts: [
+        {
+          title: "Bilt Adds Lufthansa As 1:1 Transfer Partner",
+          link: "https://www.doctorofcredit.com/bilt-adds-lufthansa/",
+          content: "Duplicate post.",
+        },
+      ],
+    });
+    expect(repeat).toBeNull();
+
+    // A second same-day release with a new post merges into the existing release rather than wiping morning items.
+    const afternoon = buildReleaseFromDocPosts({
+      date: "2026-12-11",
+      catalog: CATALOG,
+      existingUrls: updatedUrls,
+      posts: [
+        {
+          title: "Chase Sapphire Reserve Adds New Lounge Access Benefit",
+          link: "https://www.doctorofcredit.com/csr-new-lounge/",
+          content: "Chase Sapphire Reserve adds new airport lounge access starting next month.",
+        },
+      ],
+    });
+    expect(afternoon).not.toBeNull();
+    const combined = mergeNewsRelease(afterMerge, afternoon!);
+    const sameDay = combined.releases.find((r) => r.id === "2026-12-11-doc-digest")!;
+    expect(sameDay.items).toHaveLength(3);
+  });
+});
+
+describe("loadCatalogNewsReleases", () => {
+  it("loads and merges newer releases from GitHub and falls back safely on failure", async () => {
+    resetCatalogNewsCacheForTests();
+    const remoteRelease = {
+      id: "2027-02-01-remote-test",
+      date: "2027-02-01",
+      title: "Live GitHub Release",
+      summary: "Fetched directly from GitHub master.",
+      sourceLabel: "Doctor of Credit",
+      sourceUrl: "https://www.doctorofcredit.com/credit-cards/",
+      items: [
+        {
+          id: "2027-02-01-remote-item",
+          cardKey: "amex-platinum",
+          cardName: "Amex Platinum",
+          changeType: "note" as const,
+          headline: "Remote update landed on GitHub",
+          detail: "Automatically reflected without waiting for a rebuild.",
+          effectiveOn: null,
+          sources: [],
+        },
+      ],
+    };
+
+    const okFetch = (async () =>
+      new Response(JSON.stringify({ releases: [remoteRelease] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })) as typeof fetch;
+
+    const loaded = await loadCatalogNewsReleases({
+      fetchImpl: okFetch,
+      now: 1_000,
+    });
+    expect(loaded[0]!.id).toBe("2027-02-01-remote-test");
+    expect(loaded.length).toBe(CATALOG_NEWS_RELEASES.length + 1);
+
+    // Subsequent call within TTL returns cached result without calling fetch.
+    let called = false;
+    const shouldNotCall = (async () => {
+      called = true;
+      throw new Error("should not call");
+    }) as typeof fetch;
+    const cached = await loadCatalogNewsReleases({
+      fetchImpl: shouldNotCall,
+      now: 2_000,
+    });
+    expect(called).toBe(false);
+    expect(cached[0]!.id).toBe("2027-02-01-remote-test");
+
+    // Failed fetch with cold cache gracefully falls back to bundled releases.
+    resetCatalogNewsCacheForTests();
+    const failingFetch = (async () => new Response("bad", { status: 500 })) as typeof fetch;
+    const fallback = await loadCatalogNewsReleases({
+      fetchImpl: failingFetch,
+      now: 10_000,
+    });
+    expect(fallback).toEqual(CATALOG_NEWS_RELEASES);
   });
 });

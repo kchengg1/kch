@@ -27,7 +27,10 @@ import {
 } from "../lib/catalog-monitor.ts";
 import {
   CatalogNewsFeedSchema,
+  buildReleaseFromDocPosts,
   buildReleaseFromFindings,
+  collectExistingSourceUrls,
+  mergeNewsRelease,
   prependNewsRelease,
 } from "../lib/catalog-news-schema.ts";
 
@@ -52,6 +55,37 @@ function writeReport(report, reportPath) {
   }
 }
 
+function loadCurrentNewsFeed(newsPath) {
+  return CatalogNewsFeedSchema.parse(JSON.parse(readFileSync(newsPath, "utf8")));
+}
+
+function syncDigestNews({ newsPath, date, posts, dryRun }) {
+  const currentFeed = loadCurrentNewsFeed(newsPath);
+  const existingUrls = collectExistingSourceUrls(currentFeed);
+  const digestRelease = buildReleaseFromDocPosts({
+    date,
+    posts,
+    catalog: CATALOG,
+    existingUrls,
+  });
+  if (!digestRelease) {
+    console.log("No new credit-card news items to add to catalog-news.json.");
+    return false;
+  }
+  if (dryRun) {
+    console.log(
+      `Dry run: would add ${digestRelease.items.length} item(s) to apps/perks/data/catalog-news.json.`,
+    );
+    return false;
+  }
+  const nextFeed = mergeNewsRelease(currentFeed, digestRelease);
+  writeFileSync(newsPath, `${JSON.stringify(nextFeed, null, 2)}\n`, "utf8");
+  console.log(
+    `Updated apps/perks/data/catalog-news.json with ${digestRelease.items.length} new item(s).`,
+  );
+  return true;
+}
+
 async function main() {
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
   const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
@@ -59,6 +93,7 @@ async function main() {
   const sinceDate = getArg("--since")?.trim() || process.env.SINCE_DATE?.trim() || CATALOG_REVIEWED;
   const reportPath = getArg("--output-report")?.trim();
   const todayIsoDate = new Date().toISOString().slice(0, 10);
+  const newsPath = resolve(import.meta.dirname, "../data/catalog-news.json");
 
   const mode = geminiKey ? "gemini" : "digest";
   console.log(
@@ -80,7 +115,14 @@ async function main() {
     });
     console.log("\n" + report + "\n");
     writeReport(report, reportPath);
+    const newsUpdated = syncDigestNews({
+      newsPath,
+      date: todayIsoDate,
+      posts: relevantPosts,
+      dryRun,
+    });
     setGithubOutput("updated", "false");
+    setGithubOutput("news_updated", newsUpdated ? "true" : "false");
     setGithubOutput("issue_needed", relevantPosts.length > 0 && !dryRun ? "true" : "false");
     return;
   }
@@ -106,11 +148,18 @@ async function main() {
 
   const actionable = hasActionableFindings(evaluation);
   if (!actionable || dryRun) {
+    const newsUpdated = syncDigestNews({
+      newsPath,
+      date: todayIsoDate,
+      posts: relevantPosts,
+      dryRun,
+    });
     setGithubOutput("updated", "false");
+    setGithubOutput("news_updated", newsUpdated ? "true" : "false");
     console.log(
       dryRun
         ? "Dry run enabled; skipping catalog.ts modification."
-        : "No actionable catalog updates required.",
+        : "No actionable catalog.ts updates required.",
     );
     return;
   }
@@ -129,20 +178,22 @@ async function main() {
 
   writeFileSync(catalogPath, updatedSource, "utf8");
 
+  let newsUpdated = false;
   const newsRelease = buildReleaseFromFindings({
     date: todayIsoDate,
     summary: evaluation.summary,
     findings: evaluation.findings,
   });
   if (newsRelease) {
-    const newsPath = resolve(import.meta.dirname, "../data/catalog-news.json");
-    const currentFeed = CatalogNewsFeedSchema.parse(JSON.parse(readFileSync(newsPath, "utf8")));
+    const currentFeed = loadCurrentNewsFeed(newsPath);
     const nextFeed = prependNewsRelease(currentFeed, newsRelease);
     writeFileSync(newsPath, `${JSON.stringify(nextFeed, null, 2)}\n`, "utf8");
+    newsUpdated = true;
     console.log("Updated apps/perks/data/catalog-news.json.");
   }
 
   setGithubOutput("updated", "true");
+  setGithubOutput("news_updated", newsUpdated ? "true" : "false");
   console.log("Updated apps/perks/lib/catalog.ts.");
 }
 

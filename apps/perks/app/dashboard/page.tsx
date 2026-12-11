@@ -6,7 +6,7 @@ import { CardIcon } from "@/components/card-icon";
 import { CreditRow, dueLabel } from "@/components/credit-row";
 import { LatestNewsCard } from "@/components/latest-news-card";
 import { Meter } from "@/components/meter";
-import { buildCatalogNews } from "@/lib/catalog-news";
+import { buildCatalogNews, loadCatalogNewsReleases } from "@/lib/catalog-news";
 import { catalogUpdates, updateCount } from "@/lib/catalog-sync";
 import { cardStyle } from "@/lib/card-style";
 import { buildCertificateList } from "@/lib/certificates";
@@ -64,6 +64,7 @@ export default async function DashboardPage() {
     points,
     certificates,
     retentionOffers,
+    newsReleases,
   ] = await Promise.all([
     loadPortfolio(user.id),
     listOffers(user.id),
@@ -72,6 +73,7 @@ export default async function DashboardPage() {
     listPoints(user.id),
     listCertificates(user.id),
     listRetentionOffers(user.id),
+    loadCatalogNewsReleases(),
   ]);
   const shareable = shareableCards(cards, referrals, user.id);
   const sharedAny = referrals.some((r) => r.userId === user.id);
@@ -231,7 +233,7 @@ export default async function DashboardPage() {
         ) > 0,
     )
     .map((c) => c.id);
-  const news = buildCatalogNews(cards, pendingSyncCardIds);
+  const news = buildCatalogNews(cards, pendingSyncCardIds, newsReleases);
 
   return (
     <div className="space-y-6">

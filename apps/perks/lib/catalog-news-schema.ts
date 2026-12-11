@@ -170,3 +170,257 @@ export function prependNewsRelease(
     .slice(0, maxReleases);
   return { releases: combined };
 }
+
+/**
+ * Like `prependNewsRelease`, but if a release with the same `id` already exists
+ * (e.g. a second automated run on the same date), merges new items into it instead
+ * of discarding earlier items from that day.
+ */
+export function mergeNewsRelease(
+  feed: CatalogNewsFeedRecord,
+  release: CatalogNewsReleaseRecord,
+  maxReleases = 30,
+): CatalogNewsFeedRecord {
+  const validatedRelease = CatalogNewsReleaseSchema.parse(release);
+  const existing = feed.releases.find((r) => r.id === validatedRelease.id);
+  if (!existing) {
+    return prependNewsRelease(feed, validatedRelease, maxReleases);
+  }
+  const existingIds = new Set(existing.items.map((i) => i.id));
+  const mergedItems = [
+    ...validatedRelease.items.filter((i) => !existingIds.has(i.id)),
+    ...existing.items,
+  ];
+  const merged: CatalogNewsReleaseRecord = CatalogNewsReleaseSchema.parse({
+    ...validatedRelease,
+    items: mergedItems,
+  });
+  return prependNewsRelease(feed, merged, maxReleases);
+}
+
+/** Normalize a source URL for deduplication across automated daily runs. */
+export function canonicalNewsUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    for (const key of [...parsed.searchParams.keys()]) {
+      if (key.startsWith("utm_") || key === "fbclid" || key === "gclid") {
+        parsed.searchParams.delete(key);
+      }
+    }
+    const pathname = parsed.pathname.replace(/\/+$/, "") || "/";
+    return `${parsed.origin}${pathname}${parsed.search}`;
+  } catch {
+    return url.trim().replace(/\/+$/, "");
+  }
+}
+
+/** Collect all canonical source URLs already present in a catalog news feed. */
+export function collectExistingSourceUrls(feed: CatalogNewsFeedRecord): Set<string> {
+  const urls = new Set<string>();
+  for (const release of feed.releases) {
+    for (const item of release.items) {
+      for (const source of item.sources ?? []) {
+        urls.add(canonicalNewsUrl(source.url));
+      }
+    }
+  }
+  return urls;
+}
+
+export type DocNewsPostLike = {
+  title: string;
+  link: string;
+  categories?: string[];
+  content: string;
+};
+
+export type CatalogCardMatcher = {
+  key: string;
+  name: string;
+  issuer: string;
+  match: RegExp;
+};
+
+const EXPIRED_TITLE_RE = /(\[|\()\s*(expired|dead)\s*(\]|\))/i;
+const NOISE_TITLE_RE =
+  /\b(gift\s*card|egiftcard|fuel\s*points|xfinity\s*rewards|t-?mobile\s*tuesday|checking\s*bonus|savings\s*account|brokerage\s*bonus|bank\s*bonus|cash\s*app|venmo|paypal\s*promo|shopping\s*portal|amex\s*offers?|chase\s*offers?|citi\s*merchant\s*offers?)\b/i;
+
+const ISSUER_FALLBACKS: readonly { pattern: RegExp; label: string }[] = [
+  { pattern: /\b(american express|amex)\b/i, label: "American Express" },
+  { pattern: /\bchase\b/i, label: "Chase" },
+  { pattern: /\bcapital one\b/i, label: "Capital One" },
+  { pattern: /\bciti\b/i, label: "Citi" },
+  { pattern: /\bbilt\b/i, label: "Bilt" },
+  { pattern: /\bdiscover\b/i, label: "Discover" },
+  { pattern: /\bsouthwest\b/i, label: "Southwest" },
+  { pattern: /\bdelta\b/i, label: "Delta" },
+  { pattern: /\bunited\b/i, label: "United" },
+  { pattern: /\bamerican airlines\b/i, label: "American Airlines" },
+  { pattern: /\bhyatt\b/i, label: "World of Hyatt" },
+  { pattern: /\bhilton\b/i, label: "Hilton Honors" },
+  { pattern: /\bmarriott\b/i, label: "Marriott Bonvoy" },
+  { pattern: /\bbank of america\b|\bbofa\b/i, label: "Bank of America" },
+  { pattern: /\bwells fargo\b/i, label: "Wells Fargo" },
+  { pattern: /\bbarclays\b/i, label: "Barclays" },
+  { pattern: /\bu\.?s\.?\s*bank\b/i, label: "U.S. Bank" },
+];
+
+function inferChangeType(title: string, content: string): CatalogNewsChangeType {
+  const text = `${title}\n${content.slice(0, 400)}`.toLowerCase();
+  if (/\bannual fee\b/.test(text) && /\b(increase|rising|hike|raises|from \$|to \$)\b/.test(text)) {
+    return "fee";
+  }
+  if (
+    /\b(retir|discontinu|ending|removes?|losing|drops?|eliminat|no longer)\b/.test(
+      title.toLowerCase(),
+    )
+  ) {
+    return "benefit_retired";
+  }
+  if (
+    /\b(new card|launches? .* card|announces? .* card|coming soon .* card)\b/.test(
+      title.toLowerCase(),
+    )
+  ) {
+    return "new_card";
+  }
+  if (
+    /\b(earn|multiplier|\dx\b|5%\s*rotating|bonus categor|quarterly categor)\b/.test(
+      title.toLowerCase(),
+    )
+  ) {
+    return "earn_changed";
+  }
+  if (
+    /\b(adds?|adding|new transfer partner|1:1 transfer|opens? .* lounge|new .* lounge|new .* credit|new .* benefit)\b/.test(
+      title.toLowerCase(),
+    )
+  ) {
+    return "benefit_added";
+  }
+  if (/\b(refresh|revamp|devaluat|nerf|chang|updat)\b/.test(title.toLowerCase())) {
+    return "benefit_changed";
+  }
+  return "note";
+}
+
+function summarizePostDetail(content: string, fallbackTitle: string): string {
+  const cleaned = content
+    .replace(/\s+/g, " ")
+    .replace(/^update\s+\d+\/\d+\/\d+:\s*/i, "")
+    .trim();
+  if (!cleaned) return fallbackTitle.trim();
+  const sentences = cleaned.split(/(?<=[.!?])\s+/).filter(Boolean);
+  let detail = sentences.slice(0, 2).join(" ");
+  if (detail.length > 220) {
+    detail = `${detail.slice(0, 217).trimEnd()}...`;
+  }
+  return detail || fallbackTitle.trim();
+}
+
+function matchPostCard(
+  post: DocNewsPostLike,
+  catalog: readonly CatalogCardMatcher[],
+): { cardKey: string | null; cardName: string; matchedCatalog: boolean } {
+  const titleLower = post.title.toLowerCase();
+  const bodyLower = `${post.title}\n${post.content.slice(0, 600)}`.toLowerCase();
+
+  // Prefer matching against title first so multi-card mentions pick the primary subject.
+  for (const card of catalog) {
+    if (card.match.test(post.title) || titleLower.includes(card.name.toLowerCase())) {
+      return { cardKey: card.key, cardName: card.name, matchedCatalog: true };
+    }
+  }
+  for (const card of catalog) {
+    if (card.match.test(bodyLower) || bodyLower.includes(card.name.toLowerCase())) {
+      return { cardKey: card.key, cardName: card.name, matchedCatalog: true };
+    }
+  }
+  for (const issuer of ISSUER_FALLBACKS) {
+    if (issuer.pattern.test(post.title) || issuer.pattern.test(bodyLower)) {
+      return { cardKey: null, cardName: issuer.label, matchedCatalog: false };
+    }
+  }
+  return { cardKey: null, cardName: "Credit Cards", matchedCatalog: false };
+}
+
+/**
+ * Convert filtered Doctor of Credit RSS posts into a structured news release
+ * (used automatically in zero-key digest mode or when no `catalog.ts` edit is needed).
+ * Skips expired posts, non-card gift-card promos, and URLs already in the feed.
+ */
+export function buildReleaseFromDocPosts(params: {
+  date: string;
+  posts: readonly DocNewsPostLike[];
+  catalog: readonly CatalogCardMatcher[];
+  existingUrls?: ReadonlySet<string>;
+  maxItems?: number;
+}): CatalogNewsReleaseRecord | null {
+  const existing = params.existingUrls ?? new Set<string>();
+  const seenUrls = new Set<string>();
+  const usedIds = new Set<string>();
+  const items: CatalogNewsItemRecord[] = [];
+  const limit = params.maxItems ?? 8;
+
+  for (const post of params.posts) {
+    if (items.length >= limit) break;
+    const title = post.title.replace(/\s+/g, " ").trim();
+    if (!title || EXPIRED_TITLE_RE.test(title)) continue;
+
+    let validUrl: string;
+    try {
+      const parsed = new URL(post.link);
+      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") continue;
+      validUrl = canonicalNewsUrl(parsed.toString());
+    } catch {
+      continue;
+    }
+
+    if (existing.has(validUrl) || seenUrls.has(validUrl)) continue;
+
+    const match = matchPostCard(post, params.catalog);
+    if (NOISE_TITLE_RE.test(title) && !match.matchedCatalog) continue;
+
+    seenUrls.add(validUrl);
+    const baseId = `${params.date}-doc-${slugify(match.cardKey ?? match.cardName)}-${slugify(title).slice(0, 24)}`;
+    let id = baseId;
+    let suffix = 2;
+    while (usedIds.has(id)) {
+      id = `${baseId}-${suffix}`;
+      suffix += 1;
+    }
+    usedIds.add(id);
+
+    const headline = title.length <= 110 ? title : `${title.slice(0, 107).trimEnd()}...`;
+    items.push({
+      id,
+      cardKey: match.cardKey,
+      cardName: match.cardName,
+      changeType: inferChangeType(title, post.content),
+      headline,
+      detail: summarizePostDetail(post.content, headline),
+      effectiveOn: null,
+      sources: [{ title: "Doctor of Credit", url: validUrl }],
+    });
+  }
+
+  if (items.length === 0) return null;
+
+  const summary =
+    items.length === 1
+      ? items[0]!.headline
+      : `${items.length} new credit card updates from Doctor of Credit, including ${items
+          .slice(0, 2)
+          .map((i) => i.headline)
+          .join(" and ")}.`;
+
+  return CatalogNewsReleaseSchema.parse({
+    id: `${params.date}-doc-digest`,
+    date: params.date,
+    title: "Doctor of Credit Daily Digest",
+    summary,
+    sourceLabel: "Doctor of Credit",
+    sourceUrl: "https://www.doctorofcredit.com/credit-cards/",
+    items,
+  });
+}
