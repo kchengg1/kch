@@ -178,9 +178,11 @@ describe("buildReleaseFromFindings & prependNewsRelease", () => {
 
 describe("buildReleaseFromDocPosts & mergeNewsRelease", () => {
   it("filters expired and non-card gift-card promos, links catalog cards, and deduplicates URLs", () => {
-    const existingUrls = collectExistingSourceUrls({ releases: CATALOG_NEWS_RELEASES });
+    const testDate = "2099-05-01";
+    const baseFeed = { releases: [] };
+    const existingUrls = collectExistingSourceUrls(baseFeed);
     const release = buildReleaseFromDocPosts({
-      date: "2026-12-11",
+      date: testDate,
       catalog: CATALOG,
       existingUrls,
       posts: [
@@ -216,7 +218,7 @@ describe("buildReleaseFromDocPosts & mergeNewsRelease", () => {
     });
 
     expect(release).not.toBeNull();
-    expect(release!.id).toBe("2026-12-11-doc-digest");
+    expect(release!.id).toBe(`${testDate}-doc-digest`);
     expect(release!.items).toHaveLength(2);
 
     const biltItem = release!.items[0]!;
@@ -230,10 +232,10 @@ describe("buildReleaseFromDocPosts & mergeNewsRelease", () => {
     expect(swItem.changeType).toBe("benefit_added");
 
     // Re-running with the same URLs produces null (no duplicates).
-    const afterMerge = mergeNewsRelease({ releases: CATALOG_NEWS_RELEASES }, release!);
+    const afterMerge = mergeNewsRelease(baseFeed, release!);
     const updatedUrls = collectExistingSourceUrls(afterMerge);
     const repeat = buildReleaseFromDocPosts({
-      date: "2026-12-11",
+      date: testDate,
       catalog: CATALOG,
       existingUrls: updatedUrls,
       posts: [
@@ -248,7 +250,7 @@ describe("buildReleaseFromDocPosts & mergeNewsRelease", () => {
 
     // A second same-day release with a new post merges into the existing release rather than wiping morning items.
     const afternoon = buildReleaseFromDocPosts({
-      date: "2026-12-11",
+      date: testDate,
       catalog: CATALOG,
       existingUrls: updatedUrls,
       posts: [
@@ -261,7 +263,7 @@ describe("buildReleaseFromDocPosts & mergeNewsRelease", () => {
     });
     expect(afternoon).not.toBeNull();
     const combined = mergeNewsRelease(afterMerge, afternoon!);
-    const sameDay = combined.releases.find((r) => r.id === "2026-12-11-doc-digest")!;
+    const sameDay = combined.releases.find((r) => r.id === `${testDate}-doc-digest`)!;
     expect(sameDay.items).toHaveLength(3);
   });
 });
