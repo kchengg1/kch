@@ -3,6 +3,7 @@ import { getLastActiveAt, recordActivity } from "@kch/auth/server";
 import { isEmailConfigured } from "@kch/email";
 import { appConfig } from "@/app.config";
 import { auth } from "./auth";
+import { loadCatalogNewsReleases } from "./catalog-news";
 import { normalizeTestflightUrl } from "./invites";
 import { buildMobileBootstrap, type MobileBootstrap } from "./mobile-api";
 import {
@@ -56,6 +57,7 @@ export async function loadMobileBootstrap(user: MobileUser): Promise<MobileBoots
     groupOffers,
     groupCards,
     lastActiveAt,
+    newsReleases,
   ] = await Promise.all([
     loadPortfolio(user.id),
     listOffers(user.id),
@@ -70,6 +72,7 @@ export async function loadMobileBootstrap(user: MobileUser): Promise<MobileBoots
     listEveryonesOffers(),
     loadGroupCards(),
     getLastActiveAt(user.id),
+    loadCatalogNewsReleases(),
   ]);
 
   await ensureSpendTargets(user.id, portfolio.cards);
@@ -103,6 +106,7 @@ export async function loadMobileBootstrap(user: MobileUser): Promise<MobileBoots
     appUrl: appConfig.url,
     groupOffers,
     groupCards,
+    newsReleases,
     dateOf,
   });
 }

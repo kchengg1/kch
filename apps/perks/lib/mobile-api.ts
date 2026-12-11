@@ -29,7 +29,7 @@ import type {
 import bonusData from "../data/signup-bonuses.json";
 import { cardStyle } from "./card-style";
 import { CATALOG, CATALOG_REVIEWED, getTemplate, onStatement } from "./catalog";
-import { buildCatalogNews } from "./catalog-news";
+import { buildCatalogNews, type CatalogNewsReleaseRecord } from "./catalog-news";
 import { catalogUpdates, updateCount } from "./catalog-sync";
 import { buildCertificateList, type CertificateInput } from "./certificates";
 import { checkEligibility, fiveTwentyFour } from "./eligibility";
@@ -267,6 +267,7 @@ export type MobileBootstrapInput = {
   appUrl?: string;
   groupOffers?: MobileGroupOffersInput;
   groupCards?: MobileGroupCardsInput;
+  newsReleases?: CatalogNewsReleaseRecord[];
   dateOf?: (at: Date) => string;
 };
 
@@ -909,6 +910,7 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
   const news = buildCatalogNews(
     cards,
     catalogUpdateCards.map((c) => c.cardId),
+    input.newsReleases,
   );
   const certCardMap = new Map(
     mobileCards.map((c) => [c.id, { id: c.id, name: c.name, style: c.style }]),
