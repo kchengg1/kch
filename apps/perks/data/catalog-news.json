@@ -1,6 +1,76 @@
 {
   "releases": [
     {
+      "id": "2026-12-11-doc-digest",
+      "date": "2026-12-11",
+      "title": "Doctor of Credit Daily Digest",
+      "summary": "4 new credit card updates from Doctor of Credit, including (Update) American Express Business Platinum 300,000 Points Signup Bonus and Chase Sapphire Reserve Business: 200k Point Sign Up Bonus & $795 Annual Fee.",
+      "sourceLabel": "Doctor of Credit",
+      "sourceUrl": "https://www.doctorofcredit.com/credit-cards/",
+      "items": [
+        {
+          "id": "2026-12-11-doc-american-express-update-american-express-",
+          "cardKey": null,
+          "cardName": "American Express",
+          "changeType": "note",
+          "headline": "(Update) American Express Business Platinum 300,000 Points Signup Bonus",
+          "detail": "More people targeted for up to 300,000 at this link. Update 11/17/26: The public link still shows ‘up to 300,000’.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/targeted-american-express-business-platinum-300000-points-signup-bonus"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-11-doc-chase-sapphire-reserve-chase-sapphire-reserve-b",
+          "cardKey": "chase-sapphire-reserve",
+          "cardName": "Chase Sapphire Reserve",
+          "changeType": "fee",
+          "headline": "Chase Sapphire Reserve Business: 200k Point Sign Up Bonus & $795 Annual Fee",
+          "detail": "200,000 bonus has returned. Reminder that The Edit credit increases to $1,000 next year as well.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/chase-sapphire-reserve-business-200k-point-sign-up-bonus-795-annual-fee"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-11-doc-costco-citi-citi-costco-credit-card-",
+          "cardKey": "costco-citi",
+          "cardName": "Costco Anywhere Visa (Citi)",
+          "changeType": "note",
+          "headline": "Citi Costco Credit Card $75 Signup Bonus",
+          "detail": "Offer is back through 1/5/27 (ht mrcredit) The Offer Direct Link to offer Costco credit card from Citi is offering a signup bonus of $75 after you spend $1,500 (anywhere) within the first three months. Valid 10/3 – 10...",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/citi-costco-credit-card-75-signup-bonus"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-11-doc-bank-of-america-ymmv-bank-of-america-bus",
+          "cardKey": null,
+          "cardName": "Bank of America",
+          "changeType": "note",
+          "headline": "(YMMV) Bank of America Business Cards $1,000 Signup Bonus With $10,000 Spend",
+          "detail": "There’s a report on this showing again with $1,000 signup bonus after $10,000 spend on various BofA business cards. This targeted offer can be found as a banner ad when logged into your BofA account.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/bank-of-america-business-advantage-unlimited-cash-rewards-1000-signup-bonus-with-10000-spend"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "2026-12-09-december-catalog-refresh",
       "date": "2026-12-09",
       "title": "December Catalog Refresh",
