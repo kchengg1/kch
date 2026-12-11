@@ -181,6 +181,8 @@ export function GlassSurface({
   );
 }
 
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
 /** Spring-scaled Pressable for tactile Apple-native tap physics on the UI thread. */
 export function ScalePressable({
   children,
@@ -213,7 +215,7 @@ export function ScalePressable({
   };
 
   return (
-    <Pressable
+    <AnimatedPressable
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
       disabled={disabled}
@@ -226,9 +228,10 @@ export function ScalePressable({
         if (haptic) tapHaptic();
         onPress?.();
       }}
+      style={[style, { transform: [{ scale }] }]}
     >
-      <Animated.View style={[style, { transform: [{ scale }] }]}>{children}</Animated.View>
-    </Pressable>
+      {children}
+    </AnimatedPressable>
   );
 }
 
@@ -523,7 +526,7 @@ export function Button({
   };
 
   return (
-    <Pressable
+    <AnimatedPressable
       accessibilityRole="button"
       disabled={isDisabled}
       onPressIn={() => {
@@ -535,48 +538,45 @@ export function Button({
         tapHaptic();
         onPress();
       }}
+      style={[
+        styles.buttonBase,
+        size === "sm" ? styles.buttonSm : styles.buttonMd,
+        variant === "primary" && styles.buttonPrimary,
+        variant === "secondary" && styles.buttonSecondary,
+        variant === "ghost" && styles.buttonGhost,
+        variant === "danger" && styles.buttonDanger,
+        isDisabled && styles.buttonDisabled,
+        { transform: [{ scale }] },
+        style,
+      ]}
     >
-      <Animated.View
-        style={[
-          styles.buttonBase,
-          size === "sm" ? styles.buttonSm : styles.buttonMd,
-          variant === "primary" && styles.buttonPrimary,
-          variant === "secondary" && styles.buttonSecondary,
-          variant === "ghost" && styles.buttonGhost,
-          variant === "danger" && styles.buttonDanger,
-          isDisabled && styles.buttonDisabled,
-          { transform: [{ scale }] },
-          style,
-        ]}
-      >
-        {loading ? (
-          <ActivityIndicator size="small" color={textColor} />
-        ) : (
-          <>
-            {icon ? (
-              <AppIcon
-                name={icon}
-                size={size === "sm" ? 13 : 15}
-                color={textColor}
-                weight="semibold"
-              />
-            ) : null}
-            <Text
-              style={[
-                styles.buttonText,
-                size === "sm" && styles.buttonTextSm,
-                variant === "primary" && styles.buttonTextPrimary,
-                variant === "secondary" && styles.buttonTextSecondary,
-                variant === "ghost" && styles.buttonTextGhost,
-                variant === "danger" && styles.buttonTextDanger,
-              ]}
-            >
-              {label}
-            </Text>
-          </>
-        )}
-      </Animated.View>
-    </Pressable>
+      {loading ? (
+        <ActivityIndicator size="small" color={textColor} />
+      ) : (
+        <>
+          {icon ? (
+            <AppIcon
+              name={icon}
+              size={size === "sm" ? 13 : 15}
+              color={textColor}
+              weight="semibold"
+            />
+          ) : null}
+          <Text
+            style={[
+              styles.buttonText,
+              size === "sm" && styles.buttonTextSm,
+              variant === "primary" && styles.buttonTextPrimary,
+              variant === "secondary" && styles.buttonTextSecondary,
+              variant === "ghost" && styles.buttonTextGhost,
+              variant === "danger" && styles.buttonTextDanger,
+            ]}
+          >
+            {label}
+          </Text>
+        </>
+      )}
+    </AnimatedPressable>
   );
 }
 
