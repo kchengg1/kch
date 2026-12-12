@@ -38,6 +38,14 @@ import { successHaptic, tapHaptic } from "../lib/haptics";
 import { detectCardFromOffersText } from "../lib/offer-card-detect";
 import type { MobileActionPayload, MobileCard, StructuredOfferInput } from "../types";
 
+function isAmexCard(c: MobileCard): boolean {
+  return (
+    Boolean(c.templateKey && c.templateKey.startsWith("amex-")) ||
+    /american express|amex/i.test(c.issuer) ||
+    /\bamex\b|american express/i.test(c.name)
+  );
+}
+
 export function AmexSyncModal({
   visible,
   today,
@@ -68,22 +76,16 @@ export function AmexSyncModal({
   const capturedOffersRef = useRef<StructuredOfferInput[]>([]);
   const syncedCardIdsRef = useRef<Set<string>>(new Set());
 
-  // Put American Express cards first in the picker for fast selection.
-  const orderedCards = useMemo(() => {
+  // Only show/select American Express cards in Amex Sync (fall back to all open cards only if none exist).
+  const amexCards = useMemo(() => {
     const open = cards.filter((c) => !c.closed);
-    return [...open].sort(
-      (a, b) =>
-        Number(/american express|amex/i.test(b.issuer) || /amex/i.test(b.name)) -
-          Number(/american express|amex/i.test(a.issuer) || /amex/i.test(a.name)) ||
-        a.name.localeCompare(b.name),
-    );
+    return open.filter(isAmexCard).sort((a, b) => a.name.localeCompare(b.name));
   }, [cards]);
 
-  const amexCards = useMemo(
-    () =>
-      orderedCards.filter((c) => /american express|amex/i.test(c.issuer) || /amex/i.test(c.name)),
-    [orderedCards],
-  );
+  const orderedCards = useMemo(() => {
+    if (amexCards.length > 0) return amexCards;
+    return cards.filter((c) => !c.closed).sort((a, b) => a.name.localeCompare(b.name));
+  }, [amexCards, cards]);
 
   const defaultCardId = useMemo(() => {
     if (initialCardId && orderedCards.some((c) => c.id === initialCardId)) {
@@ -156,11 +158,8 @@ export function AmexSyncModal({
   const availableCount = keptOffers.length - addedCount;
 
   const nextUnsyncedCard = useCallback(
-    (alreadySynced: Set<string>) =>
-      amexCards.find((c) => !alreadySynced.has(c.id)) ??
-      orderedCards.find((c) => !alreadySynced.has(c.id)) ??
-      null,
-    [amexCards, orderedCards],
+    (alreadySynced: Set<string>) => orderedCards.find((c) => !alreadySynced.has(c.id)) ?? null,
+    [orderedCards],
   );
 
   const triggerManualScan = useCallback(() => {
@@ -720,10 +719,56 @@ export function AmexSyncModal({
                       : pageKind === "dashboard"
                         ? "Tap another card above, then tap Offers page to pull its offers."
                         : syncedCardIds.size > 0
-                          ? "Tap Switch card to pick another Amex card, or Scan page if you already switched."
-                          : "Scroll or switch cards to load offers, or tap Scan page.")}
+                          ? "Tap Switch card to pick another Amex card, or Scan if you already switched."
+                          : "Scroll down to load offers, or tap Scan.")}
                 </Text>
               </View>
+
+              {fallbackRawText ? (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.cardStrip}
+                >
+                  {orderedCards.map((c) => {
+                    const active = selectedCardId === c.id;
+                    const synced = syncedCardIds.has(c.id);
+                    return (
+                      <Pressable
+                        key={c.id}
+                        onPress={() => {
+                          tapHaptic();
+                          manualCardLockRef.current = true;
+                          setSelectedCardId(c.id);
+                          setAutoMatchedCardName(null);
+                        }}
+                        style={[
+                          styles.cardChip,
+                          synced && !active && styles.cardChipSynced,
+                          active && styles.cardChipActive,
+                        ]}
+                      >
+                        <CardSwatch style={c.style} />
+                        {synced ? (
+                          <AppIcon
+                            name="checkmark.circle.fill"
+                            size={13}
+                            color={colors.greenInk}
+                            weight="semibold"
+                            fallback="✓"
+                          />
+                        ) : null}
+                        <Text
+                          style={[styles.cardChipText, active && styles.cardChipTextActive]}
+                          numberOfLines={1}
+                        >
+                          {c.name}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              ) : null}
 
               <View style={styles.idleButtons}>
                 {pageKind === "offers" || syncedCardIds.size > 0 ? (
@@ -732,7 +777,9 @@ export function AmexSyncModal({
                     size="sm"
                     icon="creditcard"
                     variant={
-                      syncedCardIds.size > 0 && pageKind === "offers" ? "primary" : "secondary"
+                      syncedCardIds.size > 0 && pageKind === "offers" && !fallbackRawText
+                        ? "primary"
+                        : "secondary"
                     }
                     onPress={handleSwitchCard}
                   />

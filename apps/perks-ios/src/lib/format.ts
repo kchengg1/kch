@@ -184,3 +184,18 @@ export function normalizeServerUrl(raw: string): string | null {
   if (!/^https?:\/\/[^\s/]+/i.test(trimmed)) return null;
   return trimmed;
 }
+
+/**
+ * Shortens verbose issuer card names for tight offer chips where the card
+ * swatch already conveys the issuer (e.g. "Amex Blue Business Plus" -> "Blue Biz Plus").
+ */
+export function compactCardLabel(name: string): string {
+  const cleaned = name
+    .replace(/[®™℠]/g, "")
+    .replace(/^(the\s+)?(american express|amex|chase|capital one|citi)\s+/i, "")
+    .replace(/\s+(credit\s+)?card$/i, "")
+    .replace(/\bbusiness\b/gi, "Biz")
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned || name.trim();
+}

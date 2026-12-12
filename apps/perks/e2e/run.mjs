@@ -568,9 +568,9 @@ check(
   (await page.locator("li", { hasText: "Amex PRG" }).first().innerText()).includes("updated today"),
 );
 check(
-  "a card never pasted is flagged",
+  "a card never synced is flagged",
   (await page.locator("li", { hasText: "Chase Sapphire Reserve" }).first().innerText()).includes(
-    "never pasted",
+    "never synced",
   ),
 );
 await page.goto(`${BASE}/dashboard`);

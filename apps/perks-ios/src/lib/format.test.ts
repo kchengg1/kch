@@ -4,6 +4,7 @@ import {
   CADENCE_OPTIONS,
   centsToInputDollars,
   checkRedemptionClient,
+  compactCardLabel,
   dueLabel,
   formatCents,
   formatCpp,
@@ -172,5 +173,12 @@ describe("which card ranking", async () => {
     expect(picks[0]?.cardName).toBe("Amex Gold");
     expect(picks[0]?.x).toBe(4);
     expect(picks[0]?.returnPct).toBe(8);
+  });
+
+  it("compacts verbose card names for offer pills", () => {
+    expect(compactCardLabel("Amex Blue Business Plus")).toBe("Blue Biz Plus");
+    expect(compactCardLabel("American Express® Business Gold Card")).toBe("Biz Gold");
+    expect(compactCardLabel("Amex Platinum")).toBe("Platinum");
+    expect(compactCardLabel("Chase Sapphire Reserve")).toBe("Sapphire Reserve");
   });
 });
