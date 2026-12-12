@@ -11,6 +11,14 @@ export type Cadence =
 
 export type OfferStatus = "available" | "added" | "used" | "dismissed";
 
+export type StructuredOfferInput = {
+  merchant: string;
+  details: string;
+  valueCents?: number | null;
+  expiresOn?: string | null;
+  added?: boolean;
+};
+
 export type OfferCategory =
   "travel" | "dining" | "shopping" | "entertainment" | "health" | "home" | "services" | "other";
 
@@ -721,6 +729,13 @@ export type MobileActionPayload =
   | { type: "bonus.setSpent"; cardId: string; spent: string }
   | { type: "bonus.markReceived"; cardId: string }
   | { type: "offers.paste"; cardId?: string; text: string }
+  | {
+      type: "offers.syncStructured";
+      cardId?: string;
+      cardHint?: string;
+      offers: StructuredOfferInput[];
+      source?: "amex-webview" | "amex-json" | "manual";
+    }
   | { type: "offers.markChecked"; cardId: string }
   | { type: "offers.setStatus"; id: string; status: OfferStatus }
   | { type: "offers.setGroupStatus"; ids: string[]; status: "used" | "dismissed" }

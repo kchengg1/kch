@@ -128,7 +128,7 @@ export function OfferPaste({
         )}
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="paste">Pasted offers page</Label>
+        <Label htmlFor="paste">Pasted offers page or Amex JSON</Label>
         <textarea
           id="paste"
           value={text}
@@ -145,7 +145,9 @@ export function OfferPaste({
             }
           }}
           rows={7}
-          placeholder={"lululemon\nSpend $150 or more, get $30 back\nExpires 12/15/2026"}
+          placeholder={
+            "lululemon\nSpend $150 or more, get $30 back\nExpires 12/15/2026\n\n(or paste Amex ReadCardAccountOffersList.v1 JSON)"
+          }
           className={`${field} py-2 font-mono text-xs`}
         />
       </div>

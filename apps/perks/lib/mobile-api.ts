@@ -25,6 +25,7 @@ import type {
   RedemptionCheck,
   RuleResult,
   StatementPreviewPayload,
+  StructuredOfferInput,
 } from "@kch/perks-types";
 import bonusData from "../data/signup-bonuses.json";
 import { cardStyle } from "./card-style";
@@ -99,6 +100,7 @@ export type {
   MobileUsageChip,
   OfferStatus,
   StatementPreviewPayload,
+  StructuredOfferInput,
 };
 
 /** Credits ending within this window sit in the main list on Overview. */
@@ -1078,6 +1080,19 @@ export type MobileAction =
   | { type: "bonus.setSpent"; cardId: string; spentCents: number }
   | { type: "bonus.markReceived"; cardId: string }
   | { type: "offers.paste"; cardId: string | null; text: string }
+  | {
+      type: "offers.syncStructured";
+      cardId: string | null;
+      cardHint: string;
+      offers: {
+        merchant: string;
+        details: string;
+        valueCents: number | null;
+        expiresOn: string | null;
+        added: boolean;
+      }[];
+      source: "amex-webview" | "amex-json" | "manual";
+    }
   | { type: "offers.markChecked"; cardId: string }
   | { type: "offers.setStatus"; id: string; status: OfferStatus }
   | { type: "offers.setGroupStatus"; ids: string[]; status: "used" | "dismissed" }
@@ -1422,6 +1437,36 @@ export function parseMobileAction(raw: unknown): { action: MobileAction } | { er
       const text = typeof body.text === "string" ? body.text.trim() : "";
       if (!text) return { error: "Paste the offers text first." };
       return { action: { type, cardId, text } };
+    }
+    case "offers.syncStructured": {
+      const cardId = str(body.cardId) || null;
+      const cardHint = str(body.cardHint).slice(0, 200);
+      const rawSource = str(body.source);
+      const source =
+        rawSource === "amex-webview" || rawSource === "amex-json" ? rawSource : "manual";
+      if (!Array.isArray(body.offers) || body.offers.length === 0) {
+        return { error: "No offers found to sync." };
+      }
+      const offers = body.offers
+        .slice(0, 300)
+        .map((item) => {
+          const r = (item ?? {}) as Record<string, unknown>;
+          const merchant = str(r.merchant).slice(0, 120);
+          const details = str(r.details).slice(0, 300);
+          const rawExpiry = str(r.expiresOn);
+          const expiresOn = rawExpiry ? parseSheetDate(rawExpiry) : null;
+          const valueCents =
+            typeof r.valueCents === "number" && Number.isInteger(r.valueCents) && r.valueCents >= 0
+              ? r.valueCents
+              : null;
+          const added = Boolean(r.added);
+          return { merchant, details, valueCents, expiresOn, added };
+        })
+        .filter((o) => o.merchant.length > 0);
+      if (offers.length === 0) {
+        return { error: "No valid offers found to sync." };
+      }
+      return { action: { type, cardId, cardHint, offers, source } };
     }
     case "offers.markChecked": {
       const cardId = str(body.cardId);

@@ -409,9 +409,10 @@ export default async function OffersPage({
       <Card id="add-offers" className="max-w-3xl scroll-mt-20">
         <CardTitle>Add offers</CardTitle>
         <CardDescription className="mt-1">
-          Amex and Chase do not let apps read your offers, so bring them in by copy and paste. Open
-          the offers page for one card, select the whole page (Ctrl/Cmd + A), copy, and paste below.
-          Offers you already saved are skipped, so pasting the same page again is safe.
+          Open the offers page for one card, select the whole page (Ctrl/Cmd + A), copy, and paste
+          below — or paste a raw Amex Offers JSON response (ReadCardAccountOffersList.v1). On the
+          Perks mobile app, use Sync Amex in the Offers tab to pull offers directly in-app. Offers
+          you already saved are skipped, and newly enrolled offers upgrade automatically to added.
         </CardDescription>
         <div className="mt-4">
           <OfferPaste
