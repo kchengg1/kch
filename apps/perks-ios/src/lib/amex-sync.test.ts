@@ -372,6 +372,40 @@ describe("Chase offers & points balance extraction", () => {
     ).toEqual([{ program: "Chase Ultimate Rewards", balance: 145200, source: "json" }]);
   });
 
+  it("decodes HTML entities and filters out Amex cross-sell ads without deals or expiry", () => {
+    const payload = {
+      offers: [
+        {
+          name: "American Express&#174; Savings",
+          short_description:
+            "Help meet your savings goals faster with an American Express&#174; High Yield Savings Account.",
+          status: "ELIGIBLE",
+        },
+        {
+          name: "Travel More Confidently",
+          short_description:
+            "Help protect your trip. With American Express&#174; Travel Insurance.",
+          status: "ELIGIBLE",
+        },
+        {
+          name: "Nordstrom &amp; Nordstrom Rack",
+          short_description: "Spend $100 or more, earn $20 back",
+          expiry_date: "2026-12-31",
+          status: "ELIGIBLE",
+        },
+      ],
+    };
+    expect(parseAmexOffersPayload(payload, TODAY)).toEqual([
+      {
+        merchant: "Nordstrom & Nordstrom Rack",
+        details: "Spend $100 or more, earn $20 back",
+        valueCents: 2000,
+        expiresOn: "2026-12-31",
+        added: false,
+      },
+    ]);
+  });
+
   it("parses points_json bridge messages", () => {
     const raw = JSON.stringify({
       kind: "points_json",

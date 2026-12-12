@@ -212,6 +212,32 @@ function firstString(obj: Record<string, unknown>, keys: string[]): string {
   return "";
 }
 
+const DEAL_RE =
+  /(\bspend \$|\bget \$|\bearn |\$\s?\d[\d,.]* (back|off|cash back|statement credit)|\d+(?:\.\d+)?% (cash )?back|\d+x\b|points? per|membership rewards|statement credit|cash back)/i;
+
+/** Decode HTML entities Amex embeds in JSON titles/descriptions (e.g. `&#174;`, `&amp;`). */
+export function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&#(\d+);/g, (_, dec) => {
+      const code = Number(dec);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : "";
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
+      const code = parseInt(hex, 16);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : "";
+    })
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;|&#39;|&rsquo;|&lsquo;/gi, "'")
+    .replace(/&ndash;|&mdash;/gi, "-")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&reg;/gi, "®")
+    .replace(/&trade;/gi, "™")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function parseOfferRecord(
   item: unknown,
   today: string,
@@ -230,37 +256,37 @@ function parseOfferRecord(
     return null;
   }
 
-  const merchant = firstString(r, [
-    "name",
-    "merchant",
-    "merchant_name",
-    "merchantName",
-    "merchantDisplayName",
-    "offerDisplayName",
-    "title",
-    "short_name",
-    "shortName",
-    "brand",
-  ])
-    .replace(/\s+/g, " ")
-    .slice(0, 120);
+  const merchant = decodeHtmlEntities(
+    firstString(r, [
+      "name",
+      "merchant",
+      "merchant_name",
+      "merchantName",
+      "merchantDisplayName",
+      "offerDisplayName",
+      "title",
+      "short_name",
+      "shortName",
+      "brand",
+    ]),
+  ).slice(0, 120);
   if (!merchant) return null;
 
-  let details = firstString(r, [
-    "short_description",
-    "shortDescription",
-    "details",
-    "description",
-    "offer_description",
-    "offerDescription",
-    "offerText",
-    "rewardText",
-    "subtitle",
-    "long_description",
-    "longDescription",
-  ])
-    .replace(/\s+/g, " ")
-    .slice(0, 300);
+  let details = decodeHtmlEntities(
+    firstString(r, [
+      "short_description",
+      "shortDescription",
+      "details",
+      "description",
+      "offer_description",
+      "offerDescription",
+      "offerText",
+      "rewardText",
+      "subtitle",
+      "long_description",
+      "longDescription",
+    ]),
+  ).slice(0, 300);
 
   if (!details) {
     const pct = typeof r.percentBack === "number" ? r.percentBack : null;
@@ -307,6 +333,12 @@ function parseOfferRecord(
       : details
         ? extractRewardCents(details)
         : null;
+
+  // Filter out issuer cross-sell ads (e.g. Amex High Yield Savings, Travel Insurance)
+  // that carry neither an expiry date nor real spend/earn deal terms.
+  if (!added && !expiresOn && valueCents === null && !DEAL_RE.test(details)) {
+    return null;
+  }
 
   return { merchant, details, valueCents, expiresOn, added };
 }
