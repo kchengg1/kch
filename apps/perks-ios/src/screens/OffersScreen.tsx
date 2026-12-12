@@ -33,6 +33,7 @@ import {
   type ThemeColors,
 } from "../components/ui";
 import {
+  compactCardLabel,
   dueLabel,
   formatCents,
   formatDate,
@@ -86,6 +87,51 @@ const OfferGroupCard = React.memo(function OfferGroupCard({
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const due = dueLabel(group.daysLeft);
+  const [cardsExpanded, setCardsExpanded] = useState(false);
+  const hasMultipleCards = group.items.length >= 3;
+  const addedCount = group.items.filter((i) => i.status === "added").length;
+
+  const renderCardChips = () => (
+    <View style={styles.offerCardChipRow}>
+      {group.items.map((item) => {
+        const added = item.status === "added";
+        const key = `offer.status:${item.id}`;
+        return (
+          <Pressable
+            key={item.id}
+            disabled={busyKey === key}
+            onPress={() => {
+              tapHaptic();
+              void onAction(
+                {
+                  type: "offers.setStatus",
+                  id: item.id,
+                  status: added ? "available" : "added",
+                },
+                key,
+              );
+            }}
+            style={[styles.offerCardChip, added && styles.cardChipAdded]}
+          >
+            <CardSwatch style={item.cardStyle} />
+            <AppIcon
+              name={added ? "checkmark.circle.fill" : "plus.circle"}
+              size={12}
+              color={added ? colors.greenInk : colors.muted}
+              weight="semibold"
+              fallback={added ? "✓" : "+"}
+            />
+            <Text
+              style={[styles.offerCardChipLabel, added && styles.cardChipLabelAdded]}
+              numberOfLines={1}
+            >
+              {compactCardLabel(item.cardName)}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
 
   return (
     <View style={styles.offerBlock}>
@@ -114,45 +160,55 @@ const OfferGroupCard = React.memo(function OfferGroupCard({
         ) : null}
       </View>
 
-      <View style={styles.cardChipRow}>
-        {group.items.map((item) => {
-          const added = item.status === "added";
-          const key = `offer.status:${item.id}`;
-          return (
-            <Pressable
-              key={item.id}
-              disabled={busyKey === key}
-              onPress={() => {
-                tapHaptic();
-                void onAction(
-                  {
-                    type: "offers.setStatus",
-                    id: item.id,
-                    status: added ? "available" : "added",
-                  },
-                  key,
-                );
-              }}
-              style={[styles.cardChip, added && styles.cardChipAdded]}
+      {hasMultipleCards ? (
+        <View style={styles.compactCardsWrap}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              cardsExpanded
+                ? `Hide ${group.items.length} cards`
+                : `Show ${group.items.length} cards with this offer`
+            }
+            onPress={() => {
+              tapHaptic();
+              setCardsExpanded((v) => !v);
+            }}
+            style={({ pressed }) => [
+              styles.cardStackPill,
+              addedCount > 0 && styles.cardChipAdded,
+              pressed && styles.rowPressed,
+            ]}
+          >
+            <View style={styles.swatchStack}>
+              {group.items.slice(0, 4).map((item, idx) => (
+                <View
+                  key={item.id}
+                  style={[styles.swatchStackItem, idx > 0 && styles.swatchStackOverlap]}
+                >
+                  <CardSwatch style={item.cardStyle} />
+                </View>
+              ))}
+            </View>
+            <Text
+              style={[styles.cardStackLabel, addedCount > 0 && styles.cardChipLabelAdded]}
+              numberOfLines={1}
             >
-              <CardSwatch style={item.cardStyle} />
-              <AppIcon
-                name={added ? "checkmark.circle.fill" : "plus.circle"}
-                size={13}
-                color={added ? colors.greenInk : colors.muted}
-                weight="semibold"
-                fallback={added ? "✓" : "+"}
-              />
-              <Text
-                style={[styles.cardChipLabel, added && styles.cardChipLabelAdded]}
-                numberOfLines={1}
-              >
-                {item.cardName}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+              {group.items.length} cards
+              {addedCount > 0 ? ` · ${addedCount} added` : ""}
+            </Text>
+            <AppIcon
+              name={cardsExpanded ? "chevron.up" : "chevron.down"}
+              size={11}
+              color={addedCount > 0 ? colors.greenInk : colors.muted}
+              weight="semibold"
+              fallback={cardsExpanded ? "▴" : "▾"}
+            />
+          </Pressable>
+          {cardsExpanded ? renderCardChips() : null}
+        </View>
+      ) : (
+        renderCardChips()
+      )}
 
       <View style={styles.actionRow}>
         <Button
@@ -523,7 +579,7 @@ export const OffersScreen = React.memo(function OffersScreen({
                     >
                       <CardSwatch style={check.cardStyle} />
                       <Text style={styles.cardSyncName} numberOfLines={1}>
-                        {check.cardName}
+                        {compactCardLabel(check.cardName)}
                       </Text>
                       <View style={styles.cardSyncStatusRow}>
                         {!check.stale ? (
@@ -1367,6 +1423,62 @@ const makeStyles = (COLORS: ThemeColors) =>
     },
     cardChipLabelAdded: {
       color: COLORS.greenInk,
+    },
+    compactCardsWrap: {
+      gap: 6,
+      alignItems: "flex-start",
+    },
+    offerCardChipRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 5,
+    },
+    offerCardChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      minHeight: 28,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: COLORS.borderStrong,
+      backgroundColor: COLORS.card,
+    },
+    offerCardChipLabel: {
+      fontSize: 11.5,
+      fontWeight: "600",
+      color: COLORS.ink,
+      maxWidth: 135,
+    },
+    cardStackPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      minHeight: 30,
+      paddingHorizontal: 9,
+      paddingVertical: 4,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: COLORS.borderStrong,
+      backgroundColor: COLORS.subtle,
+    },
+    swatchStack: {
+      flexDirection: "row",
+      alignItems: "center",
+    },
+    swatchStackItem: {
+      borderRadius: 4,
+      borderWidth: 1.5,
+      borderColor: COLORS.card,
+    },
+    swatchStackOverlap: {
+      marginLeft: -7,
+    },
+    cardStackLabel: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: COLORS.ink,
     },
     actionRow: {
       flexDirection: "row",
