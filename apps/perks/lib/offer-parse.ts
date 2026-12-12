@@ -105,6 +105,28 @@ function firstString(obj: Record<string, unknown>, keys: string[]): string {
   return "";
 }
 
+function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&#(\d+);/g, (_, dec) => {
+      const code = Number(dec);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : "";
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
+      const code = parseInt(hex, 16);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : "";
+    })
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;|&#39;|&rsquo;|&lsquo;/gi, "'")
+    .replace(/&ndash;|&mdash;/gi, "-")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&reg;/gi, "®")
+    .replace(/&trade;/gi, "™")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function parseSingleAmexOfferRecord(
   item: unknown,
   today: string,
@@ -122,33 +144,33 @@ function parseSingleAmexOfferRecord(
   if (statusRaw === "EXPIRED" || statusRaw === "REDEEMED" || statusRaw === "REMOVED") {
     return null;
   }
-  const merchant = firstString(r, [
-    "name",
-    "merchant",
-    "merchant_name",
-    "merchantName",
-    "title",
-    "short_name",
-    "shortName",
-    "brand",
-  ])
-    .replace(/\s+/g, " ")
-    .slice(0, 120);
+  const merchant = decodeHtmlEntities(
+    firstString(r, [
+      "name",
+      "merchant",
+      "merchant_name",
+      "merchantName",
+      "title",
+      "short_name",
+      "shortName",
+      "brand",
+    ]),
+  ).slice(0, 120);
   if (!merchant) return null;
 
-  const details = firstString(r, [
-    "short_description",
-    "shortDescription",
-    "details",
-    "description",
-    "offer_description",
-    "offerDescription",
-    "subtitle",
-    "long_description",
-    "longDescription",
-  ])
-    .replace(/\s+/g, " ")
-    .slice(0, 300);
+  const details = decodeHtmlEntities(
+    firstString(r, [
+      "short_description",
+      "shortDescription",
+      "details",
+      "description",
+      "offer_description",
+      "offerDescription",
+      "subtitle",
+      "long_description",
+      "longDescription",
+    ]),
+  ).slice(0, 300);
 
   const expiresRaw =
     r.expiry_date ??
@@ -182,6 +204,9 @@ function parseSingleAmexOfferRecord(
     valueCents = rewardCents(details);
   }
   if (!details && !added) return null;
+  if (!added && !expiresOn && valueCents === null && !DEAL.test(details)) {
+    return null;
+  }
 
   return { merchant, details, valueCents, expiresOn, added };
 }
