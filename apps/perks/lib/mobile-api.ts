@@ -26,6 +26,7 @@ import type {
   RuleResult,
   StatementPreviewPayload,
   StructuredOfferInput,
+  SyncedPointsBalanceInput,
 } from "@kch/perks-types";
 import bonusData from "../data/signup-bonuses.json";
 import { cardStyle } from "./card-style";
@@ -101,6 +102,7 @@ export type {
   OfferStatus,
   StatementPreviewPayload,
   StructuredOfferInput,
+  SyncedPointsBalanceInput,
 };
 
 /** Credits ending within this window sit in the main list on Overview. */
@@ -1091,7 +1093,8 @@ export type MobileAction =
         expiresOn: string | null;
         added: boolean;
       }[];
-      source: "amex-webview" | "amex-json" | "manual";
+      pointsBalances: { program: string; balance: number }[];
+      source: "amex-webview" | "chase-webview" | "amex-json" | "manual";
     }
   | { type: "offers.markChecked"; cardId: string }
   | { type: "offers.setStatus"; id: string; status: OfferStatus }
@@ -1443,7 +1446,9 @@ export function parseMobileAction(raw: unknown): { action: MobileAction } | { er
       const cardHint = str(body.cardHint).slice(0, 200);
       const rawSource = str(body.source);
       const source =
-        rawSource === "amex-webview" || rawSource === "amex-json" ? rawSource : "manual";
+        rawSource === "amex-webview" || rawSource === "chase-webview" || rawSource === "amex-json"
+          ? rawSource
+          : "manual";
       if (!Array.isArray(body.offers) || body.offers.length === 0) {
         return { error: "No offers found to sync." };
       }
@@ -1466,7 +1471,18 @@ export function parseMobileAction(raw: unknown): { action: MobileAction } | { er
       if (offers.length === 0) {
         return { error: "No valid offers found to sync." };
       }
-      return { action: { type, cardId, cardHint, offers, source } };
+      const pointsBalances = Array.isArray(body.pointsBalances)
+        ? body.pointsBalances
+            .slice(0, 20)
+            .map((item) => {
+              const r = (item ?? {}) as Record<string, unknown>;
+              const program = normalizeProgram(str(r.program)).slice(0, 80);
+              const balance = Math.round(Number(r.balance));
+              return { program, balance };
+            })
+            .filter((p) => p.program.length > 0 && Number.isFinite(p.balance) && p.balance >= 0)
+        : [];
+      return { action: { type, cardId, cardHint, offers, pointsBalances, source } };
     }
     case "offers.markChecked": {
       const cardId = str(body.cardId);

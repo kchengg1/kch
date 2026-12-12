@@ -512,7 +512,42 @@ async function runAction(
         card,
         offers: action.offers,
       });
-      return { message: result.message };
+      let updatedPoints = 0;
+      if (action.pointsBalances.length > 0) {
+        const existingPoints = new Map((await listPoints(user.id)).map((p) => [p.program, p]));
+        for (const { program, balance } of action.pointsBalances) {
+          const prev = existingPoints.get(program);
+          const keepCustom = Boolean(prev?.customValue);
+          const cpp = keepCustom
+            ? prev!.centsPerPointX100
+            : Math.round(defaultCentsPerPoint(program) * 100);
+          await db
+            .insert(perksPoints)
+            .values({
+              id: crypto.randomUUID(),
+              userId: user.id,
+              program,
+              balance,
+              centsPerPointX100: cpp,
+              customValue: keepCustom,
+            })
+            .onConflictDoUpdate({
+              target: [perksPoints.userId, perksPoints.program],
+              set: {
+                balance,
+                centsPerPointX100: cpp,
+                customValue: keepCustom,
+                updatedAt: new Date(),
+              },
+            });
+          updatedPoints++;
+        }
+      }
+      const pointsSuffix =
+        updatedPoints > 0
+          ? ` Updated ${updatedPoints} points balance${updatedPoints === 1 ? "" : "s"}.`
+          : "";
+      return { message: `${result.message}${pointsSuffix}` };
     }
 
     case "offers.markChecked": {

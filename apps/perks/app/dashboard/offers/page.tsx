@@ -407,12 +407,13 @@ export default async function OffersPage({
       )}
 
       <Card id="add-offers" className="max-w-3xl scroll-mt-20">
-        <CardTitle>Manual paste (Chase &amp; desktop fallback)</CardTitle>
+        <CardTitle>Manual paste (desktop fallback)</CardTitle>
         <CardDescription className="mt-1">
-          For Amex Offers, use <strong>Sync Amex</strong> in the Perks mobile app for 1-tap in-app
-          sync across your cards. Use manual paste below as a fallback for Chase Offers or desktop
-          copy-paste (plain page text or raw Amex ReadCardAccountOffersList.v1 JSON). Already-saved
-          offers are skipped and newly enrolled offers upgrade automatically to added.
+          On the Perks mobile app (iOS &amp; Android), use <strong>Sync Amex</strong> or{" "}
+          <strong>Sync Chase</strong> to pull offers and points balances directly in-app. Use manual
+          paste below as a desktop fallback (plain page text or raw Amex
+          ReadCardAccountOffersList.v1 JSON). Already-saved offers are skipped and newly enrolled
+          offers upgrade automatically to added.
         </CardDescription>
         <div className="mt-4">
           <OfferPaste

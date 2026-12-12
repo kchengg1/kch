@@ -852,6 +852,7 @@ describe("parseMobileAction", () => {
         cardId: "gold",
         cardHint: "American Express Gold Card (-10002)",
         source: "amex-webview",
+        pointsBalances: [{ program: "Amex MR", balance: 270520 }],
         offers: [
           {
             merchant: "lululemon",
@@ -872,6 +873,7 @@ describe("parseMobileAction", () => {
         cardId: "gold",
         cardHint: "American Express Gold Card (-10002)",
         source: "amex-webview",
+        pointsBalances: [{ program: "American Express Membership Rewards", balance: 270520 }],
         offers: [
           {
             merchant: "lululemon",

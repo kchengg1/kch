@@ -23,31 +23,44 @@ import {
 } from "../components/ui";
 import {
   AMEX_CAPTURE_SCRIPT,
-  AMEX_OFFERS_URL,
   AMEX_SWITCH_CARD_SCRIPT,
-  AMEX_WEBVIEW_BRIDGE_JS,
-  classifyAmexUrl,
+  classifyIssuerUrl,
+  ISSUER_SYNC_CONFIG,
+  ISSUER_WEBVIEW_BRIDGE_JS,
   mergeCapturedOffers,
+  mergeDetectedPoints,
   offerBatchFingerprint,
   parseAmexBridgeMessage,
+  shortPointsProgramLabel,
   structuredOfferKey,
   type AmexPageKind,
+  type DetectedPointsBalance,
+  type SyncIssuer,
 } from "../lib/amex-sync";
-import { formatCents, formatDate } from "../lib/format";
+import { formatCents, formatDate, formatInteger } from "../lib/format";
 import { successHaptic, tapHaptic } from "../lib/haptics";
 import { detectCardFromOffersText } from "../lib/offer-card-detect";
 import type { MobileActionPayload, MobileCard, StructuredOfferInput } from "../types";
 
-function isAmexCard(c: MobileCard): boolean {
+export function isCardForIssuer(c: MobileCard, issuer: SyncIssuer): boolean {
+  if (issuer === "amex") {
+    return (
+      Boolean(c.templateKey && c.templateKey.startsWith("amex-")) ||
+      /american express|amex/i.test(c.issuer) ||
+      /\bamex\b|american express/i.test(c.name)
+    );
+  }
   return (
-    Boolean(c.templateKey && c.templateKey.startsWith("amex-")) ||
-    /american express|amex/i.test(c.issuer) ||
-    /\bamex\b|american express/i.test(c.name)
+    Boolean(c.templateKey && c.templateKey.startsWith("chase-")) ||
+    /\bchase\b/i.test(c.issuer) ||
+    /\bchase\b|sapphire|freedom|ink business/i.test(c.name)
   );
 }
 
-export function AmexSyncModal({
+export function IssuerSyncModal({
   visible,
+  issuer = "amex",
+  mode = "offers",
   today,
   cards,
   initialCardId,
@@ -56,6 +69,8 @@ export function AmexSyncModal({
   onAction,
 }: {
   visible: boolean;
+  issuer?: SyncIssuer;
+  mode?: "offers" | "points";
   today: string;
   cards: MobileCard[];
   initialCardId?: string;
@@ -66,6 +81,9 @@ export function AmexSyncModal({
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
+  const config = ISSUER_SYNC_CONFIG[issuer];
+  const initialUrl = mode === "points" ? config.pointsUrl : config.offersUrl;
+
   const webViewRef = useRef<WebView<object>>(null);
   const autoScanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastCapturedCardIdRef = useRef<string | null>(null);
@@ -76,16 +94,18 @@ export function AmexSyncModal({
   const capturedOffersRef = useRef<StructuredOfferInput[]>([]);
   const syncedCardIdsRef = useRef<Set<string>>(new Set());
 
-  // Only show/select American Express cards in Amex Sync (fall back to all open cards only if none exist).
-  const amexCards = useMemo(() => {
+  // Only show/select cards for the active issuer (fall back to all open cards only if none exist).
+  const issuerCards = useMemo(() => {
     const open = cards.filter((c) => !c.closed);
-    return open.filter(isAmexCard).sort((a, b) => a.name.localeCompare(b.name));
-  }, [cards]);
+    return open
+      .filter((c) => isCardForIssuer(c, issuer))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [cards, issuer]);
 
   const orderedCards = useMemo(() => {
-    if (amexCards.length > 0) return amexCards;
+    if (issuerCards.length > 0) return issuerCards;
     return cards.filter((c) => !c.closed).sort((a, b) => a.name.localeCompare(b.name));
-  }, [amexCards, cards]);
+  }, [issuerCards, cards]);
 
   const defaultCardId = useMemo(() => {
     if (initialCardId && orderedCards.some((c) => c.id === initialCardId)) {
@@ -97,7 +117,7 @@ export function AmexSyncModal({
   const [selectedCardId, setSelectedCardId] = useState<string>(defaultCardId);
   const [autoMatchedCardName, setAutoMatchedCardName] = useState<string | null>(null);
   const [cardHint, setCardHint] = useState<string>("");
-  const [currentUrl, setCurrentUrl] = useState<string>(AMEX_OFFERS_URL);
+  const [currentUrl, setCurrentUrl] = useState<string>(initialUrl);
   const [canGoBack, setCanGoBack] = useState(false);
   const [loading, setLoading] = useState(true);
   const [capturedOffers, setCapturedOffers] = useState<StructuredOfferInput[]>([]);
@@ -105,6 +125,8 @@ export function AmexSyncModal({
   const [fallbackRawText, setFallbackRawText] = useState<string>("");
   const [removedKeys, setRemovedKeys] = useState<Set<string>>(() => new Set());
   const [syncedCardIds, setSyncedCardIds] = useState<Set<string>>(() => new Set());
+  const [detectedPoints, setDetectedPoints] = useState<DetectedPointsBalance[]>([]);
+  const [savedPointsMap, setSavedPointsMap] = useState<Record<string, number>>({});
   const [showPreview, setShowPreview] = useState(false);
   const [previewLimit, setPreviewLimit] = useState(25);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
@@ -118,12 +140,14 @@ export function AmexSyncModal({
     setSelectedCardId(defaultCardId);
     setAutoMatchedCardName(null);
     setCardHint("");
-    setCurrentUrl(AMEX_OFFERS_URL);
+    setCurrentUrl(initialUrl);
     setCapturedOffers([]);
     setCaptureSource(null);
     setFallbackRawText("");
     setRemovedKeys(new Set());
     setSyncedCardIds(new Set());
+    setDetectedPoints([]);
+    setSavedPointsMap({});
     setShowPreview(false);
     setPreviewLimit(25);
     setSavedNotice(null);
@@ -133,7 +157,7 @@ export function AmexSyncModal({
     lastSavedFingerprintRef.current = "";
     manualCardLockRef.current = false;
     manualScanRequestedRef.current = false;
-  }, [visible, defaultCardId]);
+  }, [visible, defaultCardId, initialUrl]);
 
   useEffect(() => {
     return () => {
@@ -143,7 +167,10 @@ export function AmexSyncModal({
     };
   }, []);
 
-  const pageKind: AmexPageKind = useMemo(() => classifyAmexUrl(currentUrl), [currentUrl]);
+  const pageKind: AmexPageKind = useMemo(
+    () => classifyIssuerUrl(currentUrl, issuer),
+    [currentUrl, issuer],
+  );
   const selectedCard = useMemo(
     () => orderedCards.find((c) => c.id === selectedCardId) ?? null,
     [orderedCards, selectedCardId],
@@ -156,6 +183,12 @@ export function AmexSyncModal({
   );
   const addedCount = useMemo(() => keptOffers.filter((o) => o.added).length, [keptOffers]);
   const availableCount = keptOffers.length - addedCount;
+
+  const unsavedPoints = useMemo(
+    () => detectedPoints.filter((p) => savedPointsMap[p.program] !== p.balance),
+    [detectedPoints, savedPointsMap],
+  );
+  const primaryUnsavedPoint = unsavedPoints[0] ?? null;
 
   const nextUnsyncedCard = useCallback(
     (alreadySynced: Set<string>) => orderedCards.find((c) => !alreadySynced.has(c.id)) ?? null,
@@ -179,26 +212,35 @@ export function AmexSyncModal({
     setPreviewLimit(25);
     setSavedNotice(null);
     manualCardLockRef.current = false;
-    setScanMessage("Opening Amex card picker…");
+    setScanMessage(`Opening ${config.label} card picker…`);
     webViewRef.current?.injectJavaScript(AMEX_SWITCH_CARD_SCRIPT);
-  }, []);
+  }, [config.label]);
 
   const handleGoToOffers = useCallback(() => {
     tapHaptic();
     setSavedNotice(null);
     setScanMessage(null);
     webViewRef.current?.injectJavaScript(
-      `window.location.href = ${JSON.stringify(AMEX_OFFERS_URL)}; true;`,
+      `window.location.href = ${JSON.stringify(config.offersUrl)}; true;`,
     );
-  }, []);
+  }, [config.offersUrl]);
+
+  const handleGoToDashboard = useCallback(() => {
+    tapHaptic();
+    setSavedNotice(null);
+    setScanMessage("Loading dashboard to check points balance…");
+    webViewRef.current?.injectJavaScript(
+      `window.location.href = ${JSON.stringify(config.homeUrl)}; true;`,
+    );
+  }, [config.homeUrl]);
 
   const handleWebViewMessage = useCallback(
     (event: WebViewMessageEvent) => {
-      const parsed = parseAmexBridgeMessage(event.nativeEvent.data, today);
+      const parsed = parseAmexBridgeMessage(event.nativeEvent.data, today, issuer);
       if (!parsed) {
         if (manualScanRequestedRef.current) {
           manualScanRequestedRef.current = false;
-          setScanMessage("No offers detected on this page yet.");
+          setScanMessage("No offers or points detected on this page yet.");
         }
         return;
       }
@@ -206,9 +248,15 @@ export function AmexSyncModal({
       if (parsed.kind === "switcher_result") {
         setScanMessage(
           parsed.openedInPlace
-            ? "Pick your next Amex card above — offers will load automatically."
-            : "Pick your next card from the Amex dashboard, then tap Offers page.",
+            ? `Pick your next ${config.label} card above — offers will load automatically.`
+            : `Pick your next card from the ${config.label} dashboard, then tap Offers page.`,
         );
+        return;
+      }
+
+      if (parsed.kind === "points") {
+        setDetectedPoints((prev) => mergeDetectedPoints(prev, parsed.points));
+        setScanMessage(null);
         return;
       }
 
@@ -246,12 +294,15 @@ export function AmexSyncModal({
 
       if (parsed.kind === "card_hint") return;
 
+      if (parsed.points.length > 0) {
+        setDetectedPoints((prev) => mergeDetectedPoints(prev, parsed.points));
+      }
+
       const wasManualScan = manualScanRequestedRef.current;
       manualScanRequestedRef.current = false;
 
       if (parsed.offers.length > 0) {
         const fingerprint = offerBatchFingerprint(parsed.offers, incomingToken);
-        // Ignore passive background re-fetches of the exact card batch just saved.
         if (!wasManualScan && fingerprint === lastSavedFingerprintRef.current) {
           return;
         }
@@ -276,14 +327,19 @@ export function AmexSyncModal({
         }
         setCaptureSource((prev) => (parsed.source === "json" ? "json" : (prev ?? "dom")));
         setFallbackRawText("");
-      } else if (parsed.rawText) {
+      } else if (
+        parsed.rawText &&
+        classifyIssuerUrl(parsed.pageUrl || currentUrl, issuer) === "offers"
+      ) {
         setFallbackRawText(parsed.rawText);
         if (capturedOffersRef.current.length === 0) {
-          setScanMessage("Captured page text — tap Import page text below to parse.");
+          setScanMessage("Captured page text — pick your card below to import.");
         }
+      } else if (parsed.points.length > 0) {
+        setScanMessage(null);
       }
     },
-    [nextUnsyncedCard, orderedCards, today],
+    [config.label, currentUrl, issuer, nextUnsyncedCard, orderedCards, today],
   );
 
   const handleNavigationChange = useCallback((nav: WebViewNavigation) => {
@@ -297,14 +353,37 @@ export function AmexSyncModal({
       clearTimeout(autoScanTimerRef.current);
       autoScanTimerRef.current = null;
     }
-    if (classifyAmexUrl(currentUrl) === "offers") {
+    const kind = classifyIssuerUrl(currentUrl, issuer);
+    if (kind === "offers" || kind === "dashboard") {
       autoScanTimerRef.current = setTimeout(() => {
-        if (capturedOffersRef.current.length === 0) {
+        if (kind === "dashboard" || capturedOffersRef.current.length === 0) {
           webViewRef.current?.injectJavaScript(AMEX_CAPTURE_SCRIPT);
         }
       }, 1800);
     }
-  }, [currentUrl]);
+  }, [currentUrl, issuer]);
+
+  const markPointsSaved = useCallback((list: DetectedPointsBalance[]) => {
+    if (list.length === 0) return;
+    setSavedPointsMap((prev) => {
+      const next = { ...prev };
+      for (const p of list) next[p.program] = p.balance;
+      return next;
+    });
+  }, []);
+
+  const handleSavePointsOnly = useCallback(async () => {
+    if (unsavedPoints.length === 0) return;
+    tapHaptic();
+    const lines = unsavedPoints.map((p) => `${p.program}, ${p.balance}`).join("\n");
+    await onAction({ type: "points.importBalances", balances: lines }, "points.importBalances");
+    successHaptic();
+    markPointsSaved(unsavedPoints);
+    const summary = unsavedPoints
+      .map((p) => `${shortPointsProgramLabel(p.program)} (${formatInteger(p.balance)} pts)`)
+      .join(", ");
+    setSavedNotice(`Updated ${summary}.`);
+  }, [markPointsSaved, onAction, unsavedPoints]);
 
   const handleSaveStructured = useCallback(async () => {
     if (keptOffers.length === 0) return;
@@ -312,6 +391,7 @@ export function AmexSyncModal({
     const savedCardName = selectedCard?.name ?? "your offers";
     const savedCardId = selectedCardId;
     const count = keptOffers.length;
+    const pointsToSave = unsavedPoints.map(({ program, balance }) => ({ program, balance }));
     const batchFingerprint = offerBatchFingerprint(capturedOffers, activeAccountTokenRef.current);
     await onAction(
       {
@@ -319,13 +399,15 @@ export function AmexSyncModal({
         cardId: savedCardId || undefined,
         cardHint: cardHint || undefined,
         offers: keptOffers,
-        source: "amex-webview",
+        pointsBalances: pointsToSave.length > 0 ? pointsToSave : undefined,
+        source: config.actionSource,
       },
       "offers.syncStructured",
     );
     successHaptic();
     lastSavedFingerprintRef.current = batchFingerprint;
     manualCardLockRef.current = false;
+    markPointsSaved(unsavedPoints);
 
     const nextSynced = new Set(syncedCardIdsRef.current);
     if (savedCardId) {
@@ -343,17 +425,24 @@ export function AmexSyncModal({
     setCaptureSource(null);
     setShowPreview(false);
     setPreviewLimit(25);
+    const ptsMsg =
+      unsavedPoints.length > 0
+        ? ` + ${unsavedPoints.map((p) => `${formatInteger(p.balance)} ${shortPointsProgramLabel(p.program)}`).join(", ")}`
+        : "";
     setSavedNotice(
-      `Synced ${count} offer${count === 1 ? "" : "s"} to ${savedCardName}. Tap Switch card below to sync your next card.`,
+      `Synced ${count} offer${count === 1 ? "" : "s"} to ${savedCardName}${ptsMsg}. Tap Switch card below for another card.`,
     );
   }, [
     capturedOffers,
     cardHint,
+    config.actionSource,
     keptOffers,
+    markPointsSaved,
     nextUnsyncedCard,
     onAction,
     selectedCard?.name,
     selectedCardId,
+    unsavedPoints,
   ]);
 
   const handleSaveFallbackText = useCallback(async () => {
@@ -369,6 +458,11 @@ export function AmexSyncModal({
       },
       "offers.paste",
     );
+    if (unsavedPoints.length > 0) {
+      const lines = unsavedPoints.map((p) => `${p.program}, ${p.balance}`).join("\n");
+      await onAction({ type: "points.importBalances", balances: lines }, "points.importBalances");
+      markPointsSaved(unsavedPoints);
+    }
     successHaptic();
     manualCardLockRef.current = false;
     if (savedCardId) {
@@ -386,10 +480,21 @@ export function AmexSyncModal({
     setSavedNotice(
       `Imported page offers to ${savedCardName}. Tap Switch card below to sync another card.`,
     );
-  }, [fallbackRawText, nextUnsyncedCard, onAction, selectedCard?.name, selectedCardId]);
+  }, [
+    fallbackRawText,
+    markPointsSaved,
+    nextUnsyncedCard,
+    onAction,
+    selectedCard?.name,
+    selectedCardId,
+    unsavedPoints,
+  ]);
 
-  const saving = busyKey === "offers.syncStructured" || busyKey === "offers.paste";
-  const syncedAmexCount = amexCards.filter((c) => syncedCardIds.has(c.id)).length;
+  const saving =
+    busyKey === "offers.syncStructured" ||
+    busyKey === "offers.paste" ||
+    busyKey === "points.importBalances";
+  const syncedIssuerCount = issuerCards.filter((c) => syncedCardIds.has(c.id)).length;
 
   return (
     <Modal
@@ -402,7 +507,7 @@ export function AmexSyncModal({
         <View style={styles.header}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Close Amex sync"
+            accessibilityLabel={`Close ${config.label} sync`}
             onPress={() => {
               tapHaptic();
               onClose();
@@ -414,7 +519,7 @@ export function AmexSyncModal({
 
           <View style={styles.headerCenter}>
             <Text style={styles.headerTitle} numberOfLines={1}>
-              Sync Amex Offers
+              Sync {config.label}
             </Text>
             <View style={styles.trustRow}>
               <AppIcon
@@ -425,9 +530,9 @@ export function AmexSyncModal({
                 fallback="🔒"
               />
               <Text style={styles.trustText} numberOfLines={1}>
-                {syncedAmexCount > 0 && amexCards.length > 1
-                  ? `${syncedAmexCount} of ${amexCards.length} Amex cards synced`
-                  : "Direct on americanexpress.com"}
+                {syncedIssuerCount > 0 && issuerCards.length > 1
+                  ? `${syncedIssuerCount} of ${issuerCards.length} ${config.label} cards synced`
+                  : `Direct on ${config.domain}`}
               </Text>
             </View>
           </View>
@@ -483,9 +588,10 @@ export function AmexSyncModal({
           ) : null}
 
           <WebView<object>
+            key={`${issuer}:${mode}`}
             ref={webViewRef}
-            source={{ uri: AMEX_OFFERS_URL }}
-            injectedJavaScriptBeforeContentLoaded={AMEX_WEBVIEW_BRIDGE_JS}
+            source={{ uri: initialUrl }}
+            injectedJavaScriptBeforeContentLoaded={ISSUER_WEBVIEW_BRIDGE_JS}
             onMessage={handleWebViewMessage}
             onNavigationStateChange={handleNavigationChange}
             onLoadStart={() => setLoading(true)}
@@ -514,6 +620,40 @@ export function AmexSyncModal({
             </View>
           ) : null}
 
+          {detectedPoints.length > 0 ? (
+            <View style={styles.pointsBanner}>
+              <View style={styles.pointsBannerLeft}>
+                <AppIcon
+                  name={unsavedPoints.length > 0 ? "sparkles" : "checkmark.circle.fill"}
+                  size={15}
+                  color={unsavedPoints.length > 0 ? colors.primary : colors.greenInk}
+                  weight="semibold"
+                  fallback="✦"
+                />
+                <Text style={[styles.pointsBannerText, NUM_STYLE]} numberOfLines={1}>
+                  {detectedPoints
+                    .map(
+                      (p) =>
+                        `${shortPointsProgramLabel(p.program)} · ${formatInteger(p.balance)} pts`,
+                    )
+                    .join("  •  ")}
+                </Text>
+              </View>
+              {unsavedPoints.length > 0 && keptOffers.length === 0 ? (
+                <Button
+                  label="Save points"
+                  size="sm"
+                  loading={busyKey === "points.importBalances"}
+                  onPress={() => void handleSavePointsOnly()}
+                />
+              ) : unsavedPoints.length === 0 ? (
+                <Badge label="Synced" tone="green" />
+              ) : (
+                <Badge label="Will save" tone="neutral" />
+              )}
+            </View>
+          ) : null}
+
           {keptOffers.length > 0 ? (
             <View style={styles.captureStack}>
               <View style={styles.captureHeader}>
@@ -531,7 +671,7 @@ export function AmexSyncModal({
                     </Text>
                     <Text style={styles.captureSubtitle}>
                       {availableCount} available · {addedCount} added
-                      {captureSource === "json" ? " · Live Amex feed" : " · Page scan"}
+                      {captureSource === "json" ? ` · Live ${config.label} feed` : " · Page scan"}
                     </Text>
                   </View>
                 </View>
@@ -622,11 +762,11 @@ export function AmexSyncModal({
               {alreadySyncedSelected && selectedCard ? (
                 <Text style={styles.alreadySyncedNote}>
                   Already synced {selectedCard.name} just now — tap another card chip above if you
-                  switched cards in Amex.
+                  switched cards in {config.label}.
                 </Text>
               ) : autoMatchedCardName ? (
                 <Text style={styles.autoMatchNote}>
-                  Auto-matched {autoMatchedCardName} from Amex page.
+                  Auto-matched {autoMatchedCardName} from {config.label} page.
                 </Text>
               ) : null}
 
@@ -691,11 +831,15 @@ export function AmexSyncModal({
               ) : null}
 
               <Button
-                label={
-                  selectedCard
-                    ? `Save ${keptOffers.length} offer${keptOffers.length === 1 ? "" : "s"} to ${selectedCard.name}`
-                    : `Save ${keptOffers.length} offer${keptOffers.length === 1 ? "" : "s"}`
-                }
+                label={(() => {
+                  const offerPart = `Save ${keptOffers.length} offer${keptOffers.length === 1 ? "" : "s"}`;
+                  const ptsPart = primaryUnsavedPoint
+                    ? ` + ${formatInteger(primaryUnsavedPoint.balance)} pts`
+                    : "";
+                  return selectedCard
+                    ? `${offerPart}${ptsPart} to ${selectedCard.name}`
+                    : `${offerPart}${ptsPart}`;
+                })()}
                 loading={saving}
                 onPress={() => void handleSaveStructured()}
               />
@@ -705,21 +849,23 @@ export function AmexSyncModal({
               <View style={styles.idleTextCol}>
                 <Text style={styles.idleTitle}>
                   {pageKind === "login"
-                    ? "Sign in to American Express"
+                    ? `Sign in to ${config.fullName}`
                     : pageKind === "dashboard"
-                      ? "Pick a card, then open Offers"
+                      ? detectedPoints.length > 0
+                        ? `${config.label} points detected`
+                        : `Signed in to ${config.label}`
                       : syncedCardIds.size > 0
-                        ? "Ready for your next Amex card"
-                        : "Waiting for Amex Offers"}
+                        ? `Ready for your next ${config.label} card`
+                        : `Waiting for ${config.label} Offers`}
                 </Text>
                 <Text style={styles.idleSubtitle}>
                   {scanMessage ??
                     (pageKind === "login"
-                      ? "Your password stays on-device. Offers sync automatically once you open Amex Offers."
+                      ? `Your password stays on-device. Offers and points sync automatically once signed in.`
                       : pageKind === "dashboard"
-                        ? "Tap another card above, then tap Offers page to pull its offers."
+                        ? "Tap Offers page to pull offers, or Scan to grab your points balance."
                         : syncedCardIds.size > 0
-                          ? "Tap Switch card to pick another Amex card, or Scan if you already switched."
+                          ? `Tap Switch card for another ${config.label} card, or Dashboard to refresh points.`
                           : "Scroll down to load offers, or tap Scan.")}
                 </Text>
               </View>
@@ -789,8 +935,16 @@ export function AmexSyncModal({
                     label="Offers page"
                     size="sm"
                     icon="tag"
-                    variant="primary"
+                    variant={mode === "offers" ? "primary" : "secondary"}
                     onPress={handleGoToOffers}
+                  />
+                ) : detectedPoints.length === 0 ? (
+                  <Button
+                    label="Points"
+                    size="sm"
+                    icon="sparkles"
+                    variant="secondary"
+                    onPress={handleGoToDashboard}
                   />
                 ) : null}
                 {fallbackRawText ? (
@@ -818,6 +972,8 @@ export function AmexSyncModal({
     </Modal>
   );
 }
+
+export const AmexSyncModal = IssuerSyncModal;
 
 const makeStyles = (COLORS: ThemeColors) =>
   StyleSheet.create({
@@ -922,6 +1078,28 @@ const makeStyles = (COLORS: ThemeColors) =>
       fontSize: 13,
       fontWeight: "500",
       color: COLORS.greenInk,
+    },
+    pointsBanner: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 10,
+      backgroundColor: COLORS.primarySoft,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+    },
+    pointsBannerLeft: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 7,
+      flex: 1,
+    },
+    pointsBannerText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: COLORS.ink,
+      flexShrink: 1,
     },
     captureStack: {
       gap: 10,
