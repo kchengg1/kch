@@ -335,48 +335,52 @@ export const OverviewScreen = React.memo(function OverviewScreen({
         </SectionCard>
 
         <View style={styles.twoUpRow}>
-          <SectionCard style={styles.halfTile}>
-            <View style={styles.tileIconHeader}>
-              <AppIcon
-                name="clock.badge.exclamationmark"
-                size={16}
-                color={
-                  data.overview.expiringThisMonthCount > 0 ? colors.amberFill : colors.greenFill
-                }
-              />
-              <Text style={styles.halfLabel}>Expiring soon</Text>
-            </View>
-            <Text
-              style={[
-                styles.halfValue,
-                NUM_STYLE,
-                data.overview.expiringThisMonthCount > 0 && { color: colors.amberInk },
-              ]}
-              numberOfLines={1}
-            >
-              {formatCents(data.overview.expiringThisMonthCents)}
-            </Text>
-            <Text style={styles.halfSub} numberOfLines={1}>
-              {data.overview.expiringThisMonthCount === 0
-                ? "All clear"
-                : `${data.overview.expiringThisMonthCount} due this month`}
-            </Text>
-          </SectionCard>
-
-          <ScalePressable
-            haptic
-            scaleTo={0.975}
-            onPress={() => onNavigateTab(data.points.totalValueCents > 0 ? "points" : "cards")}
-            style={styles.halfTileWrap}
-          >
+          <View style={styles.halfCol}>
             <SectionCard style={styles.halfTile}>
+              <View style={styles.tileIconHeader}>
+                <AppIcon
+                  name="clock.badge.exclamationmark"
+                  size={16}
+                  color={
+                    data.overview.expiringThisMonthCount > 0 ? colors.amberFill : colors.greenFill
+                  }
+                />
+                <Text style={styles.halfLabel} numberOfLines={1}>
+                  Expiring soon
+                </Text>
+              </View>
+              <Text
+                style={[
+                  styles.halfValue,
+                  NUM_STYLE,
+                  data.overview.expiringThisMonthCount > 0 && { color: colors.amberInk },
+                ]}
+                numberOfLines={1}
+              >
+                {formatCents(data.overview.expiringThisMonthCents)}
+              </Text>
+              <Text style={styles.halfSub} numberOfLines={1}>
+                {data.overview.expiringThisMonthCount === 0
+                  ? "All clear"
+                  : `${data.overview.expiringThisMonthCount} due this month`}
+              </Text>
+            </SectionCard>
+          </View>
+
+          <View style={styles.halfCol}>
+            <ScalePressable
+              haptic
+              scaleTo={0.975}
+              onPress={() => onNavigateTab(data.points.totalValueCents > 0 ? "points" : "cards")}
+              style={styles.halfTilePressable}
+            >
               <View style={styles.tileIconHeader}>
                 <AppIcon
                   name={data.points.totalValueCents > 0 ? "sparkles" : "creditcard.fill"}
                   size={16}
                   color={colors.primary}
                 />
-                <Text style={styles.halfLabel}>
+                <Text style={styles.halfLabel} numberOfLines={1}>
                   {data.points.totalValueCents > 0 ? "Points stash" : "Open cards"}
                 </Text>
                 <DisclosureChevron />
@@ -391,8 +395,8 @@ export const OverviewScreen = React.memo(function OverviewScreen({
                   ? `${data.points.balances.length} programs`
                   : `${formatCents(fees)}/yr fees`}
               </Text>
-            </SectionCard>
-          </ScalePressable>
+            </ScalePressable>
+          </View>
         </View>
       </View>
 
@@ -1009,11 +1013,21 @@ const makeStyles = (COLORS: ThemeColors) =>
       flexDirection: "row",
       gap: 10,
     },
-    halfTileWrap: {
+    halfCol: {
       flex: 1,
+      minWidth: 0,
     },
     halfTile: {
       flex: 1,
+      width: "100%",
+      gap: 4,
+      padding: 14,
+    },
+    halfTilePressable: {
+      flex: 1,
+      width: "100%",
+      backgroundColor: COLORS.card,
+      borderRadius: 16,
       gap: 4,
       padding: 14,
     },
@@ -1028,6 +1042,7 @@ const makeStyles = (COLORS: ThemeColors) =>
       fontWeight: "600",
       color: COLORS.muted,
       flex: 1,
+      minWidth: 0,
     },
     halfValue: {
       fontSize: 22,
