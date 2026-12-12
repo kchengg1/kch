@@ -521,12 +521,29 @@ export const AMEX_WEBVIEW_BRIDGE_JS = `
     }
   }
 
+  function readElementCardLabel(el) {
+    if (!el) return "";
+    var pieces = [];
+    var text = (el.innerText || "").trim();
+    if (text) pieces.push(text);
+    var aria = (el.getAttribute && el.getAttribute("aria-label") || "").trim();
+    if (aria && aria !== text) pieces.push(aria);
+    try {
+      var imgs = el.querySelectorAll ? el.querySelectorAll("img[alt]") : [];
+      for (var i = 0; i < imgs.length && i < 2; i++) {
+        var alt = (imgs[i].getAttribute("alt") || "").trim();
+        if (alt) pieces.push(alt);
+      }
+    } catch (_) {}
+    return pieces.join(" ").replace(/\\s+/g, " ").trim();
+  }
+
   function looksLikeSingleCardText(text) {
     var clean = String(text || "").trim();
-    if (!clean || clean.length > 140) return false;
+    if (!clean || clean.length > 160) return false;
     var lines = clean.split(/\\r?\\n/).map(function(l) { return l.trim(); }).filter(Boolean);
     if (lines.length === 0 || lines.length > 3) return false;
-    return /\\b(card|american express|amex|platinum|gold|green|blue|business|hilton|marriott|delta|everyday|cash)\\b|-\\d{4,5}\\b/i.test(clean);
+    return /\\b(card|american express|amex|platinum|gold|green|blue|business|hilton|marriott|delta|everyday|cash)\\b|[-•·]\\d{4,5}\\b/i.test(clean);
   }
 
   function readActiveCardHint(reqToken) {
@@ -544,16 +561,19 @@ export const AMEX_WEBVIEW_BRIDGE_JS = `
         '[aria-selected="true"]',
         '[aria-current="true"]',
         'button[aria-haspopup][aria-label*="Card"]',
-        'button[aria-expanded]'
+        'button[aria-expanded]',
+        'button'
       ];
       for (var i = 0; i < selectors.length; i++) {
         var nodes = document.querySelectorAll(selectors[i]);
-        for (var j = 0; j < nodes.length && j < 6; j++) {
+        var maxNodes = selectors[i] === 'button' ? 16 : 6;
+        for (var j = 0; j < nodes.length && j < maxNodes; j++) {
           var el = nodes[j];
           if (!isVisibleElement(el)) continue;
-          var label = (el.innerText || el.getAttribute("aria-label") || "").trim();
+          var label = readElementCardLabel(el);
+          if (selectors[i] === 'button' && !/[-•·]\\d{4,5}\\b/.test(label)) continue;
           if (looksLikeSingleCardText(label)) {
-            return label.replace(/\\s+/g, " ");
+            return label;
           }
         }
       }
@@ -744,12 +764,12 @@ export const AMEX_WEBVIEW_BRIDGE_JS = `
           return;
         }
       }
-      var headerBtns = document.querySelectorAll("header button, nav button");
-      for (var j = 0; j < headerBtns.length && j < 12; j++) {
+      var headerBtns = document.querySelectorAll("header button, nav button, button");
+      for (var j = 0; j < headerBtns.length && j < 20; j++) {
         var hb = headerBtns[j];
         if (!isVisibleElement(hb)) continue;
-        var lbl = (hb.innerText || hb.getAttribute("aria-label") || "").trim();
-        if (/-\\d{4,5}\\b|switch|cards/i.test(lbl)) {
+        var lbl = readElementCardLabel(hb);
+        if (/[-•·]\\d{4,5}\\b|switch|cards/i.test(lbl)) {
           hb.click();
           post({ kind: "amex_switcher_result", openedInPlace: true, pageUrl: window.location.href });
           return;

@@ -23,7 +23,6 @@ import {
   CollapsibleSection,
   FieldInput,
   GlassSurface,
-  IconButton,
   LargeTitleHeader,
   ModalSheetHeader,
   NUM_STYLE,
@@ -208,6 +207,14 @@ export const OffersScreen = React.memo(function OffersScreen({
   const activeSwipeCountRef = useRef(0);
   const actionQueueRef = useRef<Promise<void>>(Promise.resolve());
   const openCards = useMemo(() => data.cards.filter((c) => !c.closed), [data.cards]);
+  const openAmexCards = useMemo(
+    () => openCards.filter((c) => /american express|amex/i.test(c.issuer) || /amex/i.test(c.name)),
+    [openCards],
+  );
+  const staleAmexChecks = useMemo(() => {
+    const amexIds = new Set(openAmexCards.map((c) => c.id));
+    return data.offers.cardChecks.filter((check) => amexIds.has(check.cardId) && check.stale);
+  }, [data.offers.cardChecks, openAmexCards]);
   const [showPaste, setShowPaste] = useState(false);
   const [showAmexSync, setShowAmexSync] = useState(false);
   const [amexSyncCardId, setAmexSyncCardId] = useState<string | undefined>(undefined);
@@ -389,13 +396,7 @@ export const OffersScreen = React.memo(function OffersScreen({
   const canCollapseOffers =
     remainingStrongCount === 0 && sortedStrong.length > INITIAL_OFFERS_VISIBLE;
 
-  const hasFooter =
-    remainingStrongCount > 0 ||
-    canCollapseOffers ||
-    sortedWeak.length > 0 ||
-    data.offers.cardChecks.length > 0 ||
-    data.offers.hiddenMerchants.length > 0 ||
-    data.offers.past.length > 0;
+  const hasFooter = true;
 
   const keyExtractor = useCallback((item: MobileOfferGroup) => item.key, []);
   const strongLength = displayedStrong.length;
@@ -466,20 +467,50 @@ export const OffersScreen = React.memo(function OffersScreen({
               title="Offers"
               eyebrow={`${visibleStrong.length} worth a look · ${formatCents(visibleStrongValueCents)}`}
               right={
-                <View style={styles.headerActionGroup}>
-                  <IconButton
-                    icon="arrow.triangle.2.circlepath"
-                    label="Sync Amex offers"
-                    tone="primary"
-                    onPress={() => {
-                      setAmexSyncCardId(undefined);
-                      setShowAmexSync(true);
-                    }}
-                  />
-                  <IconButton icon="plus" label="Paste offers" onPress={() => setShowPaste(true)} />
-                </View>
+                <Button
+                  label="Sync Amex"
+                  size="sm"
+                  icon="arrow.triangle.2.circlepath"
+                  onPress={() => {
+                    tapHaptic();
+                    setAmexSyncCardId(staleAmexChecks[0]?.cardId);
+                    setShowAmexSync(true);
+                  }}
+                />
               }
             />
+
+            {openAmexCards.length > 0 && staleAmexChecks.length > 0 && sortedStrong.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Sync Amex Offers"
+                onPress={() => {
+                  tapHaptic();
+                  setAmexSyncCardId(staleAmexChecks[0]?.cardId);
+                  setShowAmexSync(true);
+                }}
+                style={({ pressed }) => [styles.syncHeroCard, pressed && styles.rowPressed]}
+              >
+                <View style={styles.syncHeroIconWrap}>
+                  <AppIcon
+                    name="arrow.triangle.2.circlepath"
+                    size={18}
+                    color={colors.primary}
+                    weight="semibold"
+                    fallback="↻"
+                  />
+                </View>
+                <View style={styles.flexShrink}>
+                  <Text style={styles.syncHeroTitle}>Sync Amex Offers</Text>
+                  <Text style={styles.syncHeroSubtitle}>
+                    {staleAmexChecks.length === 1
+                      ? `${staleAmexChecks[0]!.cardName} is ready for a fresh sync`
+                      : `${staleAmexChecks.length} Amex cards are ready for a fresh sync`}
+                  </Text>
+                </View>
+                <Text style={styles.syncHeroAction}>Sync ›</Text>
+              </Pressable>
+            ) : null}
 
             <View style={styles.sortRow}>
               {(
@@ -559,27 +590,31 @@ export const OffersScreen = React.memo(function OffersScreen({
 
             {sortedStrong.length === 0 ? (
               <SectionCard style={styles.emptyOffersCard}>
+                <Text style={styles.emptyOffersTitle}>
+                  {selectedCategory
+                    ? `No strong ${OFFER_CATEGORY_LABEL[selectedCategory].toLowerCase()} offers right now`
+                    : "Sync your Amex Offers"}
+                </Text>
                 <Text style={styles.noteText}>
                   {selectedCategory
-                    ? `No strong ${OFFER_CATEGORY_LABEL[selectedCategory].toLowerCase()} offers right now.`
-                    : "No strong offers saved right now. Sync directly from Amex in-app, or paste an Amex / Chase offers page."}
+                    ? "Try switching categories or syncing your Amex cards for new deals."
+                    : "Sign in directly on americanexpress.com inside Perks to import available and added offers across your cards automatically."}
                 </Text>
                 {!selectedCategory ? (
-                  <View style={styles.rowGap}>
+                  <View style={styles.emptyOffersActions}>
                     <Button
-                      label="Sync Amex"
-                      size="sm"
+                      label="Sync Amex Offers"
                       icon="arrow.triangle.2.circlepath"
                       onPress={() => {
-                        setAmexSyncCardId(undefined);
+                        tapHaptic();
+                        setAmexSyncCardId(staleAmexChecks[0]?.cardId);
                         setShowAmexSync(true);
                       }}
                     />
                     <Button
-                      label="Paste offers"
+                      label="Paste manually (Chase or fallback)"
                       size="sm"
-                      icon="doc.on.clipboard"
-                      variant="secondary"
+                      variant="ghost"
                       onPress={() => setShowPaste(true)}
                     />
                   </View>
@@ -658,7 +693,7 @@ export const OffersScreen = React.memo(function OffersScreen({
 
               {data.offers.cardChecks.length > 0 ? (
                 <CollapsibleSection
-                  title="Last pasted by card"
+                  title="Last synced by card"
                   countLabel={`${data.offers.cardChecks.length}`}
                 >
                   {() =>
@@ -666,7 +701,7 @@ export const OffersScreen = React.memo(function OffersScreen({
                       <Pressable
                         key={check.cardId}
                         accessibilityRole="button"
-                        accessibilityLabel={`Paste offers for ${check.cardName}`}
+                        accessibilityLabel={`Sync offers for ${check.cardName}`}
                         onPress={() => {
                           tapHaptic();
                           const matchedCard = openCards.find((c) => c.id === check.cardId);
@@ -700,7 +735,7 @@ export const OffersScreen = React.memo(function OffersScreen({
                             label={
                               check.checkedOn
                                 ? formatDate(check.checkedOn, data.today)
-                                : "Never pasted"
+                                : "Not synced"
                             }
                             tone={check.stale ? "amber" : "green"}
                           />
@@ -770,6 +805,24 @@ export const OffersScreen = React.memo(function OffersScreen({
                   }
                 </CollapsibleSection>
               ) : null}
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Manual paste fallback for Chase or other offers"
+                onPress={() => {
+                  tapHaptic();
+                  setShowPaste(true);
+                }}
+                style={({ pressed }) => [styles.manualFallbackRow, pressed && styles.rowPressed]}
+              >
+                <View style={styles.flexShrink}>
+                  <Text style={styles.manualFallbackTitle}>Manual paste (Chase & fallback)</Text>
+                  <Text style={styles.manualFallbackSub}>
+                    Last resort for Chase Offers or if in-app Amex sync isn&rsquo;t available
+                  </Text>
+                </View>
+                <Text style={styles.rowChevron}>›</Text>
+              </Pressable>
             </View>
           ) : undefined
         }
@@ -826,7 +879,7 @@ export const OffersScreen = React.memo(function OffersScreen({
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
           <ModalSheetHeader
-            title="Paste Offers"
+            title="Manual Paste"
             closeLabel="Cancel"
             onClose={() => setShowPaste(false)}
           />
@@ -838,6 +891,26 @@ export const OffersScreen = React.memo(function OffersScreen({
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
+            <SectionCard style={styles.pasteSyncCallout}>
+              <View style={styles.flexShrink}>
+                <Text style={styles.syncHeroTitle}>Importing Amex Offers?</Text>
+                <Text style={styles.syncHeroSubtitle}>
+                  Use in-app Sync Amex instead — no copy-paste needed.
+                </Text>
+              </View>
+              <Button
+                label="Sync Amex"
+                size="sm"
+                icon="arrow.triangle.2.circlepath"
+                onPress={() => {
+                  tapHaptic();
+                  setShowPaste(false);
+                  setAmexSyncCardId(pasteCardId || undefined);
+                  setShowAmexSync(true);
+                }}
+              />
+            </SectionCard>
+
             <SectionCard style={styles.pastePanel}>
               <Text style={styles.smallLabel}>Card</Text>
               <View style={styles.cardChipRow}>
@@ -880,17 +953,6 @@ export const OffersScreen = React.memo(function OffersScreen({
                   icon="doc.on.clipboard"
                   variant="secondary"
                   onPress={() => void handleClipboardPaste()}
-                />
-                <Button
-                  label="Sync Amex in-app"
-                  size="sm"
-                  icon="arrow.triangle.2.circlepath"
-                  variant="secondary"
-                  onPress={() => {
-                    setShowPaste(false);
-                    setAmexSyncCardId(pasteCardId || undefined);
-                    setShowAmexSync(true);
-                  }}
                 />
               </View>
 
@@ -993,12 +1055,76 @@ const makeStyles = (COLORS: ThemeColors) =>
       justifyContent: "space-between",
       gap: 10,
     },
-    headerActionGroup: {
+    emptyOffersCard: {
+      gap: 10,
+    },
+    emptyOffersTitle: {
+      fontSize: 16,
+      fontWeight: "700",
+      color: COLORS.ink,
+    },
+    emptyOffersActions: {
+      gap: 8,
+      marginTop: 4,
+    },
+    syncHeroCard: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 8,
+      gap: 12,
+      backgroundColor: COLORS.card,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: COLORS.primarySoft,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
     },
-    emptyOffersCard: {
+    syncHeroIconWrap: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      backgroundColor: COLORS.primarySoft,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    syncHeroTitle: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: COLORS.ink,
+    },
+    syncHeroSubtitle: {
+      fontSize: 12,
+      color: COLORS.muted,
+      marginTop: 1,
+    },
+    syncHeroAction: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: COLORS.primary,
+    },
+    manualFallbackRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 10,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      borderRadius: 14,
+      backgroundColor: COLORS.subtle,
+    },
+    manualFallbackTitle: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: COLORS.muted,
+    },
+    manualFallbackSub: {
+      fontSize: 12,
+      color: COLORS.faint,
+      marginTop: 2,
+    },
+    pasteSyncCallout: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
       gap: 12,
     },
     flexShrink: {

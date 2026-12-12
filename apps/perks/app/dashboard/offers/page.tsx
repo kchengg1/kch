@@ -71,7 +71,7 @@ export default async function OffersPage({
   /** Offers older than this are probably out of date: banks rotate them every few weeks. */
   const STALE_DAYS = 14;
   const checked = (c: (typeof cards)[number]) => {
-    if (!c.offersCheckedAt) return { text: "never pasted", stale: true };
+    if (!c.offersCheckedAt) return { text: "never synced", stale: true };
     const date = dateOf(c.offersCheckedAt);
     const ago = daysBetween(date, today);
     const when = ago === 0 ? "today" : ago === 1 ? "yesterday" : `${ago} days ago`;
@@ -258,8 +258,8 @@ export default async function OffersPage({
       {offerCards.length > 0 && (
         <Card className="py-2">
           <div className="flex items-baseline justify-between gap-2 pt-2">
-            <p className="text-sm font-medium">Last pasted</p>
-            <p className="text-xs text-muted-foreground">Click a card to paste</p>
+            <p className="text-sm font-medium">Last synced</p>
+            <p className="text-xs text-muted-foreground">Click a card to update</p>
           </div>
           <ul className="divide-y text-sm">
             {offerCards.map((c) => {
@@ -407,12 +407,12 @@ export default async function OffersPage({
       )}
 
       <Card id="add-offers" className="max-w-3xl scroll-mt-20">
-        <CardTitle>Add offers</CardTitle>
+        <CardTitle>Manual paste (Chase &amp; desktop fallback)</CardTitle>
         <CardDescription className="mt-1">
-          Open the offers page for one card, select the whole page (Ctrl/Cmd + A), copy, and paste
-          below — or paste a raw Amex Offers JSON response (ReadCardAccountOffersList.v1). On the
-          Perks mobile app, use Sync Amex in the Offers tab to pull offers directly in-app. Offers
-          you already saved are skipped, and newly enrolled offers upgrade automatically to added.
+          For Amex Offers, use <strong>Sync Amex</strong> in the Perks mobile app for 1-tap in-app
+          sync across your cards. Use manual paste below as a fallback for Chase Offers or desktop
+          copy-paste (plain page text or raw Amex ReadCardAccountOffersList.v1 JSON). Already-saved
+          offers are skipped and newly enrolled offers upgrade automatically to added.
         </CardDescription>
         <div className="mt-4">
           <OfferPaste
