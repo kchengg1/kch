@@ -480,36 +480,74 @@ export const OffersScreen = React.memo(function OffersScreen({
               }
             />
 
-            {openAmexCards.length > 0 && staleAmexChecks.length > 0 && sortedStrong.length > 0 ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Sync Amex Offers"
-                onPress={() => {
-                  tapHaptic();
-                  setAmexSyncCardId(staleAmexChecks[0]?.cardId);
-                  setShowAmexSync(true);
-                }}
-                style={({ pressed }) => [styles.syncHeroCard, pressed && styles.rowPressed]}
+            {data.offers.cardChecks.length > 0 ? (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.cardSyncStrip}
               >
-                <View style={styles.syncHeroIconWrap}>
-                  <AppIcon
-                    name="arrow.triangle.2.circlepath"
-                    size={18}
-                    color={colors.primary}
-                    weight="semibold"
-                    fallback="↻"
-                  />
-                </View>
-                <View style={styles.flexShrink}>
-                  <Text style={styles.syncHeroTitle}>Sync Amex Offers</Text>
-                  <Text style={styles.syncHeroSubtitle}>
-                    {staleAmexChecks.length === 1
-                      ? `${staleAmexChecks[0]!.cardName} is ready for a fresh sync`
-                      : `${staleAmexChecks.length} Amex cards are ready for a fresh sync`}
-                  </Text>
-                </View>
-                <Text style={styles.syncHeroAction}>Sync ›</Text>
-              </Pressable>
+                {data.offers.cardChecks.map((check) => {
+                  const matchedCard = openCards.find((c) => c.id === check.cardId);
+                  const isAmex =
+                    matchedCard !== undefined &&
+                    (Boolean(matchedCard.templateKey?.startsWith("amex-")) ||
+                      /american express|amex/i.test(matchedCard.issuer) ||
+                      /\bamex\b|american express/i.test(matchedCard.name));
+                  const statusLabel = check.checkedOn
+                    ? check.checkedOn === data.today
+                      ? "Today"
+                      : formatDate(check.checkedOn, data.today)
+                    : isAmex
+                      ? "Sync"
+                      : "Not synced";
+                  return (
+                    <Pressable
+                      key={check.cardId}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${isAmex ? "Sync" : "Update"} offers for ${check.cardName}`}
+                      onPress={() => {
+                        tapHaptic();
+                        if (isAmex) {
+                          setAmexSyncCardId(check.cardId);
+                          setShowAmexSync(true);
+                        } else {
+                          setPasteCardId(check.cardId);
+                          setShowPaste(true);
+                        }
+                      }}
+                      style={({ pressed }) => [
+                        styles.cardSyncPill,
+                        check.stale ? styles.cardSyncPillStale : styles.cardSyncPillFresh,
+                        pressed && styles.rowPressed,
+                      ]}
+                    >
+                      <CardSwatch style={check.cardStyle} />
+                      <Text style={styles.cardSyncName} numberOfLines={1}>
+                        {check.cardName}
+                      </Text>
+                      <View style={styles.cardSyncStatusRow}>
+                        {!check.stale ? (
+                          <AppIcon
+                            name="checkmark.circle.fill"
+                            size={12}
+                            color={colors.greenInk}
+                            weight="semibold"
+                            fallback="✓"
+                          />
+                        ) : null}
+                        <Text
+                          style={[
+                            styles.cardSyncStatus,
+                            check.stale ? styles.cardSyncStatusStale : styles.cardSyncStatusFresh,
+                          ]}
+                        >
+                          {statusLabel}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
             ) : null}
 
             <View style={styles.sortRow}>
@@ -686,62 +724,6 @@ export const OffersScreen = React.memo(function OffersScreen({
                           />
                         </SwipeableOfferRow>
                       </View>
-                    ))
-                  }
-                </CollapsibleSection>
-              ) : null}
-
-              {data.offers.cardChecks.length > 0 ? (
-                <CollapsibleSection
-                  title="Last synced by card"
-                  countLabel={`${data.offers.cardChecks.length}`}
-                >
-                  {() =>
-                    data.offers.cardChecks.map((check, idx) => (
-                      <Pressable
-                        key={check.cardId}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Sync offers for ${check.cardName}`}
-                        onPress={() => {
-                          tapHaptic();
-                          const matchedCard = openCards.find((c) => c.id === check.cardId);
-                          const isAmex =
-                            matchedCard !== undefined &&
-                            (/american express|amex/i.test(matchedCard.issuer) ||
-                              /amex/i.test(matchedCard.name));
-                          if (isAmex) {
-                            setAmexSyncCardId(check.cardId);
-                            setShowAmexSync(true);
-                          } else {
-                            setPasteCardId(check.cardId);
-                            setShowPaste(true);
-                            listRef.current?.scrollToOffset({ offset: 0, animated: true });
-                          }
-                        }}
-                        style={({ pressed }) => [
-                          styles.simpleRow,
-                          idx > 0 && styles.rowDivider,
-                          pressed && styles.rowPressed,
-                        ]}
-                      >
-                        <View style={styles.rowIdentity}>
-                          <CardSwatch style={check.cardStyle} />
-                          <Text style={styles.simpleTitle} numberOfLines={1}>
-                            {check.cardName}
-                          </Text>
-                        </View>
-                        <View style={styles.rowGap}>
-                          <Badge
-                            label={
-                              check.checkedOn
-                                ? formatDate(check.checkedOn, data.today)
-                                : "Not synced"
-                            }
-                            tone={check.stale ? "amber" : "green"}
-                          />
-                          <Text style={styles.rowChevron}>›</Text>
-                        </View>
-                      </Pressable>
                     ))
                   }
                 </CollapsibleSection>
@@ -1067,24 +1049,51 @@ const makeStyles = (COLORS: ThemeColors) =>
       gap: 8,
       marginTop: 4,
     },
-    syncHeroCard: {
+    cardSyncStrip: {
+      gap: 8,
+      paddingRight: 4,
+    },
+    cardSyncPill: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 12,
+      gap: 7,
+      minHeight: 40,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 999,
       backgroundColor: COLORS.card,
-      borderRadius: 16,
       borderWidth: 1,
-      borderColor: COLORS.primarySoft,
-      paddingHorizontal: 14,
-      paddingVertical: 12,
+      borderColor: COLORS.border,
+      maxWidth: 240,
     },
-    syncHeroIconWrap: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      backgroundColor: COLORS.primarySoft,
+    cardSyncPillStale: {
+      borderColor: COLORS.amberBorder,
+      backgroundColor: COLORS.amberBg,
+    },
+    cardSyncPillFresh: {
+      borderColor: COLORS.border,
+      backgroundColor: COLORS.card,
+    },
+    cardSyncName: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: COLORS.ink,
+      flexShrink: 1,
+    },
+    cardSyncStatusRow: {
+      flexDirection: "row",
       alignItems: "center",
-      justifyContent: "center",
+      gap: 3,
+    },
+    cardSyncStatus: {
+      fontSize: 12,
+      fontWeight: "600",
+    },
+    cardSyncStatusStale: {
+      color: COLORS.amberInk,
+    },
+    cardSyncStatusFresh: {
+      color: COLORS.greenInk,
     },
     syncHeroTitle: {
       fontSize: 14,
@@ -1095,11 +1104,6 @@ const makeStyles = (COLORS: ThemeColors) =>
       fontSize: 12,
       color: COLORS.muted,
       marginTop: 1,
-    },
-    syncHeroAction: {
-      fontSize: 14,
-      fontWeight: "600",
-      color: COLORS.primary,
     },
     manualFallbackRow: {
       flexDirection: "row",
