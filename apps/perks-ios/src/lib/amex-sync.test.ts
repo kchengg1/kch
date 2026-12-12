@@ -4,11 +4,16 @@ import {
   AMEX_SWITCH_CARD_SCRIPT,
   AMEX_WEBVIEW_BRIDGE_JS,
   classifyAmexUrl,
+  classifyIssuerUrl,
+  extractPointsBalancesFromJson,
+  extractPointsBalancesFromText,
   mergeCapturedOffers,
+  mergeDetectedPoints,
   normalizeAmexExpiry,
   offerBatchFingerprint,
   parseAmexBridgeMessage,
   parseAmexOffersPayload,
+  shortPointsProgramLabel,
 } from "./amex-sync";
 
 const TODAY = "2026-11-11";
@@ -177,6 +182,7 @@ describe("parseAmexBridgeMessage", () => {
       cardHint: "American Express® Gold Card (-10002)",
       pageUrl: "https://global.americanexpress.com/offers/eligible",
       rawText: "",
+      points: [],
       offers: [
         {
           merchant: "Whole Foods",
@@ -204,6 +210,7 @@ describe("parseAmexBridgeMessage", () => {
       source: "dom",
       accountToken: "",
       offers: [],
+      points: [],
       rawText: "Amex Gold\nlululemon\nSpend $150, get $30 back\nExpires 12/31/26",
       cardHint: "Amex Gold",
       pageUrl: "https://global.americanexpress.com/offers/eligible",
@@ -232,5 +239,150 @@ describe("parseAmexBridgeMessage", () => {
     expect(() => new Function(AMEX_WEBVIEW_BRIDGE_JS)).not.toThrow();
     expect(() => new Function(AMEX_CAPTURE_SCRIPT)).not.toThrow();
     expect(() => new Function(AMEX_SWITCH_CARD_SCRIPT)).not.toThrow();
+  });
+});
+
+describe("Chase offers & points balance extraction", () => {
+  it("classifies Chase hash routes accurately", () => {
+    expect(
+      classifyIssuerUrl(
+        "https://secure.chase.com/web/auth/dashboard#/dashboard/merchantOffers/offer-hub",
+        "chase",
+      ),
+    ).toBe("offers");
+    expect(
+      classifyIssuerUrl("https://secure.chase.com/web/auth/logon/logon/chaseOnline", "chase"),
+    ).toBe("login");
+    expect(
+      classifyIssuerUrl("https://secure.chase.com/web/auth/dashboard#/dashboard/overview", "chase"),
+    ).toBe("dashboard");
+  });
+
+  it("parses Chase merchantOffers JSON with percentBack and ACTIVATED status", () => {
+    const payload = {
+      merchantOffers: [
+        {
+          merchantDisplayName: "Shake Shack",
+          percentBack: 10,
+          offerEndDate: "2026-12-31",
+          offerStatus: "ACTIVATED",
+        },
+      ],
+    };
+    expect(parseAmexOffersPayload(payload, TODAY)).toEqual([
+      {
+        merchant: "Shake Shack",
+        details: "10% cash back",
+        valueCents: null,
+        expiresOn: "2026-12-31",
+        added: true,
+      },
+    ]);
+  });
+
+  it("extracts Amex MR and Chase UR points balances from JSON while ignoring offer objects and USD", () => {
+    expect(
+      extractPointsBalancesFromJson(
+        {
+          rewardsSummary: {
+            programName: "Membership Rewards",
+            available_points: 270520,
+          },
+          statementBalance: {
+            currency: "USD",
+            available_points: 1200,
+          },
+          offers: [
+            {
+              merchant_name: "Delta",
+              short_description: "Spend $300, earn 5,000 points",
+              total_points: 5000,
+            },
+          ],
+        },
+        "amex",
+      ),
+    ).toEqual([
+      {
+        program: "American Express Membership Rewards",
+        balance: 270520,
+        source: "json",
+      },
+    ]);
+
+    expect(
+      extractPointsBalancesFromJson(
+        {
+          ultimateRewards: {
+            availablePoints: "145,200",
+          },
+        },
+        "chase",
+      ),
+    ).toEqual([
+      {
+        program: "Chase Ultimate Rewards",
+        balance: 145200,
+        source: "json",
+      },
+    ]);
+  });
+
+  it("extracts points from visible page text while rejecting promotional offer copy", () => {
+    expect(
+      extractPointsBalancesFromText(
+        "Welcome back\nMembership Rewards® Points\n270,520\nSpend $500, earn 2,500 Membership Rewards points",
+        "amex",
+      ),
+    ).toEqual([
+      {
+        program: "American Express Membership Rewards",
+        balance: 270520,
+        source: "dom",
+      },
+    ]);
+
+    expect(
+      extractPointsBalancesFromText(
+        "Spend $4,000 and earn 60,000 Ultimate Rewards points bonus!",
+        "chase",
+      ),
+    ).toEqual([]);
+
+    expect(
+      extractPointsBalancesFromText("Ultimate Rewards®\n145,200\nAvailable points", "chase"),
+    ).toEqual([
+      {
+        program: "Chase Ultimate Rewards",
+        balance: 145200,
+        source: "dom",
+      },
+    ]);
+
+    expect(shortPointsProgramLabel("American Express Membership Rewards")).toBe("Amex MR");
+    expect(shortPointsProgramLabel("Chase Ultimate Rewards")).toBe("Chase UR");
+  });
+
+  it("merges detected points preferring JSON over DOM", () => {
+    expect(
+      mergeDetectedPoints(
+        [{ program: "Chase Ultimate Rewards", balance: 140000, source: "dom" }],
+        [{ program: "Chase Ultimate Rewards", balance: 145200, source: "json" }],
+      ),
+    ).toEqual([{ program: "Chase Ultimate Rewards", balance: 145200, source: "json" }]);
+  });
+
+  it("parses points_json bridge messages", () => {
+    const raw = JSON.stringify({
+      kind: "points_json",
+      pageUrl: "https://secure.chase.com/web/auth/dashboard",
+      payload: { ultimateRewardsPoints: 145200 },
+    });
+    expect(parseAmexBridgeMessage(raw, TODAY, "chase")).toEqual({
+      kind: "points",
+      source: "json",
+      pageUrl: "https://secure.chase.com/web/auth/dashboard",
+      points: [{ program: "Chase Ultimate Rewards", balance: 145200, source: "json" }],
+    });
   });
 });

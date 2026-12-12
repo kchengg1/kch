@@ -43,7 +43,9 @@ import {
   formatSignedCents,
 } from "../lib/format";
 import { tapHaptic } from "../lib/haptics";
+import type { SyncIssuer } from "../lib/amex-sync";
 import type { MobileActionPayload, MobileBootstrap, MobileCertificate } from "../types";
+import { isCardForIssuer, IssuerSyncModal } from "./AmexSyncModal";
 
 type PointsSubTab = "balances" | "certificates";
 const POINTS_SUB_TABS: { key: PointsSubTab; label: string }[] = [
@@ -149,8 +151,18 @@ export const PointsScreen = React.memo(function PointsScreen({
   const [certExpires, setCertExpires] = useState("");
   const [certCardId, setCertCardId] = useState<string>("");
   const [certNotes, setCertNotes] = useState("");
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [syncIssuer, setSyncIssuer] = useState<SyncIssuer>("amex");
 
   const openCards = useMemo(() => data.cards.filter((c) => !c.closed), [data.cards]);
+  const hasAmexCards = useMemo(
+    () => openCards.some((c) => isCardForIssuer(c, "amex")),
+    [openCards],
+  );
+  const hasChaseCards = useMemo(
+    () => openCards.some((c) => isCardForIssuer(c, "chase")),
+    [openCards],
+  );
   const certs = data.points.certificates;
 
   function openAddCertSheet() {
@@ -488,6 +500,34 @@ export const PointsScreen = React.memo(function PointsScreen({
           </>
         ) : (
           <>
+            <View style={styles.syncPointsRow}>
+              {hasAmexCards || !hasChaseCards ? (
+                <Button
+                  label="Sync Amex"
+                  size="sm"
+                  icon="arrow.triangle.2.circlepath"
+                  onPress={() => {
+                    tapHaptic();
+                    setSyncIssuer("amex");
+                    setSyncModalOpen(true);
+                  }}
+                />
+              ) : null}
+              {hasChaseCards || !hasAmexCards ? (
+                <Button
+                  label="Sync Chase"
+                  size="sm"
+                  icon="arrow.triangle.2.circlepath"
+                  variant={hasAmexCards ? "secondary" : "primary"}
+                  onPress={() => {
+                    tapHaptic();
+                    setSyncIssuer("chase");
+                    setSyncModalOpen(true);
+                  }}
+                />
+              ) : null}
+            </View>
+
             <View style={styles.sectionBlock}>
               <SectionHeader title="Balances" />
               {data.points.balances.length === 0 ? (
@@ -1102,6 +1142,17 @@ export const PointsScreen = React.memo(function PointsScreen({
           </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
+
+      <IssuerSyncModal
+        visible={syncModalOpen}
+        issuer={syncIssuer}
+        mode="points"
+        today={data.today}
+        cards={data.cards}
+        busyKey={busyKey}
+        onClose={() => setSyncModalOpen(false)}
+        onAction={onAction}
+      />
     </View>
   );
 });
@@ -1151,6 +1202,12 @@ const makeStyles = (COLORS: ThemeColors) =>
     buttonRow: {
       flexDirection: "row",
       flexWrap: "wrap",
+      gap: 8,
+    },
+    syncPointsRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "center",
       gap: 8,
     },
     panelGap: {

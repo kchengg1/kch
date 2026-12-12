@@ -19,6 +19,11 @@ export type StructuredOfferInput = {
   added?: boolean;
 };
 
+export type SyncedPointsBalanceInput = {
+  program: string;
+  balance: number;
+};
+
 export type OfferCategory =
   "travel" | "dining" | "shopping" | "entertainment" | "health" | "home" | "services" | "other";
 
@@ -734,7 +739,8 @@ export type MobileActionPayload =
       cardId?: string;
       cardHint?: string;
       offers: StructuredOfferInput[];
-      source?: "amex-webview" | "amex-json" | "manual";
+      pointsBalances?: SyncedPointsBalanceInput[];
+      source?: "amex-webview" | "chase-webview" | "amex-json" | "manual";
     }
   | { type: "offers.markChecked"; cardId: string }
   | { type: "offers.setStatus"; id: string; status: OfferStatus }
