@@ -895,9 +895,14 @@ export function SegmentedBar<K extends string>({
 }) {
   const styles = useThemedStyles(makeStyles);
   const [trackWidth, setTrackWidth] = useState(0);
+  const [optimisticValue, setOptimisticValue] = useState<K>(value);
+  useEffect(() => {
+    setOptimisticValue(value);
+  }, [value]);
+
   const activeIdx = Math.max(
     0,
-    options.findIndex((o) => o.key === value),
+    options.findIndex((o) => o.key === optimisticValue),
   );
   const thumbX = useRef(new Animated.Value(0)).current;
   const initializedRef = useRef(false);
@@ -942,10 +947,11 @@ export function SegmentedBar<K extends string>({
         />
       ) : null}
       {options.map((opt) => {
-        const active = opt.key === value;
+        const active = opt.key === optimisticValue;
         const activate = () => {
           if (!active) {
             tapHaptic();
+            setOptimisticValue(opt.key);
             onChange(opt.key);
           }
         };
@@ -1094,9 +1100,14 @@ export const TabBar = React.memo(function TabBar({
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const [barWidth, setBarWidth] = useState(0);
+  const [optimisticActive, setOptimisticActive] = useState<TabKey>(active);
+  useEffect(() => {
+    setOptimisticActive(active);
+  }, [active]);
+
   const activeIdx = Math.max(
     0,
-    TABS.findIndex((t) => t.key === active),
+    TABS.findIndex((t) => t.key === optimisticActive),
   );
   const pillX = useRef(new Animated.Value(0)).current;
   const initializedRef = useRef(false);
@@ -1147,11 +1158,12 @@ export const TabBar = React.memo(function TabBar({
               />
             ) : null}
             {TABS.map((t) => {
-              const selected = t.key === active;
+              const selected = t.key === optimisticActive;
               const color = selected ? colors.primary : colors.muted;
               const activate = () => {
                 if (!selected) {
                   tapHaptic();
+                  setOptimisticActive(t.key);
                   onChange(t.key);
                 }
               };

@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, StyleSheet, Text, View } from "react-native";
+import React, { startTransition, useCallback, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, AppState, Platform, StyleSheet, Text, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -73,28 +73,38 @@ const INITIAL_MOUNTED_TABS: Record<TabKey, boolean> = {
   people: false,
 };
 
-const TabPane = React.memo(function TabPane({
-  active,
-  mounted,
-  children,
-}: {
-  active: boolean;
-  mounted: boolean;
-  children: React.ReactNode;
-}) {
-  const styles = useThemedStyles(makeStyles);
-  if (!mounted && !active) return null;
-  return (
-    <View
-      style={active ? styles.tabPaneActive : styles.tabPaneHidden}
-      pointerEvents={active ? "auto" : "none"}
-      accessibilityElementsHidden={!active}
-      importantForAccessibility={active ? "auto" : "no-hide-descendants"}
-    >
-      {children}
-    </View>
-  );
-});
+const TabPane = React.memo(
+  function TabPane({
+    active,
+    mounted,
+    children,
+  }: {
+    active: boolean;
+    mounted: boolean;
+    children: React.ReactNode;
+  }) {
+    const styles = useThemedStyles(makeStyles);
+    if (!mounted && !active) return null;
+    return (
+      <View
+        style={active ? styles.tabPaneActive : styles.tabPaneHidden}
+        pointerEvents={active ? "auto" : "none"}
+        accessibilityElementsHidden={!active}
+        importantForAccessibility={active ? "auto" : "no-hide-descendants"}
+      >
+        {children}
+      </View>
+    );
+  },
+  (prev, next) => {
+    // Freeze hidden tabs while inactive so background tabs never re-render during
+    // tab switches or mutations; they catch up immediately once re-activated.
+    if (!prev.active && !next.active && prev.mounted === next.mounted) {
+      return true;
+    }
+    return false;
+  },
+);
 
 function PerksShell() {
   const insets = useSafeAreaInsets();
@@ -144,15 +154,25 @@ function PerksShell() {
   appLockedRef.current = appLocked;
 
   const handleTabChange = useCallback((nextTab: TabKey) => {
-    setActiveTab(nextTab);
-    setMountedTabs((prev) => (prev[nextTab] ? prev : { ...prev, [nextTab]: true }));
+    startTransition(() => {
+      setActiveTab(nextTab);
+      setMountedTabs((prev) => (prev[nextTab] ? prev : { ...prev, [nextTab]: true }));
+    });
   }, []);
 
   const handleCardsSubTabChange = useCallback((nextSubTab: CardsSubTabKey) => {
-    setCardsSubTab(nextSubTab);
-    if (nextSubTab !== "bonuses") {
-      setShareTemplateKey(null);
-    }
+    startTransition(() => {
+      setCardsSubTab(nextSubTab);
+      if (nextSubTab !== "bonuses") {
+        setShareTemplateKey(null);
+      }
+    });
+  }, []);
+
+  const handlePointsSubTabChange = useCallback((nextSubTab: "balances" | "certificates") => {
+    startTransition(() => {
+      setPointsSubTab(nextSubTab);
+    });
   }, []);
 
   const handleOpenReferrals = useCallback(
@@ -329,11 +349,11 @@ function PerksShell() {
     return () => sub.remove();
   }, [loadSnapshot]);
 
-  // Pre-mount remaining tabs in gentle staggered slices after Overview finishes painting so
-  // initial launch stays responsive while every tab is pre-laid-out for <16ms tab switches.
+  // Pre-mount remaining tabs in gentle staggered slices on iOS after Overview finishes painting.
+  // On Android, lazy-mounting on first tap avoids startup JS stalls and keeps hidden view trees lean.
   const hasBootstrap = bootstrap !== null && !appLocked;
   useEffect(() => {
-    if (!hasBootstrap) return;
+    if (!hasBootstrap || Platform.OS === "android") return;
     let cancelled = false;
     const queue: TabKey[] = ["cards", "offers", "points", "people"];
     const timers: ReturnType<typeof setTimeout>[] = [];
@@ -801,7 +821,7 @@ function PerksShell() {
               refreshing={activeTab === "points" && refreshing}
               busyKey={activeTab === "points" ? busyKey : null}
               subTab={pointsSubTab}
-              onSubTabChange={setPointsSubTab}
+              onSubTabChange={handlePointsSubTabChange}
               onRefresh={triggerRefresh}
               onAction={handleAction}
             />
@@ -913,24 +933,30 @@ const makeStyles = (COLORS: ThemeColors) =>
       overflow: "hidden",
       backgroundColor: COLORS.bg,
     },
-    tabPaneActive: {
-      position: "absolute",
-      top: 0,
-      right: 0,
-      bottom: 0,
-      left: 0,
-      opacity: 1,
-      zIndex: 1,
-    },
-    tabPaneHidden: {
-      position: "absolute",
-      top: 0,
-      right: 0,
-      bottom: 0,
-      left: 0,
-      opacity: 0,
-      zIndex: 0,
-    },
+    tabPaneActive:
+      Platform.OS === "android"
+        ? { flex: 1 }
+        : {
+            position: "absolute",
+            top: 0,
+            right: 0,
+            bottom: 0,
+            left: 0,
+            opacity: 1,
+            zIndex: 1,
+          },
+    tabPaneHidden:
+      Platform.OS === "android"
+        ? { display: "none" }
+        : {
+            position: "absolute",
+            top: 0,
+            right: 0,
+            bottom: 0,
+            left: 0,
+            opacity: 0,
+            zIndex: 0,
+          },
     centered: {
       flex: 1,
       backgroundColor: COLORS.bg,

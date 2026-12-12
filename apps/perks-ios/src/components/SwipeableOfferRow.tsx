@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Easing,
@@ -36,6 +36,7 @@ export const SwipeableOfferRow = React.memo(function SwipeableOfferRow({
 }) {
   const { isDark, colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
+  const [backdropVisible, setBackdropVisible] = useState(false);
 
   const translateX = useRef(new Animated.Value(0)).current;
   const rowWidthRef = useRef(360);
@@ -50,6 +51,7 @@ export const SwipeableOfferRow = React.memo(function SwipeableOfferRow({
     committedRef.current = false;
     crossedThresholdRef.current = false;
     translateX.setValue(0);
+    setBackdropVisible(false);
   }, [itemKey, translateX]);
 
   useEffect(() => {
@@ -77,6 +79,7 @@ export const SwipeableOfferRow = React.memo(function SwipeableOfferRow({
         onPanResponderGrant: () => {
           if (!swipingRef.current) {
             swipingRef.current = true;
+            setBackdropVisible(true);
             propsRef.current.onSwipeActiveChange?.(true);
           }
           crossedThresholdRef.current = false;
@@ -109,7 +112,9 @@ export const SwipeableOfferRow = React.memo(function SwipeableOfferRow({
               useNativeDriver: true,
               tension: 180,
               friction: 22,
-            }).start();
+            }).start(() => {
+              if (!swipingRef.current) setBackdropVisible(false);
+            });
             return;
           }
 
@@ -136,7 +141,9 @@ export const SwipeableOfferRow = React.memo(function SwipeableOfferRow({
             useNativeDriver: true,
             tension: 180,
             friction: 22,
-          }).start();
+          }).start(() => {
+            if (!swipingRef.current) setBackdropVisible(false);
+          });
         },
         onPanResponderTerminationRequest: () => false,
         onShouldBlockNativeResponder: () => true,
@@ -144,83 +151,91 @@ export const SwipeableOfferRow = React.memo(function SwipeableOfferRow({
     [translateX],
   );
 
-  const handleLayout = (event: LayoutChangeEvent) => {
+  const handleLayout = useCallback((event: LayoutChangeEvent) => {
     const nextWidth = event.nativeEvent.layout.width;
     if (nextWidth > 0) {
       rowWidthRef.current = nextWidth;
     }
-  };
+  }, []);
 
-  const usedOpacity = translateX.interpolate({
-    inputRange: [0, 12, 96],
-    outputRange: [0, 0.25, 1],
-    extrapolate: "clamp",
-  });
-  const usedScale = translateX.interpolate({
-    inputRange: [0, 100],
-    outputRange: [0.88, 1],
-    extrapolate: "clamp",
-  });
-
-  const skipOpacity = translateX.interpolate({
-    inputRange: [-96, -12, 0],
-    outputRange: [1, 0.25, 0],
-    extrapolate: "clamp",
-  });
-  const skipScale = translateX.interpolate({
-    inputRange: [-100, 0],
-    outputRange: [1, 0.88],
-    extrapolate: "clamp",
-  });
+  const { usedOpacity, usedScale, skipOpacity, skipScale } = useMemo(
+    () => ({
+      usedOpacity: translateX.interpolate({
+        inputRange: [0, 12, 96],
+        outputRange: [0, 0.25, 1],
+        extrapolate: "clamp",
+      }),
+      usedScale: translateX.interpolate({
+        inputRange: [0, 100],
+        outputRange: [0.88, 1],
+        extrapolate: "clamp",
+      }),
+      skipOpacity: translateX.interpolate({
+        inputRange: [-96, -12, 0],
+        outputRange: [1, 0.25, 0],
+        extrapolate: "clamp",
+      }),
+      skipScale: translateX.interpolate({
+        inputRange: [-100, 0],
+        outputRange: [1, 0.88],
+        extrapolate: "clamp",
+      }),
+    }),
+    [translateX],
+  );
 
   const usedBg = colors.greenFill;
   const skipBg = isDark ? "#48484A" : "#8E8E93";
 
   return (
     <View style={styles.container} onLayout={handleLayout}>
-      <Animated.View
-        pointerEvents="none"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={[
-          styles.backdrop,
-          styles.backdropUsed,
-          { backgroundColor: usedBg, opacity: usedOpacity },
-        ]}
-      >
-        <Animated.View style={[styles.backdropPill, { transform: [{ scale: usedScale }] }]}>
-          <AppIcon
-            name="checkmark.circle.fill"
-            size={18}
-            color="#ffffff"
-            weight="semibold"
-            fallback="✓"
-          />
-          <Animated.Text style={styles.backdropLabel}>Used</Animated.Text>
-        </Animated.View>
-      </Animated.View>
+      {backdropVisible ? (
+        <>
+          <Animated.View
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={[
+              styles.backdrop,
+              styles.backdropUsed,
+              { backgroundColor: usedBg, opacity: usedOpacity },
+            ]}
+          >
+            <Animated.View style={[styles.backdropPill, { transform: [{ scale: usedScale }] }]}>
+              <AppIcon
+                name="checkmark.circle.fill"
+                size={18}
+                color="#ffffff"
+                weight="semibold"
+                fallback="✓"
+              />
+              <Animated.Text style={styles.backdropLabel}>Used</Animated.Text>
+            </Animated.View>
+          </Animated.View>
 
-      <Animated.View
-        pointerEvents="none"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={[
-          styles.backdrop,
-          styles.backdropSkip,
-          { backgroundColor: skipBg, opacity: skipOpacity },
-        ]}
-      >
-        <Animated.View style={[styles.backdropPill, { transform: [{ scale: skipScale }] }]}>
-          <Animated.Text style={styles.backdropLabel}>Skip</Animated.Text>
-          <AppIcon
-            name="xmark.circle.fill"
-            size={18}
-            color="#ffffff"
-            weight="semibold"
-            fallback="✕"
-          />
-        </Animated.View>
-      </Animated.View>
+          <Animated.View
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={[
+              styles.backdrop,
+              styles.backdropSkip,
+              { backgroundColor: skipBg, opacity: skipOpacity },
+            ]}
+          >
+            <Animated.View style={[styles.backdropPill, { transform: [{ scale: skipScale }] }]}>
+              <Animated.Text style={styles.backdropLabel}>Skip</Animated.Text>
+              <AppIcon
+                name="xmark.circle.fill"
+                size={18}
+                color="#ffffff"
+                weight="semibold"
+                fallback="✕"
+              />
+            </Animated.View>
+          </Animated.View>
+        </>
+      ) : null}
 
       <Animated.View
         {...panResponder.panHandlers}

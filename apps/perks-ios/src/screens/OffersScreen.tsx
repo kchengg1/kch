@@ -421,8 +421,10 @@ export const OffersScreen = React.memo(function OffersScreen({
         data={sortedStrong}
         keyExtractor={keyExtractor}
         scrollEnabled={listScrollEnabled}
-        initialNumToRender={8}
-        maxToRenderPerBatch={8}
+        removeClippedSubviews={Platform.OS === "android"}
+        initialNumToRender={6}
+        maxToRenderPerBatch={6}
+        updateCellsBatchingPeriod={40}
         windowSize={5}
         contentContainerStyle={[
           styles.content,

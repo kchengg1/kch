@@ -303,6 +303,7 @@ export const PeopleScreen = React.memo(function PeopleScreen({
   return (
     <View style={styles.screenRoot}>
       <ScrollView
+        removeClippedSubviews={Platform.OS === "android"}
         contentContainerStyle={[styles.content, { paddingBottom: tabBarClearance + 22 }]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}

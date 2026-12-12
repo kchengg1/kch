@@ -1,5 +1,5 @@
-import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import React, { useCallback } from "react";
+import { Platform, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { AppIcon, NUM_STYLE, ScalePressable, isLightHex } from "./ui";
 import { formatCents } from "../lib/format";
@@ -15,12 +15,21 @@ export const WalletCardFace = React.memo(function WalletCardFace({
   card,
   stackedLipOnly = false,
   onPress,
+  onOpenCard,
 }: {
   card: MobileCard;
   /** When stacked underneath another card in Wallet view, emphasise the top lip. */
   stackedLipOnly?: boolean;
   onPress?: () => void;
+  onOpenCard?: (cardId: string) => void;
 }) {
+  const handlePress = useCallback(() => {
+    if (onPress) {
+      onPress();
+    } else if (onOpenCard) {
+      onOpenCard(card.id);
+    }
+  }, [card.id, onOpenCard, onPress]);
   const lightFace = isLightHex(card.style.from);
   const ink = lightFace ? "#111827" : "#FFFFFF";
   const subInk = lightFace ? "rgba(17, 24, 39, 0.64)" : "rgba(255, 255, 255, 0.72)";
@@ -55,17 +64,19 @@ export const WalletCardFace = React.memo(function WalletCardFace({
         end={{ x: 0.95, y: 1 }}
         style={StyleSheet.absoluteFill}
       />
-      <LinearGradient
-        colors={[
-          lightFace ? "rgba(255,255,255,0.42)" : "rgba(255,255,255,0.22)",
-          "rgba(255,255,255,0.02)",
-          "rgba(0,0,0,0.22)",
-        ]}
-        locations={[0, 0.44, 1]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
+      {Platform.OS === "ios" ? (
+        <LinearGradient
+          colors={[
+            lightFace ? "rgba(255,255,255,0.42)" : "rgba(255,255,255,0.22)",
+            "rgba(255,255,255,0.02)",
+            "rgba(0,0,0,0.22)",
+          ]}
+          locations={[0, 0.44, 1]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+      ) : null}
       {/* Top metallic edge highlight */}
       <View style={styles.specularRim} />
 
@@ -111,44 +122,48 @@ export const WalletCardFace = React.memo(function WalletCardFace({
         <AppIcon name="wave.3.right" size={16} color={subInk} weight="semibold" fallback=")))" />
       </View>
 
-      {/* Bottom footer — credit progress + fee status integrated cleanly onto the card face */}
-      <View style={styles.bottomBlock}>
-        {!card.closed && card.availableCents > 0 ? (
-          <>
-            <View style={styles.bottomRow}>
-              <Text style={[styles.bottomStat, { color: ink }, NUM_STYLE]}>
-                {formatCents(card.capturedCents)}{" "}
-                <Text style={[styles.bottomSub, { color: subInk }]}>
-                  of {formatCents(card.availableCents)} credits
+      {/* Bottom footer — omitted on stacked background cards where the next card overlaps it */}
+      {!stackedLipOnly ? (
+        <View style={styles.bottomBlock}>
+          {!card.closed && card.availableCents > 0 ? (
+            <>
+              <View style={styles.bottomRow}>
+                <Text style={[styles.bottomStat, { color: ink }, NUM_STYLE]}>
+                  {formatCents(card.capturedCents)}{" "}
+                  <Text style={[styles.bottomSub, { color: subInk }]}>
+                    of {formatCents(card.availableCents)} credits
+                  </Text>
                 </Text>
+                <Text style={[styles.bottomMeta, { color: subInk }, NUM_STYLE]}>
+                  {breakEvenTag ? `${breakEvenTag} · ${feeLabel}` : feeLabel}
+                </Text>
+              </View>
+              <View style={[styles.fullTrack, { backgroundColor: trackBg }]}>
+                <View style={[styles.fullFill, { width: `${pct}%`, backgroundColor: trackFill }]} />
+              </View>
+            </>
+          ) : (
+            <View style={styles.bottomRow}>
+              <Text style={[styles.bottomSub, { color: subInk }]}>
+                {card.closed ? "Closed card" : "No annual credits tracked"}
               </Text>
-              <Text style={[styles.bottomMeta, { color: subInk }, NUM_STYLE]}>
-                {breakEvenTag ? `${breakEvenTag} · ${feeLabel}` : feeLabel}
-              </Text>
+              <Text style={[styles.bottomMeta, { color: subInk }, NUM_STYLE]}>{feeLabel}</Text>
             </View>
-            <View style={[styles.fullTrack, { backgroundColor: trackBg }]}>
-              <View style={[styles.fullFill, { width: `${pct}%`, backgroundColor: trackFill }]} />
-            </View>
-          </>
-        ) : (
-          <View style={styles.bottomRow}>
-            <Text style={[styles.bottomSub, { color: subInk }]}>
-              {card.closed ? "Closed card" : "No annual credits tracked"}
-            </Text>
-            <Text style={[styles.bottomMeta, { color: subInk }, NUM_STYLE]}>{feeLabel}</Text>
-          </View>
-        )}
-      </View>
+          )}
+        </View>
+      ) : (
+        <View />
+      )}
     </View>
   );
 
-  if (!onPress) return cardBody;
+  if (!onPress && !onOpenCard) return cardBody;
 
   return (
     <ScalePressable
       haptic
       scaleTo={0.985}
-      onPress={onPress}
+      onPress={handlePress}
       accessibilityLabel={`${card.name}, ${formatCents(card.capturedCents)} of ${formatCents(card.availableCents)} credits used`}
     >
       {cardBody}
@@ -177,11 +192,7 @@ export const WalletCardStack = React.memo(function WalletCardStack({
             key={card.id}
             style={[styles.stackSlot, idx > 0 && styles.stackOverlap, { zIndex: idx + 1 }]}
           >
-            <WalletCardFace
-              card={card}
-              stackedLipOnly={!isLast}
-              onPress={() => onOpenCard(card.id)}
-            />
+            <WalletCardFace card={card} stackedLipOnly={!isLast} onOpenCard={onOpenCard} />
           </View>
         );
       })}

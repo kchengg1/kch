@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -38,6 +38,7 @@ export const SwipeableCreditRow = React.memo(function SwipeableCreditRow({
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const [expanded, setExpanded] = useState(false);
+  const [backdropVisible, setBackdropVisible] = useState(false);
   const [partialText, setPartialText] = useState(
     item.usedCents > 0 ? centsToInputDollars(item.usedCents) : "",
   );
@@ -77,6 +78,7 @@ export const SwipeableCreditRow = React.memo(function SwipeableCreditRow({
   useEffect(() => {
     translateX.setValue(0);
     crossedRef.current = false;
+    setBackdropVisible(false);
   }, [actionKey, translateX]);
 
   const panResponder = useMemo(
@@ -96,6 +98,7 @@ export const SwipeableCreditRow = React.memo(function SwipeableCreditRow({
         onPanResponderGrant: () => {
           if (!swipingRef.current) {
             swipingRef.current = true;
+            setBackdropVisible(true);
             propsRef.current.onSwipeActiveChange?.(true);
           }
           crossedRef.current = false;
@@ -141,7 +144,9 @@ export const SwipeableCreditRow = React.memo(function SwipeableCreditRow({
                     useNativeDriver: true,
                     tension: 180,
                     friction: 22,
-                  }).start();
+                  }).start(() => {
+                    if (!swipingRef.current) setBackdropVisible(false);
+                  });
                 });
             });
           } else {
@@ -151,7 +156,9 @@ export const SwipeableCreditRow = React.memo(function SwipeableCreditRow({
               useNativeDriver: true,
               tension: 180,
               friction: 22,
-            }).start();
+            }).start(() => {
+              if (!swipingRef.current) setBackdropVisible(false);
+            });
           }
         },
         onPanResponderTerminate: () => {
@@ -165,28 +172,34 @@ export const SwipeableCreditRow = React.memo(function SwipeableCreditRow({
             useNativeDriver: true,
             tension: 180,
             friction: 22,
-          }).start();
+          }).start(() => {
+            if (!swipingRef.current) setBackdropVisible(false);
+          });
         },
       }),
     [translateX],
   );
 
-  const handleLayout = (event: LayoutChangeEvent) => {
+  const handleLayout = useCallback((event: LayoutChangeEvent) => {
     const w = event.nativeEvent.layout.width;
     if (w > 0) rowWidthRef.current = w;
-  };
+  }, []);
 
-  const revealOpacity = translateX.interpolate({
-    inputRange: [0, 18, 92],
-    outputRange: [0, 0.3, 1],
-    extrapolate: "clamp",
-  });
+  const revealOpacity = useMemo(
+    () =>
+      translateX.interpolate({
+        inputRange: [0, 18, 92],
+        outputRange: [0, 0.3, 1],
+        extrapolate: "clamp",
+      }),
+    [translateX],
+  );
 
   const dueColor = isUrgent ? colors.redInk : isSoon ? colors.amberInk : colors.muted;
 
   return (
     <View style={styles.wrap} onLayout={handleLayout}>
-      {canMarkUsed ? (
+      {canMarkUsed && backdropVisible ? (
         <Animated.View
           pointerEvents="none"
           style={[
