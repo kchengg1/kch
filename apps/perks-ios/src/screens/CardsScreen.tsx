@@ -510,40 +510,41 @@ const WhichCardPane = React.memo(function WhichCardPane({
                         }
                         const card = item.pick ? cardById.get(item.pick.cardId) : null;
                         return (
-                          <ScalePressable
-                            key={item.category}
-                            haptic
-                            scaleTo={0.975}
-                            onPress={() => setQuery(item.label)}
-                            style={styles.cheatTile}
-                          >
-                            <View style={styles.cheatTileTop}>
-                              <Text style={styles.cheatCat} numberOfLines={1}>
-                                {item.shortLabel.toUpperCase()}
+                          <View key={item.category} style={styles.cheatCol}>
+                            <ScalePressable
+                              haptic
+                              scaleTo={0.975}
+                              onPress={() => setQuery(item.label)}
+                              style={styles.cheatTile}
+                            >
+                              <View style={styles.cheatTileTop}>
+                                <Text style={styles.cheatCat} numberOfLines={1}>
+                                  {item.shortLabel.toUpperCase()}
+                                </Text>
+                                {item.pick ? (
+                                  <View style={styles.cheatPctPill}>
+                                    <Text style={[styles.cheatPct, NUM_STYLE]} numberOfLines={1}>
+                                      ~{item.pick.returnPct}%
+                                    </Text>
+                                  </View>
+                                ) : null}
+                              </View>
+                              <Text style={styles.cheatCardName} numberOfLines={1}>
+                                {item.pick ? item.pick.cardName : "None"}
                               </Text>
-                              {item.pick ? (
-                                <View style={styles.cheatPctPill}>
-                                  <Text style={[styles.cheatPct, NUM_STYLE]} numberOfLines={1}>
-                                    ~{item.pick.returnPct}%
-                                  </Text>
-                                </View>
-                              ) : null}
-                            </View>
-                            <Text style={styles.cheatCardName} numberOfLines={1}>
-                              {item.pick ? item.pick.cardName : "None"}
-                            </Text>
-                            <View style={styles.cheatCardRow}>
-                              {card ? <CardSwatch style={card.style} size="sm" /> : null}
-                              <Text
-                                style={[styles.cheatRate, styles.flexShrink, NUM_STYLE]}
-                                numberOfLines={1}
-                              >
-                                {item.pick
-                                  ? `${Number(item.pick.x.toFixed(1))}x ${shortCurrency(item.pick.currency)}`
-                                  : "No catalog card"}
-                              </Text>
-                            </View>
-                          </ScalePressable>
+                              <View style={styles.cheatCardRow}>
+                                {card ? <CardSwatch style={card.style} size="sm" /> : null}
+                                <Text
+                                  style={[styles.cheatRate, styles.flexShrink, NUM_STYLE]}
+                                  numberOfLines={1}
+                                >
+                                  {item.pick
+                                    ? `${Number(item.pick.x.toFixed(1))}x ${shortCurrency(item.pick.currency)}`
+                                    : "No catalog card"}
+                                </Text>
+                              </View>
+                            </ScalePressable>
+                          </View>
                         );
                       })}
                     </View>
@@ -1606,8 +1607,13 @@ const makeStyles = (COLORS: ThemeColors) =>
       flexDirection: "row",
       gap: 10,
     },
+    cheatCol: {
+      flex: 1,
+      minWidth: 0,
+    },
     cheatTile: {
       flex: 1,
+      width: "100%",
       minWidth: 0,
       backgroundColor: COLORS.card,
       borderRadius: 16,
