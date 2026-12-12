@@ -53,6 +53,9 @@ import type {
   OfferStatus,
 } from "../types";
 
+const INITIAL_OFFERS_VISIBLE = 15;
+const OFFERS_PAGE_INCREMENT = 20;
+
 type UndoSnapshot = {
   key: number;
   label: string;
@@ -213,6 +216,7 @@ export const OffersScreen = React.memo(function OffersScreen({
   const [pasteText, setPasteText] = useState("");
   const [sortBy, setSortBy] = useState<OfferSortKey>("return");
   const [selectedCategory, setSelectedCategory] = useState<OfferCategory | null>(null);
+  const [visibleOfferLimit, setVisibleOfferLimit] = useState<number>(INITIAL_OFFERS_VISIBLE);
   const [undoState, setUndoState] = useState<UndoSnapshot | null>(null);
   const [restoringUndoKey, setRestoringUndoKey] = useState<number | null>(null);
   const [listScrollEnabled, setListScrollEnabled] = useState(true);
@@ -373,14 +377,28 @@ export const OffersScreen = React.memo(function OffersScreen({
     }
   }
 
+  useEffect(() => {
+    setVisibleOfferLimit(INITIAL_OFFERS_VISIBLE);
+  }, [sortBy, selectedCategory]);
+
+  const displayedStrong = useMemo(
+    () => sortedStrong.slice(0, visibleOfferLimit),
+    [sortedStrong, visibleOfferLimit],
+  );
+  const remainingStrongCount = Math.max(0, sortedStrong.length - displayedStrong.length);
+  const canCollapseOffers =
+    remainingStrongCount === 0 && sortedStrong.length > INITIAL_OFFERS_VISIBLE;
+
   const hasFooter =
+    remainingStrongCount > 0 ||
+    canCollapseOffers ||
     sortedWeak.length > 0 ||
     data.offers.cardChecks.length > 0 ||
     data.offers.hiddenMerchants.length > 0 ||
     data.offers.past.length > 0;
 
   const keyExtractor = useCallback((item: MobileOfferGroup) => item.key, []);
-  const strongLength = sortedStrong.length;
+  const strongLength = displayedStrong.length;
   const renderOfferItem = useCallback(
     ({ item: g, index }: { item: MobileOfferGroup; index: number }) => {
       const isFirst = index === 0;
@@ -421,7 +439,7 @@ export const OffersScreen = React.memo(function OffersScreen({
     <View style={styles.screen}>
       <FlatList
         ref={listRef}
-        data={sortedStrong}
+        data={displayedStrong}
         keyExtractor={keyExtractor}
         scrollEnabled={listScrollEnabled}
         removeClippedSubviews={Platform.OS === "android"}
@@ -574,6 +592,43 @@ export const OffersScreen = React.memo(function OffersScreen({
         ListFooterComponent={
           hasFooter ? (
             <View style={styles.footerStack}>
+              {remainingStrongCount > 0 ? (
+                <View style={styles.showMoreRow}>
+                  <Button
+                    label={`Show more (${remainingStrongCount} left)`}
+                    variant="secondary"
+                    icon="chevron.down"
+                    onPress={() => {
+                      tapHaptic();
+                      setVisibleOfferLimit((n) => n + OFFERS_PAGE_INCREMENT);
+                    }}
+                  />
+                  {remainingStrongCount > OFFERS_PAGE_INCREMENT ? (
+                    <Button
+                      label="Show all"
+                      variant="ghost"
+                      onPress={() => {
+                        tapHaptic();
+                        setVisibleOfferLimit(sortedStrong.length);
+                      }}
+                    />
+                  ) : null}
+                </View>
+              ) : canCollapseOffers ? (
+                <View style={styles.showMoreRow}>
+                  <Button
+                    label="Show fewer offers"
+                    variant="ghost"
+                    icon="chevron.up"
+                    onPress={() => {
+                      tapHaptic();
+                      setVisibleOfferLimit(INITIAL_OFFERS_VISIBLE);
+                      listRef.current?.scrollToOffset({ offset: 0, animated: true });
+                    }}
+                  />
+                </View>
+              ) : null}
+
               {sortedWeak.length > 0 ? (
                 <CollapsibleSection
                   title={`Under ${Math.round(data.offers.weakRateThreshold * 100)}% back`}
@@ -924,6 +979,13 @@ const makeStyles = (COLORS: ThemeColors) =>
     footerStack: {
       marginTop: 14,
       gap: 14,
+    },
+    showMoreRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 10,
+      flexWrap: "wrap",
     },
     headerRow: {
       flexDirection: "row",

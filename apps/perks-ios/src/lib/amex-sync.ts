@@ -12,11 +12,18 @@ export type AmexBridgeCapture =
       offers: StructuredOfferInput[];
       rawText: string;
       cardHint: string;
+      accountToken: string;
       pageUrl: string;
     }
   | {
       kind: "card_hint";
       cardHint: string;
+      accountToken: string;
+      pageUrl: string;
+    }
+  | {
+      kind: "switcher_result";
+      openedInPlace: boolean;
       pageUrl: string;
     };
 
@@ -211,6 +218,15 @@ export function structuredOfferKey(o: StructuredOfferInput): string {
   return `${o.merchant.trim().toLowerCase()}|${o.details.trim().toLowerCase()}|${o.expiresOn ?? ""}`;
 }
 
+/**
+ * Stable fingerprint of a captured offer batch so background re-fetches of the
+ * exact card just saved do not immediately pop back up as unsaved offers.
+ */
+export function offerBatchFingerprint(offers: StructuredOfferInput[], accountToken = ""): string {
+  const keys = offers.map((o) => `${structuredOfferKey(o)}|${o.added ? "1" : "0"}`).sort();
+  return `${accountToken.trim()}|${keys.length}|${keys.slice(0, 12).join(";")}`;
+}
+
 export function mergeCapturedOffers(
   existing: StructuredOfferInput[],
   incoming: StructuredOfferInput[],
@@ -322,7 +338,9 @@ export function parseAmexBridgeMessage(rawData: string, today: string): AmexBrid
   if (!msg || typeof msg !== "object" || Array.isArray(msg)) return null;
   const r = msg as Record<string, unknown>;
   const kind = typeof r.kind === "string" ? r.kind : "";
-  const cardHint = typeof r.cardHint === "string" ? r.cardHint.trim().slice(0, 600) : "";
+  const cardHint = typeof r.cardHint === "string" ? r.cardHint.trim().slice(0, 400) : "";
+  const accountToken =
+    typeof r.accountToken === "string" ? r.accountToken.trim().slice(0, 120) : "";
   const pageUrl = typeof r.pageUrl === "string" ? r.pageUrl : "";
 
   if (kind === "amex_json") {
@@ -334,6 +352,7 @@ export function parseAmexBridgeMessage(rawData: string, today: string): AmexBrid
       offers,
       rawText: "",
       cardHint,
+      accountToken,
       pageUrl,
     };
   }
@@ -348,12 +367,21 @@ export function parseAmexBridgeMessage(rawData: string, today: string): AmexBrid
       offers,
       rawText,
       cardHint,
+      accountToken,
       pageUrl,
     };
   }
 
-  if (kind === "amex_card_hint" && cardHint) {
-    return { kind: "card_hint", cardHint, pageUrl };
+  if (kind === "amex_card_hint" && (cardHint || accountToken)) {
+    return { kind: "card_hint", cardHint, accountToken, pageUrl };
+  }
+
+  if (kind === "amex_switcher_result") {
+    return {
+      kind: "switcher_result",
+      openedInPlace: Boolean(r.openedInPlace),
+      pageUrl,
+    };
   }
 
   return null;
@@ -361,14 +389,22 @@ export function parseAmexBridgeMessage(rawData: string, today: string): AmexBrid
 
 /**
  * Injected before page scripts execute inside the Amex WebView.
- * Passively reads Amex's own offers JSON responses (`ReadCardAccountOffersList.v1`)
- * and exposes `window.__perksCaptureAmex()` for on-demand DOM/text capture.
+ * - Passively indexes Amex accountToken -> card product name from Amex's own
+ *   account JSON responses so switching cards always identifies the single active
+ *   card cleanly (never scraping all cards from a hidden dropdown menu).
+ * - Passively reads Amex's offers JSON responses (`ReadCardAccountOffersList.v1`)
+ *   along with the request's `accountNumberProxy` / `account_token`.
+ * - Exposes `window.__perksCaptureAmex()` for on-demand DOM/text capture and
+ *   `window.__perksOpenAmexCardSwitcher()` for 1-tap card switching.
  * Never reads passwords or form inputs.
  */
 export const AMEX_WEBVIEW_BRIDGE_JS = `
 (function() {
   if (window.__perksAmexBridgeInstalled) return;
   window.__perksAmexBridgeInstalled = true;
+
+  var accountMap = {};
+  var lastActiveToken = "";
 
   function isAmexHost() {
     try {
@@ -386,35 +422,149 @@ export const AMEX_WEBVIEW_BRIDGE_JS = `
     } catch (_) {}
   }
 
-  function readCardHint() {
+  function extractTokenFromObject(obj) {
+    if (!obj || typeof obj !== "object") return "";
+    var keys = [
+      "accountNumberProxy",
+      "account_number_proxy",
+      "account_token",
+      "accountToken",
+      "cardAccountToken",
+      "account_key",
+      "accountKey",
+      "proxyId"
+    ];
+    for (var i = 0; i < keys.length; i++) {
+      var v = obj[keys[i]];
+      if (typeof v === "string" && v.trim()) return v.trim();
+    }
+    return "";
+  }
+
+  function extractTokenFromRequest(url, body) {
     try {
-      var parts = [];
+      if (typeof body === "string" && body.trim() && (body.trim()[0] === "{" || body.trim()[0] === "[")) {
+        var parsed = JSON.parse(body);
+        var fromBody = extractTokenFromObject(parsed);
+        if (fromBody) return fromBody;
+      }
+    } catch (_) {}
+    try {
+      var fullUrl = String(url || "");
+      var m = /[?&#](?:account_token|accountNumberProxy|account_key|accountKey)=([^&#]+)/i.exec(fullUrl);
+      if (m && m[1]) return decodeURIComponent(m[1]);
+    } catch (_) {}
+    try {
+      var loc = String(window.location.href || "");
+      var lm = /[?&#](?:account_token|accountNumberProxy|account_key|accountKey)=([^&#]+)/i.exec(loc);
+      if (lm && lm[1]) return decodeURIComponent(lm[1]);
+    } catch (_) {}
+    return "";
+  }
+
+  function extractCardNameFromAccount(item) {
+    if (!item || typeof item !== "object") return "";
+    var name = "";
+    if (typeof item.product === "string" && item.product.trim()) {
+      name = item.product.trim();
+    } else if (item.product && typeof item.product === "object") {
+      name = String(item.product.description || item.product.name || item.product.product_name || "").trim();
+    }
+    if (!name) {
+      var keys = ["product_name", "productName", "card_name", "cardName", "account_name", "accountName", "description", "title"];
+      for (var i = 0; i < keys.length; i++) {
+        if (typeof item[keys[i]] === "string" && item[keys[i]].trim()) {
+          name = item[keys[i]].trim();
+          break;
+        }
+      }
+    }
+    if (!name) return "";
+    var num = String(item.display_account_number || item.displayAccountNumber || "").trim();
+    return num ? name + " (-" + num + ")" : name;
+  }
+
+  function indexAccounts(node, depth) {
+    if (!node || typeof node !== "object" || depth > 5) return;
+    if (Array.isArray(node)) {
+      for (var i = 0; i < node.length && i < 60; i++) {
+        indexAccounts(node[i], depth + 1);
+      }
+      return;
+    }
+    var tok = extractTokenFromObject(node);
+    if (tok) {
+      var label = extractCardNameFromAccount(node);
+      if (label && /card|amex|express|platinum|gold|green|blue|business|hilton|marriott|delta|everyday|cash/i.test(label)) {
+        accountMap[tok] = label;
+      }
+    }
+    var keys = Object.keys(node);
+    for (var k = 0; k < keys.length && k < 40; k++) {
+      var val = node[keys[k]];
+      if (val && typeof val === "object") {
+        indexAccounts(val, depth + 1);
+      }
+    }
+  }
+
+  function isVisibleElement(el) {
+    if (!el || !(el instanceof HTMLElement)) return false;
+    try {
+      if (el.closest('[role="listbox"], [role="menu"], [role="dialog"]')) return false;
+      var style = window.getComputedStyle(el);
+      if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0") return false;
+      var rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function looksLikeSingleCardText(text) {
+    var clean = String(text || "").trim();
+    if (!clean || clean.length > 140) return false;
+    var lines = clean.split(/\\r?\\n/).map(function(l) { return l.trim(); }).filter(Boolean);
+    if (lines.length === 0 || lines.length > 3) return false;
+    return /\\b(card|american express|amex|platinum|gold|green|blue|business|hilton|marriott|delta|everyday|cash)\\b|-\\d{4,5}\\b/i.test(clean);
+  }
+
+  function readActiveCardHint(reqToken) {
+    var tok = reqToken || lastActiveToken || extractTokenFromRequest("", "");
+    if (tok && accountMap[tok]) {
+      return accountMap[tok];
+    }
+    try {
       var selectors = [
-        '[data-testid*="card-selector"]',
-        '[data-testid*="cardSwitcher"]',
-        '[data-testid*="account-switcher"]',
-        '[aria-label*="Card"]',
-        '[class*="card-switcher"]',
-        '[class*="account-switcher"]',
-        'header',
-        'h1',
-        'h2'
+        '[data-testid*="card-selector"] button',
+        '[data-testid*="cardSwitcher"] button',
+        '[data-testid*="account-switcher"] button',
+        '[class*="selected-card"]',
+        '[class*="active-card"]',
+        '[aria-selected="true"]',
+        '[aria-current="true"]',
+        'button[aria-haspopup][aria-label*="Card"]',
+        'button[aria-expanded]'
       ];
       for (var i = 0; i < selectors.length; i++) {
         var nodes = document.querySelectorAll(selectors[i]);
-        for (var j = 0; j < nodes.length && j < 4; j++) {
-          var t = (nodes[j].innerText || nodes[j].getAttribute("aria-label") || "").trim();
-          if (t && t.length <= 240) parts.push(t);
+        for (var j = 0; j < nodes.length && j < 6; j++) {
+          var el = nodes[j];
+          if (!isVisibleElement(el)) continue;
+          var label = (el.innerText || el.getAttribute("aria-label") || "").trim();
+          if (looksLikeSingleCardText(label)) {
+            return label.replace(/\\s+/g, " ");
+          }
         }
       }
-      if (document.body && document.body.innerText) {
-        var topLines = document.body.innerText.split(/\\r?\\n/).map(function(l) { return l.trim(); }).filter(Boolean).slice(0, 25);
-        parts.push(topLines.join("\\n"));
+      var headings = document.querySelectorAll("h1, h2");
+      for (var h = 0; h < headings.length && h < 5; h++) {
+        if (!isVisibleElement(headings[h])) continue;
+        var ht = (headings[h].innerText || "").trim();
+        if (looksLikeSingleCardText(ht)) return ht.replace(/\\s+/g, " ");
       }
-      return parts.join("\\n").slice(0, 600);
-    } catch (_) {
-      return "";
-    }
+    } catch (_) {}
+    return "";
   }
 
   function looksLikeOffersJson(url, data) {
@@ -448,14 +598,20 @@ export const AMEX_WEBVIEW_BRIDGE_JS = `
     );
   }
 
-  function inspectJson(url, data) {
+  function inspectJson(url, data, reqToken) {
     if (!isAmexHost()) return;
+    try {
+      indexAccounts(data, 0);
+    } catch (_) {}
     if (!looksLikeOffersJson(url, data)) return;
+    var token = reqToken || extractTokenFromObject(data) || lastActiveToken || "";
+    if (token) lastActiveToken = token;
     post({
       kind: "amex_json",
       url: String(url || ""),
       payload: data,
-      cardHint: readCardHint(),
+      accountToken: token,
+      cardHint: readActiveCardHint(token),
       pageUrl: window.location.href
     });
   }
@@ -465,13 +621,15 @@ export const AMEX_WEBVIEW_BRIDGE_JS = `
     window.fetch = function() {
       var args = arguments;
       var reqUrl = typeof args[0] === "string" ? args[0] : (args[0] && args[0].url) || "";
+      var reqBody = args[1] && typeof args[1].body === "string" ? args[1].body : "";
+      var reqToken = extractTokenFromRequest(reqUrl, reqBody);
       return origFetch.apply(this, args).then(function(res) {
         try {
           if (isAmexHost() && res && res.ok) {
             var ct = (res.headers && res.headers.get && res.headers.get("content-type")) || "";
-            if (/json/i.test(ct) || /ReadCardAccountOffersList|offer/i.test(reqUrl)) {
+            if (/json/i.test(ct) || /ReadCardAccountOffersList|offer|account/i.test(reqUrl)) {
               res.clone().json().then(function(json) {
-                inspectJson(reqUrl, json);
+                inspectJson(reqUrl, json, reqToken);
               }).catch(function() {});
             }
           }
@@ -488,16 +646,17 @@ export const AMEX_WEBVIEW_BRIDGE_JS = `
       this.__perksUrl = String(url || "");
       return origOpen.apply(this, arguments);
     };
-    XMLHttpRequest.prototype.send = function() {
+    XMLHttpRequest.prototype.send = function(body) {
+      this.__perksToken = extractTokenFromRequest(this.__perksUrl || "", typeof body === "string" ? body : "");
       this.addEventListener("load", function() {
         try {
           if (!isAmexHost()) return;
           var url = this.__perksUrl || this.responseURL || "";
-          if (!/ReadCardAccountOffersList|offer/i.test(url)) return;
+          if (!/ReadCardAccountOffersList|offer|account/i.test(url)) return;
           var text = typeof this.responseText === "string" ? this.responseText : "";
           if (!text || (text[0] !== "{" && text[0] !== "[")) return;
           var json = JSON.parse(text);
-          inspectJson(url, json);
+          inspectJson(url, json, this.__perksToken || "");
         } catch (_) {}
       });
       return origSend.apply(this, arguments);
@@ -550,13 +709,55 @@ export const AMEX_WEBVIEW_BRIDGE_JS = `
     try {
       rawText = (document.body && document.body.innerText) ? document.body.innerText.slice(0, 120000) : "";
     } catch (_) {}
+    var tok = lastActiveToken || extractTokenFromRequest("", "");
     post({
       kind: "amex_dom",
       offers: offers,
       rawText: rawText,
-      cardHint: readCardHint(),
+      accountToken: tok,
+      cardHint: readActiveCardHint(tok),
       pageUrl: window.location.href
     });
+  };
+
+  window.__perksOpenAmexCardSwitcher = function() {
+    if (!isAmexHost()) return;
+    try {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      var selectors = [
+        '[data-testid*="card-selector"] button',
+        '[data-testid*="cardSwitcher"] button',
+        '[data-testid*="account-switcher"] button',
+        'button[data-testid*="card-selector"]',
+        'button[data-testid*="cardSwitcher"]',
+        'button[data-testid*="account-switcher"]',
+        'button[aria-label*="Switch"]',
+        'button[aria-label*="Change card"]',
+        'button[aria-label*="Select card"]',
+        'button[aria-haspopup][aria-label*="Card"]'
+      ];
+      for (var i = 0; i < selectors.length; i++) {
+        var btn = document.querySelector(selectors[i]);
+        if (btn && isVisibleElement(btn)) {
+          btn.click();
+          post({ kind: "amex_switcher_result", openedInPlace: true, pageUrl: window.location.href });
+          return;
+        }
+      }
+      var headerBtns = document.querySelectorAll("header button, nav button");
+      for (var j = 0; j < headerBtns.length && j < 12; j++) {
+        var hb = headerBtns[j];
+        if (!isVisibleElement(hb)) continue;
+        var lbl = (hb.innerText || hb.getAttribute("aria-label") || "").trim();
+        if (/-\\d{4,5}\\b|switch|cards/i.test(lbl)) {
+          hb.click();
+          post({ kind: "amex_switcher_result", openedInPlace: true, pageUrl: window.location.href });
+          return;
+        }
+      }
+    } catch (_) {}
+    window.location.href = "${AMEX_HOME_URL}";
+    post({ kind: "amex_switcher_result", openedInPlace: false, pageUrl: "${AMEX_HOME_URL}" });
   };
 })();
 true;
@@ -564,3 +765,8 @@ true;
 
 export const AMEX_CAPTURE_SCRIPT =
   "if (typeof window.__perksCaptureAmex === 'function') { window.__perksCaptureAmex(); } true;";
+
+export const AMEX_SWITCH_CARD_SCRIPT =
+  "if (typeof window.__perksOpenAmexCardSwitcher === 'function') { window.__perksOpenAmexCardSwitcher(); } else { window.location.href = " +
+  JSON.stringify(AMEX_HOME_URL) +
+  "; } true;";
