@@ -49,6 +49,15 @@ export const SF_SYMBOL_TO_IONICON: Record<string, IoniconName> = {
   "xmark.circle.fill": "close-circle",
 };
 
+export const SF_SYMBOL_ROTATION: Readonly<Record<string, string>> = {
+  // Ionicons `wifi` points upward; rotating 90deg clockwise renders sideways NFC/contactless waves.
+  "wave.3.right": "90deg",
+};
+
 export function getAndroidIoniconName(sfSymbol: string): IoniconName | null {
   return SF_SYMBOL_TO_IONICON[sfSymbol] ?? null;
+}
+
+export function getAndroidIconRotation(sfSymbol: string): string | null {
+  return SF_SYMBOL_ROTATION[sfSymbol] ?? null;
 }

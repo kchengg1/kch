@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import ioniconsGlyphMap from "@expo/vector-icons/build/vendor/react-native-vector-icons/glyphmaps/Ionicons.json";
-import { getAndroidIoniconName, SF_SYMBOL_TO_IONICON } from "./android-icons";
+import {
+  getAndroidIconRotation,
+  getAndroidIoniconName,
+  SF_SYMBOL_TO_IONICON,
+} from "./android-icons";
 
 describe("Android SF Symbol -> Ionicons mapping", () => {
   it("maps every entry to a valid Ionicons glyph", () => {
@@ -42,6 +46,8 @@ describe("Android SF Symbol -> Ionicons mapping", () => {
       ).not.toBeNull();
     }
     expect(getAndroidIoniconName("faceid")).toBe("finger-print");
+    expect(getAndroidIconRotation("wave.3.right")).toBe("90deg");
+    expect(getAndroidIconRotation("house")).toBeNull();
     expect(getAndroidIoniconName("nonexistent.symbol.name")).toBeNull();
   });
 });

@@ -1,7 +1,7 @@
 import React from "react";
 import { Text, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { getAndroidIoniconName } from "../lib/android-icons";
+import { getAndroidIconRotation, getAndroidIoniconName } from "../lib/android-icons";
 
 export interface AndroidIconProps {
   name: string;
@@ -25,8 +25,17 @@ export const AndroidIcon = React.memo(function AndroidIcon({
 }: AndroidIconProps) {
   const ionicon = getAndroidIoniconName(name);
   if (ionicon) {
+    const rotation = getAndroidIconRotation(name);
     return (
-      <Ionicons name={ionicon} size={size} color={color} style={style as StyleProp<TextStyle>} />
+      <Ionicons
+        name={ionicon}
+        size={size}
+        color={color}
+        style={[
+          style as StyleProp<TextStyle>,
+          rotation ? { transform: [{ rotate: rotation }] } : undefined,
+        ]}
+      />
     );
   }
   return (
