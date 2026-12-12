@@ -57,7 +57,7 @@ function expiryFrom(line: string, today: string): string | null {
 }
 
 /** "$15 back", "get $30", "up to a total of $50" → the largest dollar reward. */
-function rewardCents(details: string): number | null {
+export function rewardCents(details: string): number | null {
   const rewards = [
     ...details.matchAll(
       /(?:get|earn|total of|up to)\s+(?:a\s+)?(?:total of\s+)?\$\s?([\d,]+(?:\.\d{1,2})?)/gi,
@@ -67,7 +67,196 @@ function rewardCents(details: string): number | null {
   return rewards.length ? Math.max(...rewards) : null;
 }
 
+function normalizeOfferDate(raw: unknown, today: string): string | null {
+  if (typeof raw !== "string") return null;
+  const s = raw.trim();
+  if (!s) return null;
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (iso) {
+    const y = Number(iso[1]);
+    const m = Number(iso[2]);
+    const d = Number(iso[3]);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    if (dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d) {
+      return `${iso[1]}-${iso[2]}-${iso[3]}`;
+    }
+    return null;
+  }
+  const slash = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/.exec(s);
+  if (slash) {
+    const m = Number(slash[1]);
+    const d = Number(slash[2]);
+    const rawY = Number(slash[3]);
+    const y = rawY < 100 ? 2000 + rawY : rawY;
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    if (dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d) {
+      return dt.toISOString().slice(0, 10);
+    }
+    return null;
+  }
+  return expiryFrom(`Expires ${s}`, today);
+}
+
+function firstString(obj: Record<string, unknown>, keys: string[]): string {
+  for (const k of keys) {
+    const v = obj[k];
+    if (typeof v === "string" && v.trim()) return v.trim();
+  }
+  return "";
+}
+
+function parseSingleAmexOfferRecord(
+  item: unknown,
+  today: string,
+  defaultAdded = false,
+): ParsedOffer | null {
+  if (!item || typeof item !== "object" || Array.isArray(item)) return null;
+  const r = item as Record<string, unknown>;
+  const statusRaw = firstString(r, [
+    "status",
+    "enrollment_status",
+    "enrollmentStatus",
+    "offer_status",
+    "offerStatus",
+  ]).toUpperCase();
+  if (statusRaw === "EXPIRED" || statusRaw === "REDEEMED" || statusRaw === "REMOVED") {
+    return null;
+  }
+  const merchant = firstString(r, [
+    "name",
+    "merchant",
+    "merchant_name",
+    "merchantName",
+    "title",
+    "short_name",
+    "shortName",
+    "brand",
+  ])
+    .replace(/\s+/g, " ")
+    .slice(0, 120);
+  if (!merchant) return null;
+
+  const details = firstString(r, [
+    "short_description",
+    "shortDescription",
+    "details",
+    "description",
+    "offer_description",
+    "offerDescription",
+    "subtitle",
+    "long_description",
+    "longDescription",
+  ])
+    .replace(/\s+/g, " ")
+    .slice(0, 300);
+
+  const expiresRaw =
+    r.expiry_date ??
+    r.expiryDate ??
+    r.expiration_date ??
+    r.expirationDate ??
+    r.expiresOn ??
+    r.expires_on ??
+    r.end_date ??
+    r.endDate ??
+    r.valid_until ??
+    r.validUntil;
+  const expiresOn = normalizeOfferDate(expiresRaw, today);
+
+  const added =
+    defaultAdded ||
+    r.added === true ||
+    r.enrolled === true ||
+    r.is_enrolled === true ||
+    r.isEnrolled === true ||
+    statusRaw === "ENROLLED" ||
+    statusRaw === "ADDED" ||
+    statusRaw === "SAVED" ||
+    statusRaw === "ACTIVATED";
+
+  let valueCents: number | null =
+    typeof r.valueCents === "number" && Number.isInteger(r.valueCents) && r.valueCents >= 0
+      ? r.valueCents
+      : null;
+  if (valueCents === null && details) {
+    valueCents = rewardCents(details);
+  }
+  if (!details && !added) return null;
+
+  return { merchant, details, valueCents, expiresOn, added };
+}
+
+/**
+ * Extracts structured offers from an Amex Offers JSON payload (e.g.
+ * `ReadCardAccountOffersList.v1` or a structured offers array).
+ */
+export function parseAmexOffersJson(raw: unknown, today: string): ParsedOffer[] {
+  const buckets: { list: unknown[]; defaultAdded: boolean }[] = [];
+  const collect = (node: unknown) => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      buckets.push({ list: node, defaultAdded: false });
+      return;
+    }
+    const obj = node as Record<string, unknown>;
+    const arrayKeys: { key: string; defaultAdded: boolean }[] = [
+      { key: "offers", defaultAdded: false },
+      { key: "eligibleOffers", defaultAdded: false },
+      { key: "eligible_offers", defaultAdded: false },
+      { key: "availableOffers", defaultAdded: false },
+      { key: "available_offers", defaultAdded: false },
+      { key: "enrolledOffers", defaultAdded: true },
+      { key: "enrolled_offers", defaultAdded: true },
+      { key: "addedOffers", defaultAdded: true },
+      { key: "added_offers", defaultAdded: true },
+      { key: "items", defaultAdded: false },
+    ];
+    for (const { key, defaultAdded } of arrayKeys) {
+      if (Array.isArray(obj[key])) {
+        buckets.push({ list: obj[key] as unknown[], defaultAdded });
+      }
+    }
+    for (const nestedKey of ["data", "result", "response", "payload", "body"]) {
+      if (obj[nestedKey] && typeof obj[nestedKey] === "object") {
+        collect(obj[nestedKey]);
+      }
+    }
+  };
+  collect(raw);
+
+  const byKey = new Map<string, ParsedOffer>();
+  for (const { list, defaultAdded } of buckets) {
+    for (const entry of list) {
+      const parsed = parseSingleAmexOfferRecord(entry, today, defaultAdded);
+      if (!parsed) continue;
+      const key = offerKey(parsed);
+      const prior = byKey.get(key);
+      if (!prior) {
+        byKey.set(key, parsed);
+      } else {
+        byKey.set(key, {
+          ...prior,
+          details: prior.details || parsed.details,
+          valueCents: prior.valueCents ?? parsed.valueCents,
+          added: prior.added || parsed.added,
+        });
+      }
+    }
+  }
+  return [...byKey.values()];
+}
+
 export function parseOffers(text: string, today: string): ParsedOffer[] {
+  const trimmed = text.trim();
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    try {
+      const json = JSON.parse(trimmed);
+      const fromJson = parseAmexOffersJson(json, today);
+      if (fromJson.length > 0) return fromJson;
+    } catch {
+      // Not valid JSON; fall through to plain-text parsing.
+    }
+  }
   const cleaned = text
     .replace(/\r\n?/g, "\n")
     .split("\n")

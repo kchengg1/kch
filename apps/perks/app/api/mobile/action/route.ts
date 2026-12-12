@@ -26,13 +26,13 @@ import { createFriendInvite, resendFriendInvite, revokeFriendInvite } from "@/li
 import { parseMobileAction, type MobileAction, type MobileActionResponse } from "@/lib/mobile-api";
 import { getMobileUser, loadMobileBootstrap, type MobileUser } from "@/lib/mobile-server";
 import { merchantKey } from "@/lib/offer-groups";
-import { offerKey, parseOffers } from "@/lib/offer-parse";
+import { detectCardFromOffersText, parseOffers } from "@/lib/offer-parse";
+import { persistOffersForUser } from "@/lib/offer-sync";
 import {
   addTemplateBenefits,
   getBenefit,
   getCard,
   getSettings,
-  listHiddenMerchants,
   listOffers,
   listPoints,
   loadPortfolio,
@@ -492,52 +492,27 @@ async function runAction(
           error: "No offers found in that text. Copy the whole offers page and paste it again.",
         };
       }
-      const [existing, hidden] = await Promise.all([
-        listOffers(user.id),
-        listHiddenMerchants(user.id),
-      ]);
-      const hiddenKeys = new Set(hidden.map((h) => h.merchantKey));
-      let hiddenCount = 0;
-      const have = new Set(existing.filter((o) => o.cardId === (card?.id ?? null)).map(offerKey));
-      const rows = [];
-      for (const o of parsed.slice(0, 300)) {
-        const merchant = o.merchant.slice(0, 120);
-        const details = o.details.slice(0, 300);
-        const expiresOn = o.expiresOn ? parseSheetDate(o.expiresOn) : null;
-        if (!merchant) continue;
-        const key = offerKey({ merchant, details, expiresOn });
-        if (have.has(key)) continue;
-        have.add(key);
-        // Save hidden-merchant offers with status "hidden" so the People tab still sees them.
-        const isHidden = hiddenKeys.has(merchantKey(merchant));
-        if (isHidden) hiddenCount++;
-        rows.push({
-          id: crypto.randomUUID(),
-          userId: user.id,
-          cardId: card?.id ?? null,
-          merchant,
-          details,
-          valueCents: Number.isInteger(o.valueCents) ? o.valueCents : null,
-          expiresOn,
-          status: isHidden ? "hidden" : o.added ? "added" : "available",
-        });
+      const result = await persistOffersForUser({ userId: user.id, card, offers: parsed });
+      return { message: result.message };
+    }
+
+    case "offers.syncStructured": {
+      let card = action.cardId ? await getCard(action.cardId, user.id) : null;
+      if (action.cardId && !card) return { error: "Card not found.", status: 404 };
+      if (!card && action.cardHint) {
+        const { cards } = await loadPortfolio(user.id);
+        const openCards = cards.filter((c) => !c.closed);
+        const detectedId = detectCardFromOffersText(action.cardHint, openCards);
+        if (detectedId) {
+          card = openCards.find((c) => c.id === detectedId) ?? null;
+        }
       }
-      if (rows.length > 0) await db.insert(perksOffer).values(rows);
-      if (card) {
-        await db
-          .update(perksCard)
-          .set({ offersCheckedAt: new Date() })
-          .where(and(eq(perksCard.id, card.id), eq(perksCard.userId, user.id)));
-      }
-      const skipped = parsed.length - rows.length;
-      const shown = rows.length - hiddenCount;
-      const notes = [
-        skipped ? `skipped ${skipped} already saved` : "",
-        hiddenCount ? `left out ${hiddenCount} from merchants you hid` : "",
-      ].filter(Boolean);
-      return {
-        message: `Saved ${shown} offer${shown === 1 ? "" : "s"}${card ? ` to ${card.name}` : ""}${notes.length ? `, ${notes.join(", ")}` : ""}.`,
-      };
+      const result = await persistOffersForUser({
+        userId: user.id,
+        card,
+        offers: action.offers,
+      });
+      return { message: result.message };
     }
 
     case "offers.markChecked": {

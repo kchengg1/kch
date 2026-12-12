@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Clipboard from "expo-clipboard";
 import { SwipeableOfferRow } from "../components/SwipeableOfferRow";
+import { AmexSyncModal } from "./AmexSyncModal";
 import {
   AppIcon,
   Badge,
@@ -205,6 +206,8 @@ export const OffersScreen = React.memo(function OffersScreen({
   const actionQueueRef = useRef<Promise<void>>(Promise.resolve());
   const openCards = useMemo(() => data.cards.filter((c) => !c.closed), [data.cards]);
   const [showPaste, setShowPaste] = useState(false);
+  const [showAmexSync, setShowAmexSync] = useState(false);
+  const [amexSyncCardId, setAmexSyncCardId] = useState<string | undefined>(undefined);
   const [pasteCardId, setPasteCardId] = useState<string>(openCards[0]?.id ?? "");
   const [autoDetectedName, setAutoDetectedName] = useState<string | null>(null);
   const [pasteText, setPasteText] = useState("");
@@ -445,12 +448,18 @@ export const OffersScreen = React.memo(function OffersScreen({
               title="Offers"
               eyebrow={`${visibleStrong.length} worth a look · ${formatCents(visibleStrongValueCents)}`}
               right={
-                <IconButton
-                  icon="plus"
-                  label="Paste offers"
-                  tone="primary"
-                  onPress={() => setShowPaste(true)}
-                />
+                <View style={styles.headerActionGroup}>
+                  <IconButton
+                    icon="arrow.triangle.2.circlepath"
+                    label="Sync Amex offers"
+                    tone="primary"
+                    onPress={() => {
+                      setAmexSyncCardId(undefined);
+                      setShowAmexSync(true);
+                    }}
+                  />
+                  <IconButton icon="plus" label="Paste offers" onPress={() => setShowPaste(true)} />
+                </View>
               }
             />
 
@@ -531,12 +540,32 @@ export const OffersScreen = React.memo(function OffersScreen({
             ) : null}
 
             {sortedStrong.length === 0 ? (
-              <SectionCard>
+              <SectionCard style={styles.emptyOffersCard}>
                 <Text style={styles.noteText}>
                   {selectedCategory
                     ? `No strong ${OFFER_CATEGORY_LABEL[selectedCategory].toLowerCase()} offers right now.`
-                    : "No strong offers saved right now. Copy your Amex or Chase offers page and tap Paste offers above."}
+                    : "No strong offers saved right now. Sync directly from Amex in-app, or paste an Amex / Chase offers page."}
                 </Text>
+                {!selectedCategory ? (
+                  <View style={styles.rowGap}>
+                    <Button
+                      label="Sync Amex"
+                      size="sm"
+                      icon="arrow.triangle.2.circlepath"
+                      onPress={() => {
+                        setAmexSyncCardId(undefined);
+                        setShowAmexSync(true);
+                      }}
+                    />
+                    <Button
+                      label="Paste offers"
+                      size="sm"
+                      icon="doc.on.clipboard"
+                      variant="secondary"
+                      onPress={() => setShowPaste(true)}
+                    />
+                  </View>
+                ) : null}
               </SectionCard>
             ) : null}
           </View>
@@ -585,9 +614,19 @@ export const OffersScreen = React.memo(function OffersScreen({
                         accessibilityLabel={`Paste offers for ${check.cardName}`}
                         onPress={() => {
                           tapHaptic();
-                          setPasteCardId(check.cardId);
-                          setShowPaste(true);
-                          listRef.current?.scrollToOffset({ offset: 0, animated: true });
+                          const matchedCard = openCards.find((c) => c.id === check.cardId);
+                          const isAmex =
+                            matchedCard !== undefined &&
+                            (/american express|amex/i.test(matchedCard.issuer) ||
+                              /amex/i.test(matchedCard.name));
+                          if (isAmex) {
+                            setAmexSyncCardId(check.cardId);
+                            setShowAmexSync(true);
+                          } else {
+                            setPasteCardId(check.cardId);
+                            setShowPaste(true);
+                            listRef.current?.scrollToOffset({ offset: 0, animated: true });
+                          }
                         }}
                         style={({ pressed }) => [
                           styles.simpleRow,
@@ -787,6 +826,17 @@ export const OffersScreen = React.memo(function OffersScreen({
                   variant="secondary"
                   onPress={() => void handleClipboardPaste()}
                 />
+                <Button
+                  label="Sync Amex in-app"
+                  size="sm"
+                  icon="arrow.triangle.2.circlepath"
+                  variant="secondary"
+                  onPress={() => {
+                    setShowPaste(false);
+                    setAmexSyncCardId(pasteCardId || undefined);
+                    setShowAmexSync(true);
+                  }}
+                />
               </View>
 
               <FieldInput
@@ -843,6 +893,16 @@ export const OffersScreen = React.memo(function OffersScreen({
           </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
+
+      <AmexSyncModal
+        visible={showAmexSync}
+        today={data.today}
+        cards={data.cards}
+        initialCardId={amexSyncCardId}
+        busyKey={busyKey}
+        onClose={() => setShowAmexSync(false)}
+        onAction={onAction}
+      />
     </View>
   );
 });
@@ -870,6 +930,14 @@ const makeStyles = (COLORS: ThemeColors) =>
       alignItems: "center",
       justifyContent: "space-between",
       gap: 10,
+    },
+    headerActionGroup: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    emptyOffersCard: {
+      gap: 12,
     },
     flexShrink: {
       flex: 1,

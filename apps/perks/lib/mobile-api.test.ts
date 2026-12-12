@@ -846,6 +846,46 @@ describe("parseMobileAction", () => {
         active: true,
       },
     });
+    expect(
+      parseMobileAction({
+        type: "offers.syncStructured",
+        cardId: "gold",
+        cardHint: "American Express Gold Card (-10002)",
+        source: "amex-webview",
+        offers: [
+          {
+            merchant: "lululemon",
+            details: "Spend $150 or more, get $30 back",
+            valueCents: 3000,
+            expiresOn: "2026-12-31",
+            added: true,
+          },
+          {
+            merchant: "",
+            details: "ignored empty merchant",
+          },
+        ],
+      }),
+    ).toEqual({
+      action: {
+        type: "offers.syncStructured",
+        cardId: "gold",
+        cardHint: "American Express Gold Card (-10002)",
+        source: "amex-webview",
+        offers: [
+          {
+            merchant: "lululemon",
+            details: "Spend $150 or more, get $30 back",
+            valueCents: 3000,
+            expiresOn: "2026-12-31",
+            added: true,
+          },
+        ],
+      },
+    });
+    expect(parseMobileAction({ type: "offers.syncStructured", offers: [] })).toEqual({
+      error: "No offers found to sync.",
+    });
     expect(parseMobileAction({ type: "unknown.op" })).toEqual({
       error: "Unknown action type: unknown.op.",
     });

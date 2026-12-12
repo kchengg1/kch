@@ -34,12 +34,12 @@ import {
   parseBalances,
   resolvePointValuation,
 } from "@/lib/points";
-import { offerKey, type ParsedOffer } from "@/lib/offer-parse";
+import type { ParsedOffer } from "@/lib/offer-parse";
+import { persistOffersForUser } from "@/lib/offer-sync";
 import {
   addTemplateBenefits,
   getBenefit,
   getCard,
-  listHiddenMerchants,
   listOffers,
   listPoints,
   loadPortfolio,
@@ -487,51 +487,9 @@ export async function saveOffersAction(_prev: FormState, form: FormData): Promis
     };
   }
 
-  const [existing, hidden] = await Promise.all([listOffers(user.id), listHiddenMerchants(user.id)]);
-  const hiddenKeys = new Set(hidden.map((h) => h.merchantKey));
-  let hiddenCount = 0;
-  const have = new Set(existing.filter((o) => o.cardId === (card?.id ?? null)).map(offerKey));
-  const rows = [];
-  for (const o of parsed.slice(0, 300)) {
-    const merchant = String(o.merchant ?? "").slice(0, 120);
-    const details = String(o.details ?? "").slice(0, 300);
-    const expiresOn = o.expiresOn ? parseSheetDate(String(o.expiresOn)) : null;
-    if (!merchant) continue;
-    const key = offerKey({ merchant, details, expiresOn });
-    if (have.has(key)) continue;
-    have.add(key);
-    // Merchants the owner hid are kept out of their own pages but still saved,
-    // so the People tab shows everything that is on the card.
-    const isHidden = hiddenKeys.has(merchantKey(merchant));
-    if (isHidden) hiddenCount++;
-    rows.push({
-      id: crypto.randomUUID(),
-      userId: user.id,
-      cardId: card?.id ?? null,
-      merchant,
-      details,
-      valueCents: Number.isInteger(o.valueCents) ? o.valueCents : null,
-      expiresOn,
-      status: isHidden ? "hidden" : o.added ? "added" : "available",
-    });
-  }
-  if (rows.length) await db.insert(perksOffer).values(rows);
-  // Record the paste even when every offer was already saved: the page was still checked.
-  if (card)
-    await db
-      .update(perksCard)
-      .set({ offersCheckedAt: new Date() })
-      .where(and(eq(perksCard.id, card.id), eq(perksCard.userId, user.id)));
+  const result = await persistOffersForUser({ userId: user.id, card, offers: parsed });
   refresh();
-  const skipped = parsed.length - rows.length;
-  const shown = rows.length - hiddenCount;
-  const notes = [
-    skipped ? `skipped ${skipped} already saved` : "",
-    hiddenCount ? `left out ${hiddenCount} from merchants you hid` : "",
-  ].filter(Boolean);
-  return {
-    message: `Saved ${shown} offer${shown === 1 ? "" : "s"}${card ? ` to ${card.name}` : ""}${notes.length ? `, ${notes.join(", ")}` : ""}.`,
-  };
+  return { message: result.message };
 }
 
 export async function setOfferStatusAction(

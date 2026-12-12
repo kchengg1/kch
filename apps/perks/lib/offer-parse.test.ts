@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectCardFromOffersText, parseOffers } from "./offer-parse";
+import { detectCardFromOffersText, parseAmexOffersJson, parseOffers } from "./offer-parse";
 
 const TODAY = "2026-11-11";
 
@@ -396,5 +396,90 @@ Spend $50 or more, get $10 back`;
       { id: "p2", name: "Amex Platinum" },
     ];
     expect(detectCardFromOffersText("The Platinum Card®\nAmex Offers", dupes)).toBeNull();
+  });
+});
+
+describe("parseAmexOffersJson", () => {
+  it("parses ReadCardAccountOffersList.v1 responses and skips expired or redeemed rows", () => {
+    const payload = {
+      offers: [
+        {
+          name: "lululemon",
+          short_description: "Spend $150 or more, get $30 back",
+          expiry_date: "2026-12-31",
+          status: "ELIGIBLE",
+        },
+        {
+          name: "JetBlue",
+          short_description: "Spend $250 or more, earn $50 back",
+          expiry_date: "01/15/2027",
+          status: "ENROLLED",
+        },
+        {
+          name: "Old Promo",
+          short_description: "Spend $50, get $10 back",
+          expiry_date: "2026-10-01",
+          status: "EXPIRED",
+        },
+        {
+          name: "Used Promo",
+          short_description: "Spend $50, get $10 back",
+          expiry_date: "2026-12-01",
+          status: "REDEEMED",
+        },
+      ],
+    };
+
+    expect(parseAmexOffersJson(payload, TODAY)).toEqual([
+      {
+        merchant: "lululemon",
+        details: "Spend $150 or more, get $30 back",
+        valueCents: 3000,
+        expiresOn: "2026-12-31",
+        added: false,
+      },
+      {
+        merchant: "JetBlue",
+        details: "Spend $250 or more, earn $50 back",
+        valueCents: 5000,
+        expiresOn: "2027-01-15",
+        added: true,
+      },
+    ]);
+  });
+
+  it("auto-parses Amex JSON inside parseOffers", () => {
+    const raw = JSON.stringify({
+      eligibleOffers: [
+        {
+          merchantName: "Chewy",
+          shortDescription: "Spend $49 or more, get $15 back",
+          expiryDate: "2027-02-01",
+        },
+      ],
+      enrolledOffers: [
+        {
+          merchantName: "Delta Air Lines",
+          shortDescription: "Spend $300 or more, earn $75 back",
+          expiryDate: "2027-03-15",
+        },
+      ],
+    });
+    expect(parseOffers(raw, TODAY)).toEqual([
+      {
+        merchant: "Chewy",
+        details: "Spend $49 or more, get $15 back",
+        valueCents: 1500,
+        expiresOn: "2027-02-01",
+        added: false,
+      },
+      {
+        merchant: "Delta Air Lines",
+        details: "Spend $300 or more, earn $75 back",
+        valueCents: 7500,
+        expiresOn: "2027-03-15",
+        added: true,
+      },
+    ]);
   });
 });
