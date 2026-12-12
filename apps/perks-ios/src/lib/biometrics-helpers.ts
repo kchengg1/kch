@@ -107,7 +107,8 @@ export function formatBiometricError(err: unknown, label = "Face ID"): string {
     return `${label} is unavailable while the app is in the background. Try again.`;
   }
   if (msg.includes("authentication failed") || msg.includes("not enrolled")) {
-    return `${label} could not verify your identity. Check iPhone Settings → Perks → ${label}.`;
+    const settingsSurface = label === "Face ID" ? "iPhone Settings → Perks" : "device Settings";
+    return `${label} could not verify your identity. Check ${settingsSurface} → ${label}.`;
   }
   if (msg.includes("no keychain is available") || msg.includes("not available")) {
     return `${label} isn't available on this device right now.`;

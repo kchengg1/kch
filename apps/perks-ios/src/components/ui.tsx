@@ -19,6 +19,7 @@ import { BlurView } from "expo-blur";
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
 import { LinearGradient } from "expo-linear-gradient";
 import { SymbolView, type SFSymbol, type SymbolType, type SymbolWeight } from "expo-symbols";
+import { AndroidIcon } from "./AndroidIcon";
 import type { CardStyle, TabKey } from "../types";
 import { tapHaptic } from "../lib/haptics";
 import {
@@ -55,6 +56,11 @@ export function useTabBarClearance(): number {
   return useContext(TabBarClearanceContext);
 }
 
+/** Bottom offset for the floating tab bar: sits cleanly above Android's nav bar and tucks neatly over iOS's home indicator. */
+export function getTabBarBottomOffset(bottomInset: number): number {
+  return Platform.OS === "android" ? Math.max(bottomInset + 8, 14) : Math.max(bottomInset - 12, 12);
+}
+
 let cachedLiquidGlassSupport: boolean | null = null;
 function supportsLiquidGlass(): boolean {
   if (Platform.OS !== "ios") return false;
@@ -86,16 +92,7 @@ export const AppIcon = React.memo(function AppIcon({
   style?: StyleProp<ViewStyle>;
 }) {
   if (Platform.OS !== "ios") {
-    return (
-      <Text
-        style={[
-          { fontSize: Math.round(size * 0.88), color, fontWeight: "700" },
-          style as TextStyle,
-        ]}
-      >
-        {fallback ?? "•"}
-      </Text>
-    );
+    return <AndroidIcon name={name} size={size} color={color} fallback={fallback} style={style} />;
   }
   return (
     <SymbolView
@@ -1132,7 +1129,7 @@ export const TabBar = React.memo(function TabBar({
   return (
     <View
       pointerEvents="box-none"
-      style={[styles.tabBarFloatingWrap, { bottom: Math.max(bottomInset - 12, 12) }]}
+      style={[styles.tabBarFloatingWrap, { bottom: getTabBarBottomOffset(bottomInset) }]}
     >
       <View style={styles.tabBarShadow}>
         <GlassSurface style={styles.tabBarGlass} interactive>

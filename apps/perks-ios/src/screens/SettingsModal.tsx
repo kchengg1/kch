@@ -15,6 +15,7 @@ import {
 } from "../components/ui";
 import {
   getBiometricLabel,
+  getKeychainLabel,
   isBiometricMetaForEmail,
   type BiometricCredentialsMeta,
 } from "../lib/biometrics";
@@ -61,6 +62,8 @@ export const SettingsModal = React.memo(function SettingsModal({
   const { colors, mode, setMode } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const biometricLabel = getBiometricLabel();
+  const keychainLabel = getKeychainLabel();
+  const deviceLabel = Platform.OS === "ios" ? "iPhone" : "device";
   const [digestFeedback, setDigestFeedback] = useState<string | null>(null);
   const [showPasswordSetup, setShowPasswordSetup] = useState(false);
   const [setupPassword, setSetupPassword] = useState("");
@@ -161,7 +164,8 @@ export const SettingsModal = React.memo(function SettingsModal({
           <SectionCard style={styles.cardGap}>
             <Text style={styles.sectionTitle}>Appearance</Text>
             <Text style={styles.noteText}>
-              Choose Light, Dark, or match your iPhone&rsquo;s system appearance automatically.
+              Choose Light, Dark, or match your {deviceLabel}&rsquo;s system appearance
+              automatically.
             </Text>
             <SegmentedBar options={APPEARANCE_OPTIONS} value={mode} onChange={setMode} />
           </SectionCard>
@@ -181,7 +185,7 @@ export const SettingsModal = React.memo(function SettingsModal({
                     <Text style={styles.switchLabel}>Sign in with {biometricLabel}</Text>
                     <Text style={styles.metaText}>
                       {signInEnabledForUser
-                        ? `Saved in iOS Keychain for ${data.user.email}.`
+                        ? `Saved in ${keychainLabel} for ${data.user.email}.`
                         : "Save credentials securely so you can sign back in with one tap."}
                     </Text>
                   </View>
@@ -254,8 +258,8 @@ export const SettingsModal = React.memo(function SettingsModal({
               </>
             ) : (
               <Text style={styles.noteText}>
-                {biometricLabel} isn&rsquo;t available on this device. Set up {biometricLabel} in
-                iPhone Settings to sign in and unlock Perks with {biometricLabel}.
+                {biometricLabel} isn&rsquo;t available on this device. Set up {biometricLabel} in{" "}
+                {deviceLabel} Settings to sign in and unlock Perks with {biometricLabel}.
               </Text>
             )}
           </SectionCard>
