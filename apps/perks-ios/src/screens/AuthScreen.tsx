@@ -23,6 +23,7 @@ import {
 } from "../components/ui";
 import {
   getBiometricLabel,
+  getKeychainLabel,
   type BiometricCredentialsMeta,
   type BiometricSignInOutcome,
 } from "../lib/biometrics";
@@ -65,6 +66,7 @@ export function AuthScreen({
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const biometricLabel = getBiometricLabel();
+  const keychainLabel = getKeychainLabel();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [name, setName] = useState("");
   const [email, setEmail] = useState(biometricMeta?.email ?? "");
@@ -266,7 +268,7 @@ export function AuthScreen({
               <View style={styles.biometricTextCol}>
                 <Text style={styles.biometricLabel}>Use {biometricLabel} next time</Text>
                 <Text style={styles.biometricHint}>
-                  Save credentials securely in iOS Keychain for one-tap sign-in.
+                  Save credentials securely in {keychainLabel} for one-tap sign-in.
                 </Text>
               </View>
               <Switch value={saveForBiometrics} onValueChange={setSaveForBiometrics} />

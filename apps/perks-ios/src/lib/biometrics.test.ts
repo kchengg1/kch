@@ -83,6 +83,12 @@ describe("biometrics error classification", () => {
       "background",
     );
     expect(formatBiometricError(new Error("Something unexpected"))).toContain("Face ID");
+    expect(formatBiometricError(new Error("Authentication failed"), "Biometrics")).toContain(
+      "device Settings",
+    );
+    expect(formatBiometricError(new Error("Authentication failed"), "Biometrics")).not.toContain(
+      "iPhone",
+    );
   });
 });
 

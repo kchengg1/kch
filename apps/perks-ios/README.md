@@ -39,6 +39,20 @@ cd apps/perks-ios
 npx --yes eas-cli@latest build --platform ios --profile production --auto-submit
 ```
 
+## Shipping Android APK (Direct install — no Google Play account needed)
+
+The `android-apk` EAS profile builds a sideloadable `.apk` wired to the `production` OTA channel (`https://kch-six.vercel.app`), so Android testers install the `.apk` once and receive future JS/UI updates automatically over the air alongside iOS TestFlight.
+
+1. **First-time Android keystore setup (one-time interactive CLI):**
+   ```bash
+   pnpm android:apk
+   ```
+   When EAS prompts `Generate a new Android Keystore?`, answer `Y` (EAS stores and manages it on Expo's servers).
+2. **Subsequent APK builds (only needed for native changes or SDK bumps):**
+   Run `pnpm android:apk` locally or trigger **GitHub → Actions → Android APK → Run workflow**.
+3. **Share with testers:**
+   Send the Expo build download link or `.apk` file. On Android, tap to download, allow **Install unknown apps** for the browser once, and install Perks.
+
 ## Running locally in Expo Go
 
 ```bash

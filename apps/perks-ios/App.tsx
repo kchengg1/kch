@@ -5,6 +5,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-cont
 import {
   Button,
   FloatingToast,
+  getTabBarBottomOffset,
   TabBar,
   TabBarClearanceProvider,
   useTheme,
@@ -739,7 +740,7 @@ function PerksShell() {
   const selectedCard = selectedCardId
     ? (bootstrap.cards.find((c) => c.id === selectedCardId) ?? null)
     : null;
-  const tabBarClearance = Math.max(insets.bottom - 12, 12) + 70;
+  const tabBarClearance = getTabBarBottomOffset(insets.bottom) + 70;
 
   return (
     <TabBarClearanceProvider value={tabBarClearance}>

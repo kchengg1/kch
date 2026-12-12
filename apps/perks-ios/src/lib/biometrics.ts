@@ -29,6 +29,10 @@ export function getBiometricLabel(): string {
   return Platform.OS === "ios" ? "Face ID" : "Biometrics";
 }
 
+export function getKeychainLabel(): string {
+  return Platform.OS === "ios" ? "iOS Keychain" : "Android Keystore";
+}
+
 export function isBiometricSupported(): boolean {
   if (Platform.OS === "web") return false;
   try {
@@ -163,13 +167,17 @@ export async function enableBiometricLock(): Promise<BiometricReadResult<true>> 
 
     // On iOS, `SecItemAdd` does not prompt Face ID — read back once to trigger
     // the permission / Face ID verification dialog immediately.
-    const verified = await SecureStore.getItemAsync(BIOMETRIC_LOCK_SENTINEL_KEY, {
-      requireAuthentication: true,
-      authenticationPrompt: `Confirm ${label} to lock Perks`,
-    });
-    if (verified !== "perks_unlocked") {
-      await disableBiometricLock();
-      return { status: "empty" };
+    // On Android, `setItemAsync` with `requireAuthentication: true` already prompts
+    // BiometricPrompt, so skipping the immediate read-back prevents a double prompt.
+    if (Platform.OS === "ios") {
+      const verified = await SecureStore.getItemAsync(BIOMETRIC_LOCK_SENTINEL_KEY, {
+        requireAuthentication: true,
+        authenticationPrompt: `Confirm ${label} to lock Perks`,
+      });
+      if (verified !== "perks_unlocked") {
+        await disableBiometricLock();
+        return { status: "empty" };
+      }
     }
 
     await SecureStore.setItemAsync(BIOMETRIC_LOCK_ENABLED_KEY, "1", {
