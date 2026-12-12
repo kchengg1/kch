@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import {
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -209,6 +210,7 @@ export const OverviewScreen = React.memo(function OverviewScreen({
   return (
     <ScrollView
       scrollEnabled={!creditSwiping}
+      removeClippedSubviews={Platform.OS === "android"}
       contentContainerStyle={[styles.content, { paddingBottom: tabBarClearance + 22 }]}
       refreshControl={
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />

@@ -294,6 +294,7 @@ export const PointsScreen = React.memo(function PointsScreen({
   return (
     <View style={styles.screenRoot}>
       <ScrollView
+        removeClippedSubviews={Platform.OS === "android"}
         contentContainerStyle={[styles.content, { paddingBottom: tabBarClearance + 22 }]}
         refreshControl={
           <RefreshControl

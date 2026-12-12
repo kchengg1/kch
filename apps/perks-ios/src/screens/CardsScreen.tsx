@@ -1124,6 +1124,7 @@ export const CardsScreen = React.memo(function CardsScreen({
           importantForAccessibility={subTab === "cards" ? "auto" : "no-hide-descendants"}
         >
           <ScrollView
+            removeClippedSubviews={Platform.OS === "android"}
             contentContainerStyle={[styles.content, { paddingBottom: tabBarClearance + 22 }]}
             refreshControl={
               <RefreshControl
@@ -1428,24 +1429,30 @@ const makeStyles = (COLORS: ThemeColors) =>
       position: "relative",
       overflow: "hidden",
     },
-    subPaneActive: {
-      position: "absolute",
-      top: 0,
-      right: 0,
-      bottom: 0,
-      left: 0,
-      opacity: 1,
-      zIndex: 1,
-    },
-    subPaneHidden: {
-      position: "absolute",
-      top: 0,
-      right: 0,
-      bottom: 0,
-      left: 0,
-      opacity: 0,
-      zIndex: 0,
-    },
+    subPaneActive:
+      Platform.OS === "android"
+        ? { flex: 1 }
+        : {
+            position: "absolute",
+            top: 0,
+            right: 0,
+            bottom: 0,
+            left: 0,
+            opacity: 1,
+            zIndex: 1,
+          },
+    subPaneHidden:
+      Platform.OS === "android"
+        ? { display: "none" }
+        : {
+            position: "absolute",
+            top: 0,
+            right: 0,
+            bottom: 0,
+            left: 0,
+            opacity: 0,
+            zIndex: 0,
+          },
     content: {
       paddingHorizontal: 16,
       paddingTop: 6,
