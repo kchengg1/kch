@@ -1,6 +1,61 @@
 {
   "releases": [
     {
+      "id": "2026-12-13-doc-digest",
+      "date": "2026-12-13",
+      "title": "Doctor of Credit Daily Digest",
+      "summary": "3 new credit card updates from Doctor of Credit, including Chase Hyatt Credit Card: 4 Free Night Certificates (Category 1-4) and Amazon: Get $15 Credit With $75 Purchase of Baby Care Items (Diapers, Wipes, Etc.).",
+      "sourceLabel": "Doctor of Credit",
+      "sourceUrl": "https://www.doctorofcredit.com/credit-cards/",
+      "items": [
+        {
+          "id": "2026-12-13-doc-chase-hyatt-chase-hyatt-credit-card-",
+          "cardKey": "chase-hyatt",
+          "cardName": "World of Hyatt",
+          "changeType": "note",
+          "headline": "Chase Hyatt Credit Card: 4 Free Night Certificates (Category 1-4)",
+          "detail": "Website now lists an end date of 12/17/26. Not the best offer but if you’re interested now is your chance before it changes.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/chase-hyatt-credit-card-4-free-night-certificates-category-1-4"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-13-doc-credit-cards-amazon-get-15-credit-wit",
+          "cardKey": null,
+          "cardName": "Credit Cards",
+          "changeType": "note",
+          "headline": "Amazon: Get $15 Credit With $75 Purchase of Baby Care Items (Diapers, Wipes, Etc.)",
+          "detail": "Deal is back, this time $15 credit when you spend $75+. No code needed.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/amazon-get-30-credit-with-100-purchase-of-baby-care-items-diapers-wipes-etc"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-13-doc-citi-citi-dividend-5-categori",
+          "cardKey": null,
+          "cardName": "Citi",
+          "changeType": "note",
+          "headline": "Citi Dividend 5% Categories For Q1 2027: Amazon & Select Streaming Services",
+          "detail": "Citi has announced the 5% categories on their Dividend card for Q1 2027. Already available to enrol: Amazon.com purchases must be applied to your account by 3/31/2027 to qualify.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/citi-dividend-5-categories-for-q1-2027-amazon-select-streaming-services"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "2026-12-11-doc-digest",
       "date": "2026-12-11",
       "title": "Doctor of Credit Daily Digest",
