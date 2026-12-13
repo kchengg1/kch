@@ -13,6 +13,7 @@ import {
   offerBatchFingerprint,
   parseAmexBridgeMessage,
   parseAmexOffersPayload,
+  parseIssuerOffersFromRawText,
   shortPointsProgramLabel,
 } from "./amex-sync";
 
@@ -195,7 +196,7 @@ describe("parseAmexBridgeMessage", () => {
     });
   });
 
-  it("preserves rawText fallback on amex_dom messages when structured extraction is empty", () => {
+  it("preserves rawText fallback on amex_dom messages and extracts Chase/Amex offers from page text", () => {
     const raw = JSON.stringify({
       kind: "amex_dom",
       offers: [],
@@ -209,7 +210,15 @@ describe("parseAmexBridgeMessage", () => {
       kind: "offers",
       source: "dom",
       accountToken: "",
-      offers: [],
+      offers: [
+        {
+          merchant: "lululemon",
+          details: "Spend $150, get $30 back",
+          valueCents: 3000,
+          expiresOn: "2026-12-31",
+          added: false,
+        },
+      ],
       points: [],
       rawText: "Amex Gold\nlululemon\nSpend $150, get $30 back\nExpires 12/31/26",
       cardHint: "Amex Gold",
@@ -401,6 +410,117 @@ describe("Chase offers & points balance extraction", () => {
         details: "Spend $100 or more, earn $20 back",
         valueCents: 2000,
         expiresOn: "2026-12-31",
+        added: false,
+      },
+    ]);
+  });
+
+  it("extracts all visible Chase Sapphire Reserve offers from mobile page text and ignores intro copy", () => {
+    const rawText = `Sapphire Reserve offers
+Get cash back with these VIP-level offers.
+New
+MYTHERESA
+$100 cash back
+Expiring soon
+Exclusive
+Hyatt: Miraval & Alila
+$250 cash back
+Expiring soon
+Added
+Starbucks
+10% cash back
+14d left`;
+
+    expect(parseIssuerOffersFromRawText(rawText, TODAY)).toEqual([
+      {
+        merchant: "MYTHERESA",
+        details: "$100 cash back",
+        valueCents: 10000,
+        expiresOn: null,
+        added: false,
+      },
+      {
+        merchant: "Hyatt: Miraval & Alila",
+        details: "$250 cash back",
+        valueCents: 25000,
+        expiresOn: null,
+        added: false,
+      },
+      {
+        merchant: "Starbucks",
+        details: "10% cash back",
+        valueCents: null,
+        expiresOn: "2026-11-25",
+        added: true,
+      },
+    ]);
+  });
+
+  it("parses nested Chase customerOffers JSON and Capital One offers + Venture Miles", () => {
+    const nestedChase = {
+      offerCategories: [
+        {
+          offers: [
+            {
+              merchantDetails: { merchantName: "Hyatt: Miraval & Alila" },
+              offerDetails: {
+                offerText: "$250 cash back",
+                expirationDate: "2026-12-31",
+                offerStatus: "AVAILABLE",
+              },
+            },
+          ],
+        },
+      ],
+    };
+    expect(parseAmexOffersPayload(nestedChase, TODAY)).toEqual([
+      {
+        merchant: "Hyatt: Miraval & Alila",
+        details: "$250 cash back",
+        valueCents: 25000,
+        expiresOn: "2026-12-31",
+        added: false,
+      },
+    ]);
+
+    expect(classifyIssuerUrl("https://capitaloneoffers.com/", "capital-one")).toBe("offers");
+    expect(
+      classifyIssuerUrl("https://myaccounts.capitalone.com/accountSummary", "capital-one"),
+    ).toBe("dashboard");
+    expect(
+      extractPointsBalancesFromJson({ rewards: { availableMiles: 128400 } }, "capital-one"),
+    ).toEqual([
+      {
+        program: "Capital One Venture Rewards",
+        balance: 128400,
+        source: "json",
+      },
+    ]);
+    expect(
+      extractPointsBalancesFromText(
+        "Venture X\nVenture Miles\n128,400\nEarn 75,000 bonus miles after you spend $4,000",
+        "capital-one",
+      ),
+    ).toEqual([
+      {
+        program: "Capital One Venture Rewards",
+        balance: 128400,
+        source: "dom",
+      },
+    ]);
+    expect(parseIssuerOffersFromRawText("Nike\n5X miles\nAdidas\nUp to 8% back", TODAY)).toEqual([
+      {
+        merchant: "Nike",
+        details: "5X miles",
+        valueCents: null,
+        expiresOn: null,
+        added: false,
+      },
+      {
+        merchant: "Adidas",
+        details: "Up to 8% back",
+        valueCents: null,
+        expiresOn: null,
         added: false,
       },
     ]);

@@ -621,10 +621,13 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
   const offerEligibleCards = [...openCards]
     .sort(
       (a, b) =>
-        Number(/american express|chase/i.test(b.issuer)) -
-          Number(/american express|chase/i.test(a.issuer)) || a.name.localeCompare(b.name),
+        Number(/american express|chase|capital one/i.test(b.issuer)) -
+          Number(/american express|chase|capital one/i.test(a.issuer)) ||
+        a.name.localeCompare(b.name),
     )
-    .filter((c) => /american express|chase/i.test(c.issuer) || c.offersCheckedOn !== null);
+    .filter(
+      (c) => /american express|chase|capital one/i.test(c.issuer) || c.offersCheckedOn !== null,
+    );
 
   const cardChecks = offerEligibleCards.map((c) => {
     const daysAgo = c.offersCheckedOn ? daysBetween(c.offersCheckedOn, today) : null;
@@ -1094,7 +1097,7 @@ export type MobileAction =
         added: boolean;
       }[];
       pointsBalances: { program: string; balance: number }[];
-      source: "amex-webview" | "chase-webview" | "amex-json" | "manual";
+      source: "amex-webview" | "chase-webview" | "capital-one-webview" | "amex-json" | "manual";
     }
   | { type: "offers.markChecked"; cardId: string }
   | { type: "offers.setStatus"; id: string; status: OfferStatus }
@@ -1446,7 +1449,10 @@ export function parseMobileAction(raw: unknown): { action: MobileAction } | { er
       const cardHint = str(body.cardHint).slice(0, 200);
       const rawSource = str(body.source);
       const source =
-        rawSource === "amex-webview" || rawSource === "chase-webview" || rawSource === "amex-json"
+        rawSource === "amex-webview" ||
+        rawSource === "chase-webview" ||
+        rawSource === "capital-one-webview" ||
+        rawSource === "amex-json"
           ? rawSource
           : "manual";
       if (!Array.isArray(body.offers) || body.offers.length === 0) {

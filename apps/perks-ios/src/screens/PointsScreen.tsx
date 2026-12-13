@@ -163,6 +163,10 @@ export const PointsScreen = React.memo(function PointsScreen({
     () => openCards.some((c) => isCardForIssuer(c, "chase")),
     [openCards],
   );
+  const hasCapOneCards = useMemo(
+    () => openCards.some((c) => isCardForIssuer(c, "capital-one")),
+    [openCards],
+  );
   const certs = data.points.certificates;
 
   function openAddCertSheet() {
@@ -501,7 +505,7 @@ export const PointsScreen = React.memo(function PointsScreen({
         ) : (
           <>
             <View style={styles.syncPointsRow}>
-              {hasAmexCards || !hasChaseCards ? (
+              {hasAmexCards || (!hasChaseCards && !hasCapOneCards) ? (
                 <Button
                   label="Sync Amex"
                   size="sm"
@@ -513,7 +517,7 @@ export const PointsScreen = React.memo(function PointsScreen({
                   }}
                 />
               ) : null}
-              {hasChaseCards || !hasAmexCards ? (
+              {hasChaseCards || (!hasAmexCards && !hasCapOneCards) ? (
                 <Button
                   label="Sync Chase"
                   size="sm"
@@ -522,6 +526,19 @@ export const PointsScreen = React.memo(function PointsScreen({
                   onPress={() => {
                     tapHaptic();
                     setSyncIssuer("chase");
+                    setSyncModalOpen(true);
+                  }}
+                />
+              ) : null}
+              {hasCapOneCards ? (
+                <Button
+                  label="Sync Cap One"
+                  size="sm"
+                  icon="arrow.triangle.2.circlepath"
+                  variant={hasAmexCards || hasChaseCards ? "secondary" : "primary"}
+                  onPress={() => {
+                    tapHaptic();
+                    setSyncIssuer("capital-one");
                     setSyncModalOpen(true);
                   }}
                 />

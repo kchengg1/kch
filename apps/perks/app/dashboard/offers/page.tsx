@@ -77,18 +77,19 @@ export default async function OffersPage({
     const when = ago === 0 ? "today" : ago === 1 ? "yesterday" : `${ago} days ago`;
     return { text: `updated ${when} (${formatDate(date, today)})`, stale: ago > STALE_DAYS };
   };
-  // Amex and Chase run the offer programs, so list those cards first.
+  // Amex, Chase, and Capital One run the offer programs, so list those cards first.
   const openCards = cards
     .filter((c) => !c.closed)
     .sort(
       (a, b) =>
-        Number(/american express|chase/i.test(b.issuer)) -
-          Number(/american express|chase/i.test(a.issuer)) || a.name.localeCompare(b.name),
+        Number(/american express|chase|capital one/i.test(b.issuer)) -
+          Number(/american express|chase|capital one/i.test(a.issuer)) ||
+        a.name.localeCompare(b.name),
     );
 
-  // Amex and Chase run card-linked offers; also list any card offers were pasted for.
+  // Amex, Chase, and Capital One run card-linked offers; also list any card offers were synced for.
   const offerCards = openCards.filter(
-    (c) => /american express|chase/i.test(c.issuer) || c.offersCheckedAt,
+    (c) => /american express|chase|capital one/i.test(c.issuer) || c.offersCheckedAt,
   );
 
   const expired = (o: (typeof offers)[number]) => o.expiresOn !== null && o.expiresOn < today;
@@ -409,11 +410,11 @@ export default async function OffersPage({
       <Card id="add-offers" className="max-w-3xl scroll-mt-20">
         <CardTitle>Manual paste (desktop fallback)</CardTitle>
         <CardDescription className="mt-1">
-          On the Perks mobile app (iOS &amp; Android), use <strong>Sync Amex</strong> or{" "}
-          <strong>Sync Chase</strong> to pull offers and points balances directly in-app. Use manual
-          paste below as a desktop fallback (plain page text or raw Amex
-          ReadCardAccountOffersList.v1 JSON). Already-saved offers are skipped and newly enrolled
-          offers upgrade automatically to added.
+          On the Perks mobile app (iOS &amp; Android), use <strong>Sync Amex</strong>,{" "}
+          <strong>Sync Chase</strong>, or <strong>Sync Capital One</strong> to pull offers and
+          points/miles balances directly in-app. Use manual paste below as a desktop fallback (plain
+          page text or raw Amex ReadCardAccountOffersList.v1 JSON). Already-saved offers are skipped
+          and newly enrolled offers upgrade automatically to added.
         </CardDescription>
         <div className="mt-4">
           <OfferPaste

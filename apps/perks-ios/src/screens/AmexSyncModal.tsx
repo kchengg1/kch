@@ -50,10 +50,17 @@ export function isCardForIssuer(c: MobileCard, issuer: SyncIssuer): boolean {
       /\bamex\b|american express/i.test(c.name)
     );
   }
+  if (issuer === "chase") {
+    return (
+      Boolean(c.templateKey && c.templateKey.startsWith("chase-")) ||
+      /\bchase\b/i.test(c.issuer) ||
+      /\bchase\b|sapphire|freedom|ink business/i.test(c.name)
+    );
+  }
   return (
-    Boolean(c.templateKey && c.templateKey.startsWith("chase-")) ||
-    /\bchase\b/i.test(c.issuer) ||
-    /\bchase\b|sapphire|freedom|ink business/i.test(c.name)
+    Boolean(c.templateKey && c.templateKey.startsWith("capital-one-")) ||
+    /capital one/i.test(c.issuer) ||
+    /capital one|\bventure\b|\bsavor\b|quicksilver/i.test(c.name)
   );
 }
 
@@ -677,6 +684,13 @@ export function IssuerSyncModal({
                 </View>
 
                 <View style={styles.captureTools}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={triggerManualScan}
+                    style={({ pressed }) => [styles.miniPill, pressed && styles.pressed]}
+                  >
+                    <Text style={styles.miniPillText}>Rescan</Text>
+                  </Pressable>
                   <Pressable
                     accessibilityRole="button"
                     onPress={() => {

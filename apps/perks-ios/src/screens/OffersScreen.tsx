@@ -272,6 +272,10 @@ export const OffersScreen = React.memo(function OffersScreen({
     () => openCards.filter((c) => isCardForIssuer(c, "chase")),
     [openCards],
   );
+  const openCapOneCards = useMemo(
+    () => openCards.filter((c) => isCardForIssuer(c, "capital-one")),
+    [openCards],
+  );
   const staleAmexChecks = useMemo(() => {
     const amexIds = new Set(openAmexCards.map((c) => c.id));
     return data.offers.cardChecks.filter((check) => amexIds.has(check.cardId) && check.stale);
@@ -280,6 +284,10 @@ export const OffersScreen = React.memo(function OffersScreen({
     const chaseIds = new Set(openChaseCards.map((c) => c.id));
     return data.offers.cardChecks.filter((check) => chaseIds.has(check.cardId) && check.stale);
   }, [data.offers.cardChecks, openChaseCards]);
+  const staleCapOneChecks = useMemo(() => {
+    const capOneIds = new Set(openCapOneCards.map((c) => c.id));
+    return data.offers.cardChecks.filter((check) => capOneIds.has(check.cardId) && check.stale);
+  }, [data.offers.cardChecks, openCapOneCards]);
   const [showPaste, setShowPaste] = useState(false);
   const [showIssuerSync, setShowIssuerSync] = useState(false);
   const [syncIssuer, setSyncIssuer] = useState<SyncIssuer>("amex");
@@ -573,7 +581,9 @@ export const OffersScreen = React.memo(function OffersScreen({
                   const isAmex = matchedCard !== undefined && isCardForIssuer(matchedCard, "amex");
                   const isChase =
                     matchedCard !== undefined && isCardForIssuer(matchedCard, "chase");
-                  const canAutoSync = isAmex || isChase;
+                  const isCapOne =
+                    matchedCard !== undefined && isCardForIssuer(matchedCard, "capital-one");
+                  const canAutoSync = isAmex || isChase || isCapOne;
                   const statusLabel = check.checkedOn
                     ? check.checkedOn === data.today
                       ? "Today"
@@ -594,6 +604,10 @@ export const OffersScreen = React.memo(function OffersScreen({
                           setShowIssuerSync(true);
                         } else if (isChase) {
                           setSyncIssuer("chase");
+                          setSyncCardId(check.cardId);
+                          setShowIssuerSync(true);
+                        } else if (isCapOne) {
+                          setSyncIssuer("capital-one");
                           setSyncCardId(check.cardId);
                           setShowIssuerSync(true);
                         } else {
@@ -749,6 +763,19 @@ export const OffersScreen = React.memo(function OffersScreen({
                         }}
                       />
                     ) : null}
+                    {openCapOneCards.length > 0 ? (
+                      <Button
+                        label="Sync Capital One"
+                        variant="secondary"
+                        icon="arrow.triangle.2.circlepath"
+                        onPress={() => {
+                          tapHaptic();
+                          setSyncIssuer("capital-one");
+                          setSyncCardId(staleCapOneChecks[0]?.cardId);
+                          setShowIssuerSync(true);
+                        }}
+                      />
+                    ) : null}
                     <Button
                       label="Paste manually (fallback)"
                       size="sm"
@@ -900,7 +927,7 @@ export const OffersScreen = React.memo(function OffersScreen({
                 <View style={styles.flexShrink}>
                   <Text style={styles.manualFallbackTitle}>Manual paste (fallback)</Text>
                   <Text style={styles.manualFallbackSub}>
-                    Last resort if in-app Amex / Chase sync isn&rsquo;t available
+                    Last resort if in-app Amex / Chase / Capital One sync isn&rsquo;t available
                   </Text>
                 </View>
                 <Text style={styles.rowChevron}>›</Text>
