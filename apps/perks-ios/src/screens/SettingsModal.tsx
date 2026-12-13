@@ -1,6 +1,16 @@
-import React, { useEffect, useState } from "react";
-import { Modal, Platform, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import * as Clipboard from "expo-clipboard";
 import {
   Button,
   FaceIdIcon,
@@ -20,7 +30,16 @@ import {
   type BiometricCredentialsMeta,
 } from "../lib/biometrics";
 import { formatDate } from "../lib/format";
+import { tapHaptic } from "../lib/haptics";
 import { formatLastActive } from "../lib/last-active";
+import {
+  checkAndFetchOtaUpdate,
+  formatOtaBundleLabel,
+  formatOtaDebugLine,
+  formatOtaTimestamp,
+  getOtaSnapshot,
+  reloadForOtaUpdate,
+} from "../lib/ota-info";
 import type { MobileActionPayload, MobileActionResponse, MobileBootstrap } from "../types";
 
 const APPEARANCE_OPTIONS: { key: ThemeMode; label: string }[] = [
@@ -73,6 +92,41 @@ export const SettingsModal = React.memo(function SettingsModal({
     text: string;
     tone: "info" | "error";
   } | null>(null);
+  const [otaChecking, setOtaChecking] = useState(false);
+  const [otaReadyToReload, setOtaReadyToReload] = useState(false);
+  const [otaFeedback, setOtaFeedback] = useState<{
+    text: string;
+    tone: "info" | "error";
+  } | null>(null);
+  const [copiedDebug, setCopiedDebug] = useState(false);
+
+  const ota = useMemo(() => getOtaSnapshot(), []);
+  const otaDebugLine = useMemo(() => formatOtaDebugLine(ota), [ota]);
+  const otaPublishedLabel = useMemo(() => formatOtaTimestamp(ota.createdAt), [ota.createdAt]);
+
+  async function handleCheckForUpdate() {
+    if (otaChecking) return;
+    tapHaptic();
+    setOtaChecking(true);
+    setOtaFeedback(null);
+    try {
+      const outcome = await checkAndFetchOtaUpdate();
+      setOtaReadyToReload(outcome.status === "ready");
+      setOtaFeedback({
+        text: outcome.message,
+        tone: outcome.status === "error" ? "error" : "info",
+      });
+    } finally {
+      setOtaChecking(false);
+    }
+  }
+
+  async function handleCopyDebugLine() {
+    tapHaptic();
+    await Clipboard.setStringAsync(otaDebugLine);
+    setCopiedDebug(true);
+    setTimeout(() => setCopiedDebug(false), 1800);
+  }
 
   useEffect(() => {
     if (!visible) {
@@ -360,6 +414,73 @@ export const SettingsModal = React.memo(function SettingsModal({
 
             <Button label="Sign out" variant="danger" onPress={() => void onSignOut()} />
           </SectionCard>
+
+          <SectionCard style={styles.cardGap}>
+            <Text style={styles.sectionTitle}>App &amp; OTA Build</Text>
+            <View style={styles.kvRow}>
+              <Text style={styles.kvLabel}>Version</Text>
+              <Text style={styles.kvValue}>
+                v{ota.runtimeVersion} ({ota.channel})
+              </Text>
+            </View>
+            <View style={styles.kvRow}>
+              <Text style={styles.kvLabel}>OTA bundle</Text>
+              <Text style={styles.kvValue}>{formatOtaBundleLabel(ota)}</Text>
+            </View>
+            <View style={styles.kvRow}>
+              <Text style={styles.kvLabel}>Update ID</Text>
+              <Text style={styles.kvValue}>{ota.shortUpdateId}</Text>
+            </View>
+            {otaPublishedLabel ? (
+              <View style={styles.kvRow}>
+                <Text style={styles.kvLabel}>Published</Text>
+                <Text style={styles.kvValue}>{otaPublishedLabel}</Text>
+              </View>
+            ) : null}
+
+            <View style={styles.setupActions}>
+              {otaReadyToReload ? (
+                <Button
+                  label="Reload to apply update"
+                  size="sm"
+                  icon="arrow.triangle.2.circlepath"
+                  onPress={() => void reloadForOtaUpdate()}
+                />
+              ) : (
+                <Button
+                  label="Check for update"
+                  size="sm"
+                  variant="secondary"
+                  icon="arrow.triangle.2.circlepath"
+                  loading={otaChecking}
+                  onPress={() => void handleCheckForUpdate()}
+                />
+              )}
+              <Button
+                label={copiedDebug ? "Copied" : "Copy build ID"}
+                size="sm"
+                variant="ghost"
+                onPress={() => void handleCopyDebugLine()}
+              />
+            </View>
+
+            {otaFeedback ? (
+              <Text style={otaFeedback.tone === "error" ? styles.errorText : styles.feedbackText}>
+                {otaFeedback.text}
+              </Text>
+            ) : null}
+          </SectionCard>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Copy build debug identifier"
+            onPress={() => void handleCopyDebugLine()}
+            style={styles.debugFooterBtn}
+          >
+            <Text style={styles.debugFooterText}>
+              {copiedDebug ? "Copied build ID to clipboard" : otaDebugLine}
+            </Text>
+          </Pressable>
         </ScrollView>
       </View>
     </Modal>
@@ -479,5 +600,14 @@ const makeStyles = (COLORS: ThemeColors) =>
       fontWeight: "600",
       color: COLORS.ink,
       flexShrink: 1,
+    },
+    debugFooterBtn: {
+      paddingVertical: 8,
+      alignItems: "center",
+    },
+    debugFooterText: {
+      fontSize: 11.5,
+      color: COLORS.faint,
+      textAlign: "center",
     },
   });
