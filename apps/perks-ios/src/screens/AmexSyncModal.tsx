@@ -987,6 +987,218 @@ export function IssuerSyncModal({
   );
 }
 
+export const SYNC_ISSUERS: readonly SyncIssuer[] = ["amex", "chase", "capital-one"];
+
+const ISSUER_POINTS_SUMMARY: Record<SyncIssuer, string> = {
+  amex: "Membership Rewards & co-brand points",
+  chase: "Ultimate Rewards points",
+  "capital-one": "Venture miles & rewards",
+};
+
+export function SyncIssuerPickerModal({
+  visible,
+  mode = "offers",
+  cards,
+  cardChecks,
+  onSelect,
+  onClose,
+}: {
+  visible: boolean;
+  mode?: "offers" | "points";
+  cards: MobileCard[];
+  cardChecks?: readonly { cardId: string; stale: boolean }[];
+  onSelect: (issuer: SyncIssuer) => void;
+  onClose: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  const pendingIssuerRef = useRef<SyncIssuer | null>(null);
+  const androidTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (androidTimerRef.current) clearTimeout(androidTimerRef.current);
+    };
+  }, []);
+
+  const issuerRows = useMemo(() => {
+    const openCards = cards.filter((c) => !c.closed);
+    const checkByCardId = new Map((cardChecks ?? []).map((chk) => [chk.cardId, chk]));
+    return SYNC_ISSUERS.map((issuer, baseIndex) => {
+      const matched = openCards.filter((c) => isCardForIssuer(c, issuer));
+      const checks = matched
+        .map((c) => checkByCardId.get(c.id))
+        .filter((chk): chk is { cardId: string; stale: boolean } => Boolean(chk));
+      const staleCount = checks.filter((chk) => chk.stale).length;
+      return {
+        issuer,
+        baseIndex,
+        config: ISSUER_SYNC_CONFIG[issuer],
+        cards: matched,
+        staleCount,
+        hasChecks: checks.length > 0,
+      };
+    }).sort(
+      (a, b) =>
+        Number(b.cards.length > 0) - Number(a.cards.length > 0) || a.baseIndex - b.baseIndex,
+    );
+  }, [cards, cardChecks]);
+
+  const handlePick = useCallback(
+    (issuer: SyncIssuer) => {
+      tapHaptic();
+      if (Platform.OS === "ios") {
+        // Wait for iOS UIKit modal dismissal before presenting the WebView pageSheet.
+        pendingIssuerRef.current = issuer;
+        onClose();
+      } else {
+        onClose();
+        if (androidTimerRef.current) clearTimeout(androidTimerRef.current);
+        androidTimerRef.current = setTimeout(() => {
+          onSelect(issuer);
+        }, 60);
+      }
+    },
+    [onClose, onSelect],
+  );
+
+  const handleDismiss = useCallback(() => {
+    const next = pendingIssuerRef.current;
+    pendingIssuerRef.current = null;
+    if (next) {
+      onSelect(next);
+    }
+  }, [onSelect]);
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onDismiss={handleDismiss}
+      onRequestClose={onClose}
+    >
+      <View style={styles.pickerOverlay}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close sync menu"
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+        />
+        <View style={[styles.pickerSheet, { paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
+          <View style={styles.pickerGrabber} />
+          <View style={styles.pickerHeader}>
+            <View style={styles.flexShrink}>
+              <Text style={styles.pickerTitle}>
+                {mode === "points" ? "Sync points & miles" : "Sync offers & points"}
+              </Text>
+              <Text style={styles.pickerSubtitle}>
+                Choose an issuer to sign in directly on-device.
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              onPress={() => {
+                tapHaptic();
+                onClose();
+              }}
+              style={({ pressed }) => [styles.pickerCloseBtn, pressed && styles.pressed]}
+            >
+              <AppIcon name="xmark" size={14} color={colors.muted} weight="semibold" fallback="✕" />
+            </Pressable>
+          </View>
+
+          <View style={styles.pickerList}>
+            {issuerRows.map((row) => {
+              const cardCountText =
+                row.cards.length > 0
+                  ? `${row.cards.length} card${row.cards.length === 1 ? "" : "s"}`
+                  : null;
+              const detailText =
+                mode === "points"
+                  ? [cardCountText, ISSUER_POINTS_SUMMARY[row.issuer]].filter(Boolean).join(" · ")
+                  : [
+                      cardCountText,
+                      `Offers & ${shortPointsProgramLabel(row.config.defaultProgram)}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ");
+
+              return (
+                <Pressable
+                  key={row.issuer}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Sync ${row.config.fullName}`}
+                  onPress={() => handlePick(row.issuer)}
+                  style={({ pressed }) => [styles.pickerRow, pressed && styles.pressed]}
+                >
+                  {row.cards.length > 0 ? (
+                    <View style={styles.pickerSwatchStack}>
+                      {row.cards.slice(0, 3).map((c, idx) => (
+                        <View
+                          key={c.id}
+                          style={[styles.pickerSwatchItem, idx > 0 && styles.pickerSwatchOverlap]}
+                        >
+                          <CardSwatch style={c.style} />
+                        </View>
+                      ))}
+                    </View>
+                  ) : (
+                    <View style={styles.pickerIconBox}>
+                      <AppIcon
+                        name="creditcard"
+                        size={16}
+                        color={colors.muted}
+                        weight="semibold"
+                        fallback="💳"
+                      />
+                    </View>
+                  )}
+
+                  <View style={styles.flexShrink}>
+                    <View style={styles.pickerRowTitleLine}>
+                      <Text style={styles.pickerRowTitle} numberOfLines={1}>
+                        {row.config.fullName}
+                      </Text>
+                      {mode === "offers" && row.hasChecks ? (
+                        row.staleCount > 0 ? (
+                          <Badge
+                            label={
+                              row.staleCount === row.cards.length
+                                ? "Needs sync"
+                                : `${row.staleCount} stale`
+                            }
+                            tone="amber"
+                          />
+                        ) : (
+                          <Badge label="Up to date" tone="green" />
+                        )
+                      ) : null}
+                    </View>
+                    <Text style={styles.pickerRowSub} numberOfLines={1}>
+                      {detailText}
+                    </Text>
+                  </View>
+
+                  <AppIcon
+                    name="chevron.right"
+                    size={13}
+                    color={colors.muted}
+                    weight="semibold"
+                    fallback="›"
+                  />
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 export const AmexSyncModal = IssuerSyncModal;
 
 const makeStyles = (COLORS: ThemeColors) =>
@@ -1285,5 +1497,106 @@ const makeStyles = (COLORS: ThemeColors) =>
     },
     pressed: {
       opacity: 0.65,
+    },
+    pickerOverlay: {
+      flex: 1,
+      justifyContent: "flex-end",
+      backgroundColor: "rgba(0, 0, 0, 0.42)",
+    },
+    pickerSheet: {
+      backgroundColor: COLORS.card,
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      paddingHorizontal: 18,
+      paddingTop: 10,
+      gap: 14,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: COLORS.border,
+    },
+    pickerGrabber: {
+      alignSelf: "center",
+      width: 36,
+      height: 5,
+      borderRadius: 999,
+      backgroundColor: COLORS.borderStrong,
+      opacity: 0.7,
+    },
+    pickerHeader: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+    pickerTitle: {
+      fontSize: 18,
+      fontWeight: "700",
+      color: COLORS.ink,
+      letterSpacing: -0.3,
+    },
+    pickerSubtitle: {
+      fontSize: 13,
+      color: COLORS.muted,
+      marginTop: 2,
+    },
+    pickerCloseBtn: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      backgroundColor: COLORS.subtle,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    pickerList: {
+      gap: 10,
+    },
+    pickerRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 13,
+      borderRadius: 16,
+      backgroundColor: COLORS.subtle,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: COLORS.border,
+    },
+    pickerSwatchStack: {
+      flexDirection: "row",
+      alignItems: "center",
+      minWidth: 42,
+    },
+    pickerSwatchItem: {
+      borderRadius: 4,
+      borderWidth: 1,
+      borderColor: COLORS.subtle,
+    },
+    pickerSwatchOverlap: {
+      marginLeft: -12,
+    },
+    pickerIconBox: {
+      width: 42,
+      height: 28,
+      borderRadius: 8,
+      backgroundColor: COLORS.card,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: COLORS.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    pickerRowTitleLine: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      flexWrap: "wrap",
+    },
+    pickerRowTitle: {
+      fontSize: 15,
+      fontWeight: "600",
+      color: COLORS.ink,
+    },
+    pickerRowSub: {
+      fontSize: 12,
+      color: COLORS.muted,
+      marginTop: 2,
     },
   });

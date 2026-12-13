@@ -251,7 +251,7 @@ export default async function OffersPage({
         <h1 className="text-2xl font-bold">Offers</h1>
         <p className="text-muted-foreground">
           {scored.length === 0
-            ? "Amex Offers and Chase Offers you have saved show up here with their expiry dates."
+            ? "Amex, Chase, and Capital One offers you have saved show up here with their expiry dates."
             : `${allStrong.length} worthwhile offer${allStrong.length === 1 ? "" : "s"}, up to ${formatCents(allStrongValue)} back in total. Offers on several cards are shown once.`}
         </p>
       </div>
@@ -410,11 +410,11 @@ export default async function OffersPage({
       <Card id="add-offers" className="max-w-3xl scroll-mt-20">
         <CardTitle>Manual paste (desktop fallback)</CardTitle>
         <CardDescription className="mt-1">
-          On the Perks mobile app (iOS &amp; Android), use <strong>Sync Amex</strong>,{" "}
-          <strong>Sync Chase</strong>, or <strong>Sync Capital One</strong> to pull offers and
-          points/miles balances directly in-app. Use manual paste below as a desktop fallback (plain
-          page text or raw Amex ReadCardAccountOffersList.v1 JSON). Already-saved offers are skipped
-          and newly enrolled offers upgrade automatically to added.
+          On the Perks mobile app (iOS &amp; Android), tap <strong>Sync</strong> to pull Amex,
+          Chase, and Capital One offers and points/miles balances directly in-app. Use manual paste
+          below as a desktop fallback (plain page text or raw Amex ReadCardAccountOffersList.v1
+          JSON). Already-saved offers are skipped and newly enrolled offers upgrade automatically to
+          added.
         </CardDescription>
         <div className="mt-4">
           <OfferPaste

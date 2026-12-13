@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Clipboard from "expo-clipboard";
 import { SwipeableOfferRow } from "../components/SwipeableOfferRow";
 import type { SyncIssuer } from "../lib/amex-sync";
-import { isCardForIssuer, IssuerSyncModal } from "./AmexSyncModal";
+import { isCardForIssuer, IssuerSyncModal, SyncIssuerPickerModal } from "./AmexSyncModal";
 import {
   AppIcon,
   Badge,
@@ -289,9 +289,28 @@ export const OffersScreen = React.memo(function OffersScreen({
     return data.offers.cardChecks.filter((check) => capOneIds.has(check.cardId) && check.stale);
   }, [data.offers.cardChecks, openCapOneCards]);
   const [showPaste, setShowPaste] = useState(false);
+  const [showSyncPicker, setShowSyncPicker] = useState(false);
   const [showIssuerSync, setShowIssuerSync] = useState(false);
   const [syncIssuer, setSyncIssuer] = useState<SyncIssuer>("amex");
   const [syncCardId, setSyncCardId] = useState<string | undefined>(undefined);
+  const pendingOpenPickerAfterPasteRef = useRef(false);
+
+  const openIssuerSync = useCallback(
+    (issuer: SyncIssuer, explicitCardId?: string) => {
+      setSyncIssuer(issuer);
+      if (explicitCardId !== undefined) {
+        setSyncCardId(explicitCardId);
+      } else if (issuer === "amex") {
+        setSyncCardId(staleAmexChecks[0]?.cardId);
+      } else if (issuer === "chase") {
+        setSyncCardId(staleChaseChecks[0]?.cardId);
+      } else {
+        setSyncCardId(staleCapOneChecks[0]?.cardId);
+      }
+      setShowIssuerSync(true);
+    },
+    [staleAmexChecks, staleChaseChecks, staleCapOneChecks],
+  );
   const [pasteCardId, setPasteCardId] = useState<string>(openCards[0]?.id ?? "");
   const [autoDetectedName, setAutoDetectedName] = useState<string | null>(null);
   const [pasteText, setPasteText] = useState("");
@@ -541,32 +560,15 @@ export const OffersScreen = React.memo(function OffersScreen({
               title="Offers"
               eyebrow={`${visibleStrong.length} worth a look · ${formatCents(visibleStrongValueCents)}`}
               right={
-                <View style={styles.rowGap}>
-                  <Button
-                    label="Sync Amex"
-                    size="sm"
-                    icon="arrow.triangle.2.circlepath"
-                    onPress={() => {
-                      tapHaptic();
-                      setSyncIssuer("amex");
-                      setSyncCardId(staleAmexChecks[0]?.cardId);
-                      setShowIssuerSync(true);
-                    }}
-                  />
-                  {openChaseCards.length > 0 ? (
-                    <Button
-                      label="Chase"
-                      size="sm"
-                      variant="secondary"
-                      onPress={() => {
-                        tapHaptic();
-                        setSyncIssuer("chase");
-                        setSyncCardId(staleChaseChecks[0]?.cardId);
-                        setShowIssuerSync(true);
-                      }}
-                    />
-                  ) : null}
-                </View>
+                <Button
+                  label="Sync"
+                  size="sm"
+                  icon="arrow.triangle.2.circlepath"
+                  onPress={() => {
+                    tapHaptic();
+                    setShowSyncPicker(true);
+                  }}
+                />
               }
             />
 
@@ -731,51 +733,23 @@ export const OffersScreen = React.memo(function OffersScreen({
                 <Text style={styles.emptyOffersTitle}>
                   {selectedCategory
                     ? `No strong ${OFFER_CATEGORY_LABEL[selectedCategory].toLowerCase()} offers right now`
-                    : "Sync your Amex Offers"}
+                    : "Sync your card offers"}
                 </Text>
                 <Text style={styles.noteText}>
                   {selectedCategory
-                    ? "Try switching categories or syncing your Amex cards for new deals."
-                    : "Sign in directly on americanexpress.com inside Perks to import available and added offers across your cards automatically."}
+                    ? "Try switching categories or syncing your cards for new deals."
+                    : "Sign in directly on Amex, Chase, or Capital One inside Perks to import offers and points balances automatically."}
                 </Text>
                 {!selectedCategory ? (
                   <View style={styles.emptyOffersActions}>
                     <Button
-                      label="Sync Amex Offers"
+                      label="Sync offers"
                       icon="arrow.triangle.2.circlepath"
                       onPress={() => {
                         tapHaptic();
-                        setSyncIssuer("amex");
-                        setSyncCardId(staleAmexChecks[0]?.cardId);
-                        setShowIssuerSync(true);
+                        setShowSyncPicker(true);
                       }}
                     />
-                    {openChaseCards.length > 0 ? (
-                      <Button
-                        label="Sync Chase Offers"
-                        variant="secondary"
-                        icon="arrow.triangle.2.circlepath"
-                        onPress={() => {
-                          tapHaptic();
-                          setSyncIssuer("chase");
-                          setSyncCardId(staleChaseChecks[0]?.cardId);
-                          setShowIssuerSync(true);
-                        }}
-                      />
-                    ) : null}
-                    {openCapOneCards.length > 0 ? (
-                      <Button
-                        label="Sync Capital One"
-                        variant="secondary"
-                        icon="arrow.triangle.2.circlepath"
-                        onPress={() => {
-                          tapHaptic();
-                          setSyncIssuer("capital-one");
-                          setSyncCardId(staleCapOneChecks[0]?.cardId);
-                          setShowIssuerSync(true);
-                        }}
-                      />
-                    ) : null}
                     <Button
                       label="Paste manually (fallback)"
                       size="sm"
@@ -981,6 +955,12 @@ export const OffersScreen = React.memo(function OffersScreen({
         visible={showPaste}
         animationType="slide"
         presentationStyle="pageSheet"
+        onDismiss={() => {
+          if (pendingOpenPickerAfterPasteRef.current) {
+            pendingOpenPickerAfterPasteRef.current = false;
+            setShowSyncPicker(true);
+          }
+        }}
         onRequestClose={() => setShowPaste(false)}
       >
         <KeyboardAvoidingView
@@ -1002,21 +982,24 @@ export const OffersScreen = React.memo(function OffersScreen({
           >
             <SectionCard style={styles.pasteSyncCallout}>
               <View style={styles.flexShrink}>
-                <Text style={styles.syncHeroTitle}>Importing Amex or Chase?</Text>
+                <Text style={styles.syncHeroTitle}>Importing Amex, Chase, or Capital One?</Text>
                 <Text style={styles.syncHeroSubtitle}>
                   Use in-app Sync instead — grabs offers &amp; points automatically.
                 </Text>
               </View>
               <Button
-                label="Sync Amex"
+                label="Sync"
                 size="sm"
                 icon="arrow.triangle.2.circlepath"
                 onPress={() => {
                   tapHaptic();
-                  setShowPaste(false);
-                  setSyncIssuer("amex");
-                  setSyncCardId(pasteCardId || undefined);
-                  setShowIssuerSync(true);
+                  if (Platform.OS === "ios") {
+                    pendingOpenPickerAfterPasteRef.current = true;
+                    setShowPaste(false);
+                  } else {
+                    setShowPaste(false);
+                    setTimeout(() => setShowSyncPicker(true), 80);
+                  }
                 }}
               />
             </SectionCard>
@@ -1067,7 +1050,7 @@ export const OffersScreen = React.memo(function OffersScreen({
               </View>
 
               <FieldInput
-                label="Amex / Chase offers text"
+                label="Amex / Chase / Capital One offers text"
                 value={pasteText}
                 onChangeText={handlePasteTextChange}
                 multiline
@@ -1120,6 +1103,15 @@ export const OffersScreen = React.memo(function OffersScreen({
           </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
+
+      <SyncIssuerPickerModal
+        visible={showSyncPicker}
+        mode="offers"
+        cards={data.cards}
+        cardChecks={data.offers.cardChecks}
+        onSelect={(issuer) => openIssuerSync(issuer)}
+        onClose={() => setShowSyncPicker(false)}
+      />
 
       <IssuerSyncModal
         visible={showIssuerSync}
