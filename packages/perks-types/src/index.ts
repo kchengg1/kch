@@ -740,7 +740,7 @@ export type MobileActionPayload =
       cardHint?: string;
       offers: StructuredOfferInput[];
       pointsBalances?: SyncedPointsBalanceInput[];
-      source?: "amex-webview" | "chase-webview" | "amex-json" | "manual";
+      source?: "amex-webview" | "chase-webview" | "capital-one-webview" | "amex-json" | "manual";
     }
   | { type: "offers.markChecked"; cardId: string }
   | { type: "offers.setStatus"; id: string; status: OfferStatus }

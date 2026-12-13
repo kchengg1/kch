@@ -1,12 +1,14 @@
 import type { StructuredOfferInput, SyncedPointsBalanceInput } from "../types";
 
-export type SyncIssuer = "amex" | "chase";
+export type SyncIssuer = "amex" | "chase" | "capital-one";
 
 export const AMEX_OFFERS_URL = "https://global.americanexpress.com/offers/eligible";
 export const AMEX_HOME_URL = "https://global.americanexpress.com/dashboard";
 export const CHASE_OFFERS_URL =
   "https://secure.chase.com/web/auth/dashboard#/dashboard/merchantOffers/offer-hub";
 export const CHASE_HOME_URL = "https://secure.chase.com/web/auth/dashboard";
+export const CAPITAL_ONE_OFFERS_URL = "https://capitaloneoffers.com/";
+export const CAPITAL_ONE_HOME_URL = "https://myaccounts.capitalone.com/accountSummary";
 
 export const ISSUER_SYNC_CONFIG: Record<
   SyncIssuer,
@@ -14,17 +16,19 @@ export const ISSUER_SYNC_CONFIG: Record<
     label: string;
     fullName: string;
     domain: string;
+    allowedDomains: string[];
     offersUrl: string;
     homeUrl: string;
     pointsUrl: string;
     defaultProgram: string;
-    actionSource: "amex-webview" | "chase-webview";
+    actionSource: "amex-webview" | "chase-webview" | "capital-one-webview";
   }
 > = {
   amex: {
     label: "Amex",
     fullName: "American Express",
     domain: "americanexpress.com",
+    allowedDomains: ["americanexpress.com"],
     offersUrl: AMEX_OFFERS_URL,
     homeUrl: AMEX_HOME_URL,
     pointsUrl: AMEX_HOME_URL,
@@ -35,11 +39,23 @@ export const ISSUER_SYNC_CONFIG: Record<
     label: "Chase",
     fullName: "Chase",
     domain: "chase.com",
+    allowedDomains: ["chase.com"],
     offersUrl: CHASE_OFFERS_URL,
     homeUrl: CHASE_HOME_URL,
     pointsUrl: CHASE_HOME_URL,
     defaultProgram: "Chase Ultimate Rewards",
     actionSource: "chase-webview",
+  },
+  "capital-one": {
+    label: "Capital One",
+    fullName: "Capital One",
+    domain: "capitalone.com",
+    allowedDomains: ["capitalone.com", "capitaloneoffers.com"],
+    offersUrl: CAPITAL_ONE_OFFERS_URL,
+    homeUrl: CAPITAL_ONE_HOME_URL,
+    pointsUrl: CAPITAL_ONE_HOME_URL,
+    defaultProgram: "Capital One Venture Rewards",
+    actionSource: "capital-one-webview",
   },
 };
 
@@ -86,6 +102,7 @@ const EXPIRY_RE =
 const SHORT_PROGRAM_LABELS: Record<string, string> = {
   "American Express Membership Rewards": "Amex MR",
   "Chase Ultimate Rewards": "Chase UR",
+  "Capital One Venture Rewards": "Cap One Miles",
   "Hilton Honors": "Hilton",
   "Marriott Bonvoy": "Marriott",
   "Delta SkyMiles": "Delta",
@@ -165,14 +182,15 @@ export function extractRewardCents(details: string): number | null {
   return rewards.length > 0 ? Math.max(...rewards) : null;
 }
 
-/** Classify the current WebView URL for Amex or Chase so the sync dock shows contextual guidance. */
+/** Classify the current WebView URL for Amex, Chase, or Capital One so the sync dock shows contextual guidance. */
 export function classifyIssuerUrl(url: string, issuer: SyncIssuer = "amex"): AmexPageKind {
   try {
     const parsed = new URL(url);
     const host = parsed.hostname.toLowerCase();
     const route = `${parsed.pathname}${parsed.hash}`.toLowerCase();
-    const expectedDomain = ISSUER_SYNC_CONFIG[issuer].domain;
-    if (host !== expectedDomain && !host.endsWith(`.${expectedDomain}`)) return "other";
+    const allowedDomains = ISSUER_SYNC_CONFIG[issuer].allowedDomains;
+    const hostMatches = allowedDomains.some((d) => host === d || host.endsWith(`.${d}`));
+    if (!hostMatches) return "other";
     if (
       route.includes("login") ||
       route.includes("logon") ||
@@ -180,15 +198,17 @@ export function classifyIssuerUrl(url: string, issuer: SyncIssuer = "amex"): Ame
       route.includes("verify") ||
       route.includes("two-step") ||
       route.includes("mfa") ||
-      route.includes("signin")
+      route.includes("signin") ||
+      host.startsWith("verified.")
     ) {
       return "login";
     }
-    if (route.includes("offer")) return "offers";
+    if (host.endsWith("capitaloneoffers.com") || route.includes("offer")) return "offers";
     if (
       route.includes("dashboard") ||
       route.includes("overview") ||
       route.includes("account") ||
+      route.includes("summary") ||
       route.includes("reward") ||
       route.includes("ultimate")
     ) {
@@ -213,7 +233,7 @@ function firstString(obj: Record<string, unknown>, keys: string[]): string {
 }
 
 const DEAL_RE =
-  /(\bspend \$|\bget \$|\bearn |\$\s?\d[\d,.]* (back|off|cash back|statement credit)|\d+(?:\.\d+)?% (cash )?back|\d+x\b|points? per|membership rewards|statement credit|cash back)/i;
+  /(\bspend \$|\bget \$|\bearn |\$\s?\d[\d,.]* (back|off|cash back|statement credit)|\d+(?:\.\d+)?% (cash )?back|\d+(?:\.\d+)?x\s*(?:miles|points|\b)|points? per|membership rewards|statement credit|cash back)/i;
 
 /** Decode HTML entities Amex embeds in JSON titles/descriptions (e.g. `&#174;`, `&amp;`). */
 export function decodeHtmlEntities(input: string): string {
@@ -238,6 +258,122 @@ export function decodeHtmlEntities(input: string): string {
     .trim();
 }
 
+const CHASE_NOISE_LINE_RE =
+  /^(add(ed)?( to card)?|add offer|offer added|view (details|offer|all)|terms( apply| & conditions)?|details|new|exclusive|vip|featured|offer details|shop now|activate|activated|save offer|saved|expiring soon|in-store|online|online only|in-store & online|all|shopping|travel|food & drink|all deals|offer status|not added|ways to shop|brand|sort by|recommended|back|sign out|home|offers|\+|\d+\s+results?|\d+)$/i;
+const CHASE_ADDED_LINE_RE = /^(added( to card)?|offer added|activated|saved)$/i;
+const CHASE_BARE_DEAL_RE =
+  /^(?:up to )?(?:\$\s?[\d,]+(?:\.\d{1,2})?|\d+(?:\.\d+)?%) (?:cash )?back$/i;
+const CHASE_EXPIRY_LINE_RE =
+  /(?:exp(?:ires?|\.)?|ends?|valid (?:through|until)|through)\s*(?:on\s*)?:?\s*(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?|(\d+)\s*d(?:ays?)?\s*left|expires\s+in\s+(\d+)\s+days?|expires\s+(today|tomorrow)/i;
+
+function splitGluedChaseLine(line: string): string[] | null {
+  const tail = /expiring soon$/i.exec(line);
+  const body = tail ? line.slice(0, tail.index) : line;
+  if (!/back$/i.test(body)) return null;
+  for (let i = 1; i < body.length; i++) {
+    const merchant = body.slice(0, i);
+    const deal = body.slice(i);
+    if (/\s$/.test(merchant) || !CHASE_BARE_DEAL_RE.test(deal)) continue;
+    const pct = /(\d+(?:\.\d+)?)%/.exec(deal);
+    if (pct && Number(pct[1]) > 100) continue;
+    if (DEAL_RE.test(merchant) || CHASE_NOISE_LINE_RE.test(merchant)) return null;
+    const cleanedMerchant = /^New[A-Z]/.test(merchant) ? merchant.slice(3) : merchant;
+    return tail ? [cleanedMerchant, deal, "Expiring soon"] : [cleanedMerchant, deal];
+  }
+  return null;
+}
+
+/**
+ * Parses Chase (or Amex) offers directly from rendered `document.body.innerText`
+ * so multi-column mobile grids like Chase's Sapphire Reserve offers hub capture
+ * every visible offer tile even when Chase's custom web components or JSON schema vary.
+ */
+export function parseIssuerOffersFromRawText(
+  rawText: string,
+  today: string,
+): StructuredOfferInput[] {
+  if (!rawText.trim()) return [];
+  const rawLines = rawText
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((l) => l.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+
+  const lines = rawLines.flatMap((line) => splitGluedChaseLine(line) ?? [line]);
+  const found: StructuredOfferInput[] = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (!DEAL_RE.test(line) || CHASE_EXPIRY_LINE_RE.test(line)) continue;
+    // Skip introductory marketing sentences like "Get cash back with these VIP-level offers."
+    if (
+      /these\s+[\w-]+\s+offers|earn\s+statement\s+credit\s+or\s+points\s+on\s+qualifying/i.test(
+        line,
+      )
+    ) {
+      continue;
+    }
+
+    // Merchant is the nearest non-noise, non-deal, non-expiry line above the deal (within 4 lines).
+    let merchant = "";
+    let merchantIdx = -1;
+    let added = false;
+    for (let j = i - 1; j >= Math.max(0, i - 4); j--) {
+      const prev = lines[j]!;
+      if (CHASE_ADDED_LINE_RE.test(prev)) {
+        added = true;
+        continue;
+      }
+      if (DEAL_RE.test(prev) || CHASE_EXPIRY_LINE_RE.test(prev)) break;
+      if (CHASE_NOISE_LINE_RE.test(prev)) continue;
+      if (prev.length <= 90) {
+        merchant = prev;
+        merchantIdx = j;
+        break;
+      }
+    }
+    if (!merchant) continue;
+    // Also check 1 line immediately above the merchant for a top-left tile badge ("Added").
+    if (!added && merchantIdx > 0 && CHASE_ADDED_LINE_RE.test(lines[merchantIdx - 1]!)) {
+      added = true;
+    }
+
+    // Check up to 3 lines below the deal for expiry or trailing Added status,
+    // stopping before the next offer tile begins.
+    let expiresOn: string | null = null;
+    for (let k = i + 1; k < Math.min(lines.length, i + 4); k++) {
+      const next = lines[k]!;
+      if (DEAL_RE.test(next)) break;
+      if (!expiresOn && CHASE_EXPIRY_LINE_RE.test(next)) {
+        expiresOn = normalizeAmexExpiry(next, today);
+        continue;
+      }
+      if (CHASE_ADDED_LINE_RE.test(next)) {
+        // If "Added" sits immediately before "<NextMerchant>\n<NextDeal>", it's the next tile's badge.
+        const afterNext = lines[k + 1] ?? "";
+        const afterAfter = lines[k + 2] ?? "";
+        if (afterNext && !CHASE_NOISE_LINE_RE.test(afterNext) && DEAL_RE.test(afterAfter)) {
+          break;
+        }
+        added = true;
+        continue;
+      }
+      if (!CHASE_NOISE_LINE_RE.test(next)) break;
+    }
+
+    const details = line.slice(0, 300);
+    found.push({
+      merchant: merchant.slice(0, 120),
+      details,
+      valueCents: extractRewardCents(details),
+      expiresOn,
+      added,
+    });
+  }
+
+  return mergeCapturedOffers([], found);
+}
+
 function parseOfferRecord(
   item: unknown,
   today: string,
@@ -245,18 +381,32 @@ function parseOfferRecord(
 ): StructuredOfferInput | null {
   if (!item || typeof item !== "object" || Array.isArray(item)) return null;
   const r = item as Record<string, unknown>;
-  const statusRaw = firstString(r, [
-    "status",
-    "enrollment_status",
-    "enrollmentStatus",
-    "offer_status",
-    "offerStatus",
-  ]).toUpperCase();
+  const merchantObj =
+    r.merchantDetails && typeof r.merchantDetails === "object" && !Array.isArray(r.merchantDetails)
+      ? (r.merchantDetails as Record<string, unknown>)
+      : r.merchant && typeof r.merchant === "object" && !Array.isArray(r.merchant)
+        ? (r.merchant as Record<string, unknown>)
+        : null;
+  const offerObj =
+    r.offerDetails && typeof r.offerDetails === "object" && !Array.isArray(r.offerDetails)
+      ? (r.offerDetails as Record<string, unknown>)
+      : null;
+
+  const statusRaw = (
+    firstString(r, [
+      "status",
+      "enrollment_status",
+      "enrollmentStatus",
+      "offer_status",
+      "offerStatus",
+      "offerStatusName",
+    ]) || (offerObj ? firstString(offerObj, ["status", "offerStatus", "offerStatusName"]) : "")
+  ).toUpperCase();
   if (statusRaw === "EXPIRED" || statusRaw === "REDEEMED" || statusRaw === "REMOVED") {
     return null;
   }
 
-  const merchant = decodeHtmlEntities(
+  const merchantRaw =
     firstString(r, [
       "name",
       "merchant",
@@ -268,11 +418,15 @@ function parseOfferRecord(
       "short_name",
       "shortName",
       "brand",
-    ]),
-  ).slice(0, 120);
+    ]) ||
+    (merchantObj
+      ? firstString(merchantObj, ["merchantName", "merchantDisplayName", "name", "dbaName"])
+      : "") ||
+    (offerObj ? firstString(offerObj, ["merchantName", "offerDisplayName", "title"]) : "");
+  const merchant = decodeHtmlEntities(merchantRaw).slice(0, 120);
   if (!merchant) return null;
 
-  let details = decodeHtmlEntities(
+  const detailsRaw =
     firstString(r, [
       "short_description",
       "shortDescription",
@@ -285,12 +439,32 @@ function parseOfferRecord(
       "subtitle",
       "long_description",
       "longDescription",
-    ]),
-  ).slice(0, 300);
+    ]) ||
+    (offerObj
+      ? firstString(offerObj, [
+          "offerText",
+          "shortDescription",
+          "offerDescription",
+          "description",
+          "rewardText",
+        ])
+      : "");
+  let details = decodeHtmlEntities(detailsRaw).slice(0, 300);
 
   if (!details) {
-    const pct = typeof r.percentBack === "number" ? r.percentBack : null;
-    const cash = typeof r.cashBackAmount === "number" ? r.cashBackAmount : null;
+    const src = offerObj ?? r;
+    const pct =
+      typeof src.percentBack === "number"
+        ? src.percentBack
+        : typeof src.cashBackPercent === "number"
+          ? src.cashBackPercent
+          : null;
+    const cash =
+      typeof src.cashBackAmount === "number"
+        ? src.cashBackAmount
+        : typeof src.offerValue === "number"
+          ? src.offerValue
+          : null;
     if (pct && pct > 0 && pct <= 100) {
       details = `${pct}% cash back`;
     } else if (cash && cash > 0) {
@@ -310,7 +484,10 @@ function parseOfferRecord(
     r.end_date ??
     r.endDate ??
     r.valid_until ??
-    r.validUntil;
+    r.validUntil ??
+    offerObj?.expirationDate ??
+    offerObj?.offerEndDate ??
+    offerObj?.endDate;
   const expiresOn = normalizeAmexExpiry(expiresRaw, today);
 
   const added =
@@ -320,6 +497,7 @@ function parseOfferRecord(
     r.activated === true ||
     r.is_enrolled === true ||
     r.isEnrolled === true ||
+    offerObj?.activated === true ||
     statusRaw === "ENROLLED" ||
     statusRaw === "ADDED" ||
     statusRaw === "SAVED" ||
@@ -414,10 +592,13 @@ export function mergeCapturedOffers(
  */
 export function parseAmexOffersPayload(raw: unknown, today: string): StructuredOfferInput[] {
   const buckets: { list: unknown[]; defaultAdded: boolean }[] = [];
-  const collect = (node: unknown) => {
-    if (!node || typeof node !== "object") return;
+  const collect = (node: unknown, depth = 0) => {
+    if (!node || typeof node !== "object" || depth > 6) return;
     if (Array.isArray(node)) {
       buckets.push({ list: node, defaultAdded: false });
+      for (const el of node.slice(0, 40)) {
+        if (el && typeof el === "object") collect(el, depth + 1);
+      }
       return;
     }
     const obj = node as Record<string, unknown>;
@@ -425,6 +606,12 @@ export function parseAmexOffersPayload(raw: unknown, today: string): StructuredO
       { key: "offers", defaultAdded: false },
       { key: "offerList", defaultAdded: false },
       { key: "merchantOffers", defaultAdded: false },
+      { key: "merchantOfferList", defaultAdded: false },
+      { key: "cardOffers", defaultAdded: false },
+      { key: "customerOffers", defaultAdded: false },
+      { key: "rewardOffers", defaultAdded: false },
+      { key: "featuredOffers", defaultAdded: false },
+      { key: "vipOffers", defaultAdded: false },
       { key: "eligibleOffers", defaultAdded: false },
       { key: "eligible_offers", defaultAdded: false },
       { key: "availableOffers", defaultAdded: false },
@@ -441,13 +628,23 @@ export function parseAmexOffersPayload(raw: unknown, today: string): StructuredO
         buckets.push({ list: obj[key] as unknown[], defaultAdded });
       }
     }
-    for (const nestedKey of ["data", "result", "response", "payload", "body", "customerOffers"]) {
+    for (const nestedKey of [
+      "data",
+      "result",
+      "response",
+      "payload",
+      "body",
+      "customerOffers",
+      "offerCategories",
+      "categories",
+      "offerDetails",
+    ]) {
       if (obj[nestedKey] && typeof obj[nestedKey] === "object") {
-        collect(obj[nestedKey]);
+        collect(obj[nestedKey], depth + 1);
       }
     }
   };
-  collect(raw);
+  collect(raw, 0);
 
   const parsed: StructuredOfferInput[] = [];
   for (const { list, defaultAdded } of buckets) {
@@ -481,6 +678,17 @@ const POINTS_BALANCE_KEYS = [
   "currentPoints",
   "mr_points",
   "ur_points",
+  "available_miles",
+  "availableMiles",
+  "total_miles",
+  "totalMiles",
+  "miles_balance",
+  "milesBalance",
+  "rewards_miles",
+  "rewardsMiles",
+  "reward_miles",
+  "rewardMiles",
+  "ventureMiles",
 ] as const;
 
 const POINTS_OFFER_EXCLUDE_KEYS = [
@@ -504,6 +712,7 @@ function inferPointsProgram(hint: string, issuer: SyncIssuer): string {
   if (/southwest|rapid rewards/.test(h)) return "Southwest Rapid Rewards";
   if (/\bihg\b/.test(h)) return "IHG One Rewards";
   if (/aeroplan/.test(h)) return "Aeroplan";
+  if (/capital one|venture/.test(h)) return "Capital One Venture Rewards";
   if (/ultimate rewards|\bur\b|chase/.test(h)) return "Chase Ultimate Rewards";
   if (/membership rewards|\bmr\b|amex|american express/.test(h)) {
     return "American Express Membership Rewards";
@@ -617,20 +826,35 @@ export function extractPointsBalancesFromText(
             program: "Chase Ultimate Rewards",
           },
         ]
-      : [
-          {
-            re: /Membership Rewards[®™]?\s*(?:Points|Balance)?\s*[:\-\n]\s*([\d,]{3,10})\b/gi,
-            program: "American Express Membership Rewards",
-          },
-          {
-            re: /\b([\d,]{3,10})\s*(?:Membership Rewards[®™]?|MR)\s*(?:Points|pts)\b/gi,
-            program: "American Express Membership Rewards",
-          },
-          {
-            re: /Available\s+Points\s*[:\-\n]\s*([\d,]{3,10})\b/gi,
-            program: "American Express Membership Rewards",
-          },
-        ];
+      : issuer === "capital-one"
+        ? [
+            {
+              re: /(?:Venture\s*(?:Miles|Rewards)?|Rewards\s*Miles|Available\s*Miles)\s*[:\-\n]\s*([\d,]{3,10})\b/gi,
+              program: "Capital One Venture Rewards",
+            },
+            {
+              re: /\b([\d,]{3,10})\s*(?:Venture\s*)?Miles\b/gi,
+              program: "Capital One Venture Rewards",
+            },
+            {
+              re: /Rewards\s+Balance\s*[:\-\n]\s*([\d,]{3,10})\s*(?:miles|pts|points)?\b/gi,
+              program: "Capital One Venture Rewards",
+            },
+          ]
+        : [
+            {
+              re: /Membership Rewards[®™]?\s*(?:Points|Balance)?\s*[:\-\n]\s*([\d,]{3,10})\b/gi,
+              program: "American Express Membership Rewards",
+            },
+            {
+              re: /\b([\d,]{3,10})\s*(?:Membership Rewards[®™]?|MR)\s*(?:Points|pts)\b/gi,
+              program: "American Express Membership Rewards",
+            },
+            {
+              re: /Available\s+Points\s*[:\-\n]\s*([\d,]{3,10})\b/gi,
+              program: "American Express Membership Rewards",
+            },
+          ];
 
   for (const { re, program } of patterns) {
     let m: RegExpExecArray | null;
@@ -668,6 +892,9 @@ function inferIssuerFromUrl(url: string, fallback: SyncIssuer): SyncIssuer {
   try {
     const host = new URL(url).hostname.toLowerCase();
     if (host.endsWith("chase.com")) return "chase";
+    if (host.endsWith("capitalone.com") || host.endsWith("capitaloneoffers.com")) {
+      return "capital-one";
+    }
     if (host.endsWith("americanexpress.com")) return "amex";
   } catch {
     // keep fallback
@@ -722,8 +949,10 @@ export function parseAmexBridgeMessage(
   }
 
   if (kind === "amex_dom") {
-    const offers = parseAmexOffersPayload(r.offers, today);
+    const domOffers = parseAmexOffersPayload(r.offers, today);
     const rawText = typeof r.rawText === "string" ? r.rawText.trim() : "";
+    const textOffers = rawText ? parseIssuerOffersFromRawText(rawText, today) : [];
+    const offers = mergeCapturedOffers(domOffers, textOffers);
     const points = extractPointsBalancesFromText(rawText, activeIssuer);
     if (offers.length === 0 && !rawText && points.length === 0) return null;
     return {
@@ -776,6 +1005,7 @@ export const AMEX_WEBVIEW_BRIDGE_JS = `
       var h = window.location.hostname || "";
       if (/(^|\\.)americanexpress\\.com$/i.test(h)) return "amex";
       if (/(^|\\.)chase\\.com$/i.test(h)) return "chase";
+      if (/(^|\\.)capitalone(offers)?\\.com$/i.test(h)) return "capital-one";
       return "";
     } catch (_) {
       return "";
@@ -865,7 +1095,7 @@ export const AMEX_WEBVIEW_BRIDGE_JS = `
     var tok = extractTokenFromObject(node);
     if (tok) {
       var label = extractCardNameFromAccount(node);
-      if (label && /card|amex|express|chase|sapphire|freedom|ink|platinum|gold|green|blue|business|hilton|marriott|delta|hyatt|united|southwest|aeroplan|everyday|cash/i.test(label)) {
+      if (label && /card|amex|express|chase|capital one|venture|savor|quicksilver|sapphire|freedom|ink|platinum|gold|green|blue|business|hilton|marriott|delta|hyatt|united|southwest|aeroplan|everyday|cash/i.test(label)) {
         accountMap[tok] = label;
       }
     }
@@ -913,7 +1143,7 @@ export const AMEX_WEBVIEW_BRIDGE_JS = `
     if (!clean || clean.length > 160) return false;
     var lines = clean.split(/\\r?\\n/).map(function(l) { return l.trim(); }).filter(Boolean);
     if (lines.length === 0 || lines.length > 3) return false;
-    return /\\b(card|american express|amex|chase|sapphire|freedom|ink|platinum|gold|green|blue|business|hilton|marriott|delta|hyatt|united|southwest|aeroplan|everyday|cash)\\b|[-•·]\\d{4,5}\\b/i.test(clean);
+    return /\\b(card|american express|amex|chase|capital one|venture|savor|quicksilver|sapphire|freedom|ink|platinum|gold|green|blue|business|hilton|marriott|delta|hyatt|united|southwest|aeroplan|everyday|cash)\\b|[-•·]\\d{4,5}\\b/i.test(clean);
   }
 
   function readActiveCardHint(reqToken) {
@@ -959,22 +1189,15 @@ export const AMEX_WEBVIEW_BRIDGE_JS = `
 
   function looksLikeOffersJson(url, data) {
     if (!data || typeof data !== "object") return false;
-    if (/ReadCardAccountOffersList|merchantOffers|offers/i.test(String(url || ""))) {
+    var u = String(url || "");
+    if (/ReadCardAccountOffersList|merchantOffers|card-offers|merchant-offers|offer/i.test(u)) {
       if (Array.isArray(data)) return data.length > 0;
-      if (
-        Array.isArray(data.offers) ||
-        Array.isArray(data.offerList) ||
-        Array.isArray(data.merchantOffers) ||
-        Array.isArray(data.eligibleOffers) ||
-        Array.isArray(data.enrolledOffers) ||
-        Array.isArray(data.availableOffers) ||
-        Array.isArray(data.addedOffers) ||
-        Array.isArray(data.activatedOffers) ||
-        (data.data && (Array.isArray(data.data.offers) || Array.isArray(data.data.merchantOffers))) ||
-        (data.customerOffers && Array.isArray(data.customerOffers.offers))
-      ) {
-        return true;
-      }
+      try {
+        var preview = JSON.stringify(data).slice(0, 6000);
+        if (/(offers|offerList|merchantOffers|customerOffers|cardOffers|eligibleOffers|enrolledOffers|availableOffers|activatedOffers|merchantName|merchantDisplayName|short_description|percentBack|cashBack)/i.test(preview)) {
+          return true;
+        }
+      } catch (_) {}
     }
     var list = Array.isArray(data.offers)
       ? data.offers
@@ -998,9 +1221,9 @@ export const AMEX_WEBVIEW_BRIDGE_JS = `
     if (!data || typeof data !== "object") return false;
     var text = "";
     try {
-      if (/loyalty|reward|point|ultimate|summary|dashboard|overview|account/i.test(String(url || ""))) {
+      if (/loyalty|reward|point|mile|ultimate|summary|dashboard|overview|account/i.test(String(url || ""))) {
         text = JSON.stringify(data);
-        return /(membership_rewards_points|membershipRewardsPoints|ultimateRewardsPoints|available_points|availablePoints|total_points|totalPoints|points_balance|pointsBalance|rewards_balance|rewardsBalance|totalRewardsPoints|point_balance|pointBalance|current_points|currentPoints)/i.test(text);
+        return /(membership_rewards_points|membershipRewardsPoints|ultimateRewardsPoints|available_points|availablePoints|total_points|totalPoints|points_balance|pointsBalance|rewards_balance|rewardsBalance|totalRewardsPoints|point_balance|pointBalance|current_points|currentPoints|available_miles|availableMiles|total_miles|totalMiles|miles_balance|milesBalance|ventureMiles)/i.test(text);
       }
     } catch (_) {}
     return false;
@@ -1045,7 +1268,7 @@ export const AMEX_WEBVIEW_BRIDGE_JS = `
         try {
           if (currentIssuerHost() && res && res.ok) {
             var ct = (res.headers && res.headers.get && res.headers.get("content-type")) || "";
-            if (/json/i.test(ct) || /ReadCardAccountOffersList|offer|account|loyalty|reward|point|ultimate|summary|dashboard/i.test(reqUrl)) {
+            if (/json/i.test(ct) || /ReadCardAccountOffersList|offer|deal|merchant|account|loyalty|reward|point|mile|ultimate|summary|dashboard/i.test(reqUrl)) {
               res.clone().json().then(function(json) {
                 inspectJson(reqUrl, json, reqToken);
               }).catch(function() {});
@@ -1070,7 +1293,7 @@ export const AMEX_WEBVIEW_BRIDGE_JS = `
         try {
           if (!currentIssuerHost()) return;
           var url = this.__perksUrl || this.responseURL || "";
-          if (!/ReadCardAccountOffersList|offer|account|loyalty|reward|point|ultimate|summary|dashboard/i.test(url)) return;
+          if (!/ReadCardAccountOffersList|offer|deal|merchant|account|loyalty|reward|point|mile|ultimate|summary|dashboard/i.test(url)) return;
           var text = typeof this.responseText === "string" ? this.responseText : "";
           if (!text || (text[0] !== "{" && text[0] !== "[")) return;
           var json = JSON.parse(text);
@@ -1086,17 +1309,23 @@ export const AMEX_WEBVIEW_BRIDGE_JS = `
     try {
       var dealRe = /(\\bspend \\$|\\bget \\$|\\bearn |\\$\\s?\\d[\\d,.]* (back|off|cash back|statement credit)|\\d+(\\.\\d+)?% (cash )?back|\\d+x\\b|points? per|membership rewards)/i;
       var expRe = /(?:exp(?:ires?|\\.)?|ends?|valid (?:through|until))\\s*(?:on\\s*)?:?\\s*\\d{1,2}\\/\\d{1,2}(?:\\/\\d{2,4})?|\\d+\\s*d(?:ays?)?\\s*left|expires\\s+(?:today|tomorrow|in\\s+\\d+\\s+days?)/i;
-      var noiseRe = /^(add(ed)? to card|add offer|added|view (details|offer)|terms( apply| & conditions)?|details|new|offer details|shop now|activate|activated|save offer|saved|expiring soon|in-store|online|online only|in-store & online|\\+)$/i;
-      var addedRe = /^(added( to card)?|activated|saved)$/i;
+      var noiseRe = /^(add(ed)?( to card)?|add offer|offer added|view (details|offer)|terms( apply| & conditions)?|details|new|exclusive|vip|featured|offer details|shop now|activate|activated|save offer|saved|expiring soon|in-store|online|online only|in-store & online|\\+)$/i;
+      var addedRe = /^(added( to card)?|offer added|activated|saved)$/i;
 
-      var cards = document.querySelectorAll('[data-testid*="offer"], [class*="offer-row"], [class*="OfferRow"], [class*="offer-tile"], article, li');
+      var cards = document.querySelectorAll('[data-testid*="commerce-tile"], [data-testid*="offer-tile"], [data-testid*="offer-card"], [data-testid*="offer"], [class*="offer-tile"], [class*="offer-card"], [class*="OfferTile"], [class*="OfferCard"], [class*="offer-row"], [class*="OfferRow"], [role="button"], button, a, article, li');
       var seen = {};
       for (var i = 0; i < cards.length && offers.length < 300; i++) {
         var el = cards[i];
         var txt = (el.innerText || "").trim();
-        if (!txt || txt.length > 700 || !dealRe.test(txt)) continue;
+        if (!txt || txt.length > 360 || !dealRe.test(txt)) continue;
         var lines = txt.split(/\\r?\\n/).map(function(l) { return l.trim(); }).filter(Boolean);
-        if (lines.length < 2 || lines.length > 14) continue;
+        if (lines.length < 2 || lines.length > 10) continue;
+        // Skip multi-card wrapper containers that hold more than one deal line.
+        var dealCount = 0;
+        for (var d = 0; d < lines.length; d++) {
+          if (dealRe.test(lines[d]) && !expRe.test(lines[d])) dealCount++;
+        }
+        if (dealCount !== 1) continue;
         var deal = "";
         var exp = "";
         var merchant = "";
@@ -1142,7 +1371,12 @@ export const AMEX_WEBVIEW_BRIDGE_JS = `
   window.__perksOpenAmexCardSwitcher = function() {
     var issuer = currentIssuerHost();
     if (!issuer) return;
-    var fallbackHome = issuer === "chase" ? "${CHASE_HOME_URL}" : "${AMEX_HOME_URL}";
+    var fallbackHome =
+      issuer === "chase"
+        ? "${CHASE_HOME_URL}"
+        : issuer === "capital-one"
+          ? "${CAPITAL_ONE_HOME_URL}"
+          : "${AMEX_HOME_URL}";
     try {
       window.scrollTo({ top: 0, behavior: "smooth" });
       var selectors = [
@@ -1181,6 +1415,21 @@ export const AMEX_WEBVIEW_BRIDGE_JS = `
     post({ kind: "amex_switcher_result", openedInPlace: false, pageUrl: fallbackHome });
   };
   window.__perksOpenCardSwitcher = window.__perksOpenAmexCardSwitcher;
+
+  // On Chase & Capital One offers pages, lazy-loaded tiles appear as you scroll;
+  // gently re-scan after scrolling settles so all visible tiles get merged live.
+  var scrollTimer = null;
+  window.addEventListener("scroll", function() {
+    var issuer = currentIssuerHost();
+    if (issuer !== "chase" && issuer !== "capital-one") return;
+    if (!/offer/i.test(window.location.href)) return;
+    if (scrollTimer) clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(function() {
+      if (typeof window.__perksCaptureAmex === "function") {
+        window.__perksCaptureAmex();
+      }
+    }, 900);
+  }, { passive: true });
 })();
 true;
 `;
