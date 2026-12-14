@@ -1,6 +1,46 @@
 {
   "releases": [
     {
+      "id": "2026-12-14-doc-digest",
+      "date": "2026-12-14",
+      "title": "Doctor of Credit Daily Digest",
+      "summary": "2 new credit card updates from Doctor of Credit, including Staples: No Purchase Fee On $200 Visa Gift Cards (11/15/26 – 1/2/27) and Office Depot/Max Stores: Buy $300 In Visa Giftcards & Get $15 Instant Discount (12/6-12/19).",
+      "sourceLabel": "Doctor of Credit",
+      "sourceUrl": "https://www.doctorofcredit.com/credit-cards/",
+      "items": [
+        {
+          "id": "2026-12-14-doc-credit-cards-staples-no-purchase-fee-",
+          "cardKey": null,
+          "cardName": "Credit Cards",
+          "changeType": "note",
+          "headline": "Staples: No Purchase Fee On $200 Visa Gift Cards (11/15/26 – 1/2/27)",
+          "detail": "Deal is back and apparently valid through early January (Jan 2)? Hat tip to reader Mk Update 10/25/26: Deal has been extended until 10/31.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/staples-no-purchase-fee-on-200-visa-gift-cards-10-31-11-6-limit-5"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-14-doc-credit-cards-office-depot-max-stores-",
+          "cardKey": null,
+          "cardName": "Credit Cards",
+          "changeType": "note",
+          "headline": "Office Depot/Max Stores: Buy $300 In Visa Giftcards & Get $15 Instant Discount (12/6-12/19)",
+          "detail": "Looks like this got extended on 12/6 and is good through 12/19. Check with local store to confirm.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/office-depot-max-stores-buy-300-in-visa-giftcards-get-15-instant-discount-12-19-12-25"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "2026-12-13-doc-digest",
       "date": "2026-12-13",
       "title": "Doctor of Credit Daily Digest",
