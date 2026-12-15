@@ -1,6 +1,106 @@
 {
   "releases": [
     {
+      "id": "2026-12-15-doc-digest",
+      "date": "2026-12-15",
+      "title": "Doctor of Credit Daily Digest",
+      "summary": "6 new credit card updates from Doctor of Credit, including Amazon: Triple-Stack Deals on Select Baby Items ($15 + $20 + 40%) and Amazon Prime: $100 Physical Visa Card For $100.",
+      "sourceLabel": "Doctor of Credit",
+      "sourceUrl": "https://www.doctorofcredit.com/credit-cards/",
+      "items": [
+        {
+          "id": "2026-12-15-doc-credit-cards-amazon-triple-stack-deal",
+          "cardKey": null,
+          "cardName": "Credit Cards",
+          "changeType": "note",
+          "headline": "Amazon: Triple-Stack Deals on Select Baby Items ($15 + $20 + 40%)",
+          "detail": "The Offer Amazon has three promotions ongoing currently on baby care items, and there are many items which qualify for two or three of these promotions (our affiliate links are contained below): 40% off Subscribe&Save...",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/amazon-triple-stack-deals-on-select-baby-items-15-20-40"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-15-doc-credit-cards-amazon-prime-100-physica",
+          "cardKey": null,
+          "cardName": "Credit Cards",
+          "changeType": "note",
+          "headline": "Amazon Prime: $100 Physical Visa Card For $100",
+          "detail": "The Offer Direct link to offer (our affiliate link) Amazon is selling a $100 physical Visa card for $100 ($5.95 purchase fee is waived) Our Verdict Good deal if you have a category bonus for Amazon. Looks like limit o...",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/amazon-prime-100-physical-visa-card-for-100"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-15-doc-chase-hyatt-rumor-chase-sends-out-su",
+          "cardKey": "chase-hyatt",
+          "cardName": "World of Hyatt",
+          "changeType": "fee",
+          "headline": "[Rumor] Chase Sends Out Survey Regarding Premium Hyatt Card",
+          "detail": "US Card Forum user IvesC4 has reportedly received a survey regarding a premium Hyatt credit card. Some information found in the survey: $650 annual fee Card earning rates: 10X on hotel stays 10X on Peloton equipment p...",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/rumor-chase-sends-out-survey-regarding-premium-hyatt-card"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-15-doc-southwest-update-should-i-apply-fo",
+          "cardKey": null,
+          "cardName": "Southwest",
+          "changeType": "note",
+          "headline": "(Update) Should I Apply For The Southwest Credit Card Now? [Last Day To Apply]",
+          "detail": "Today is the last day to apply to get the points to count for the companion pass. 80k-90k point bonus also ends today.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/should-i-apply-for-the-southwest-credit-card-now"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-15-doc-american-express-american-express-busines",
+          "cardKey": null,
+          "cardName": "American Express",
+          "changeType": "note",
+          "headline": "American Express Business Gold: 200,000 Points Offer",
+          "detail": "More people seeing the 200,000 point offer now. Update 7/14/26: The 200k offer is now the standard offer on the AmEx website and google search, etc.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/ymmv-american-express-business-gold-200000-points-offer-via-referral-links"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-15-doc-credit-cards-best-high-yield-savings-",
+          "cardKey": null,
+          "cardName": "Credit Cards",
+          "changeType": "note",
+          "headline": "Best High Yield Savings Accounts – up to 5.00% APY",
+          "detail": "Here’s a list of the best high interest savings accounts. Get up to 4.55% APY with a basic savings account.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/high-interest-savings-to-get"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "2026-12-14-doc-digest",
       "date": "2026-12-14",
       "title": "Doctor of Credit Daily Digest",
