@@ -4,10 +4,130 @@
       "id": "2026-12-16-doc-digest",
       "date": "2026-12-16",
       "title": "Doctor of Credit Daily Digest",
-      "summary": "7 new credit card updates from Doctor of Credit, including [Extended 1/15/27] OnePay: $1 Cashback Per Gallon Of Gas Every Wednesday (50 Gallons, Two Redemptions Per Day) and [Targeted] IHG: Purchase 120,000 Points & Get Diamond Status.",
+      "summary": "8 new credit card updates from Doctor of Credit, including Costco.com: $100 inKind Giftcard For $64.99 (Limit 5; Valid 12/16-12/25) and Google Play App: Save on Giftcards For Home Depot, Lowe’s, Uber, DoorDash, Disney, Grubhub & More.",
       "sourceLabel": "Doctor of Credit",
       "sourceUrl": "https://www.doctorofcredit.com/credit-cards/",
       "items": [
+        {
+          "id": "2026-12-16-doc-costco-citi-costco-com-100-inkind-gi",
+          "cardKey": "costco-citi",
+          "cardName": "Costco Anywhere Visa (Citi)",
+          "changeType": "note",
+          "headline": "Costco.com: $100 inKind Giftcard For $64.99 (Limit 5; Valid 12/16-12/25)",
+          "detail": "Valid again through 12/25/26. Update 12/2/26: Deal is back at $64.99 with a limit of 5.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/costco-100-inkind-giftcard-for-69-99"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-16-doc-credit-cards-google-play-app-save-on-",
+          "cardKey": null,
+          "cardName": "Credit Cards",
+          "changeType": "note",
+          "headline": "Google Play App: Save on Giftcards For Home Depot, Lowe’s, Uber, DoorDash, Disney, Grubhub & More",
+          "detail": "Deals are back for 12/15 – 12/18 with 15% off Lowe’s, Grubhub, DoorDash, Ulta, Petco, Uber, Gamestop, Kohl’s, Chevron/Texaco, and more. Also: 10% off Home Depot and Disney.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/google-play-app-save-on-giftcards-for-starbucks-instacart-home-depot-lowes-uber-lyft-doordash-st-tarbucks-uber-chipotle-more"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-16-doc-credit-cards-update-x-money-review-6-",
+          "cardKey": null,
+          "cardName": "Credit Cards",
+          "changeType": "note",
+          "headline": "(Update) X Money Review – 6% APY/$300 Bonus & 3% Back On Debit Card Purchases",
+          "detail": "X Money has added a $4,000 monthly spending cap for earning cashback at grocery stores and drugstores (combined). Most other purchases remain uncapped at 3%, though there are exclusions for utilities, wholesale clubs...",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/x-money-review-6-apy-300-bonus-3-back-on-debit-card-purchases"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-16-doc-credit-cards-best-current-credit-card",
+          "cardKey": null,
+          "cardName": "Credit Cards",
+          "changeType": "note",
+          "headline": "Best Current Credit Card Sign Up Bonuses & Offers For December, 2026",
+          "detail": "A list of the best current credit card sign up bonuses & offers for December, 2026. We update this page on a daily basis with any new deals and include all bonuses (we don’t use any credit card affiliate links so we c...",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/best-current-credit-card-sign-bonuses"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-16-doc-credit-cards-samsung-wallet-get-20-af",
+          "cardKey": null,
+          "cardName": "Credit Cards",
+          "changeType": "note",
+          "headline": "Samsung Wallet: Get $20 After Two Tap-To-Pay Purchases",
+          "detail": "The Offer Check your Samsung Wallet for the following offer: Get $20 in Samsung Cash after making two tap-to-pay purchases (no minimum mentioned). Offer expires 12/31/2026.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/samsung-wallet-get-20-after-two-tap-to-pay-purchases"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-16-doc-bilt-mastercard-repost-citi-strata-elite",
+          "cardKey": "bilt-mastercard",
+          "cardName": "Bilt Mastercard",
+          "changeType": "note",
+          "headline": "(Repost) Citi Strata Elite Signup Bonus: 75,000 Points + $300 Rakuten Cashback + Triple Dip Opportunity",
+          "detail": "The Offer Citi Strata Elite link for reference (be sure to go through Rakuten)| Rakuten Link Signup for the Citi Strata Elite card and get 75,000 ThankYou points after spending $6,000 within 3 months. Go through Rakut...",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/citi-strata-elite-signup-bonus-75000-points-300-rakuten-cashback-triple-dip-opportunity"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-16-doc-citi-double-cash-rakuten-adds-more-citi-c",
+          "cardKey": "citi-double-cash",
+          "cardName": "Citi Double Cash",
+          "changeType": "benefit_added",
+          "headline": "Rakuten Adds More Citi Cards To Portal (Up To $300)",
+          "detail": "Matching or beating all time highs: $300 on Strata Elite, $225 on Double Cash, Strata Premier, and Strata. See also our dedicated post, Citi Strata Elite Signup Bonus: 75,000 Points + $300 Rakuten Cashback + Triple Di...",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/rakuten-adds-more-citi-cards-to-portal"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-16-doc-credit-cards-coinbase-brokerage-3-tra",
+          "cardKey": null,
+          "cardName": "Credit Cards",
+          "changeType": "note",
+          "headline": "Coinbase Brokerage: 3% Transfer Match On Up To $100,000 (5% With Preferred Membership)",
+          "detail": "Coinbase Transfer Bonus Direct Link to offer Coinbase is offering a 3% funding bonus for Basic members and a 5% funding bonus for Preferred and Premium members. Offer valid through January 4, 2027.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/coinbase-brokerage-3-transfer-match-on-up-to-100000-5-with-preferred-membership"
+            }
+          ]
+        },
         {
           "id": "2026-12-16-doc-credit-cards-extended-1-15-27-onepay-",
           "cardKey": null,
