@@ -56,7 +56,7 @@ import { OverviewScreen } from "./src/screens/OverviewScreen";
 import { PeopleScreen } from "./src/screens/PeopleScreen";
 import { PointsScreen } from "./src/screens/PointsScreen";
 import { SettingsModal } from "./src/screens/SettingsModal";
-import { YearEndModal } from "./src/screens/YearEndModal";
+import { YearEndModal, type YearEndTab } from "./src/screens/YearEndModal";
 import type {
   CardsSubTabKey,
   MobileActionPayload,
@@ -138,6 +138,7 @@ function PerksShell() {
   const [catchUpCardId, setCatchUpCardId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [yearEndOpen, setYearEndOpen] = useState(false);
+  const [yearEndTab, setYearEndTab] = useState<YearEndTab>("expiring");
   const [newsOpen, setNewsOpen] = useState(false);
 
   const tokenRef = useRef<string | null>(null);
@@ -220,7 +221,8 @@ function PerksShell() {
     setSettingsOpen(false);
   }, []);
 
-  const handleOpenYearEnd = useCallback(() => {
+  const handleOpenYearEnd = useCallback((initialTab: YearEndTab = "expiring") => {
+    setYearEndTab(initialTab);
     setYearEndOpen(true);
   }, []);
 
@@ -869,6 +871,7 @@ function PerksShell() {
         {yearEndOpen ? (
           <YearEndModal
             visible
+            initialTab={yearEndTab}
             data={bootstrap}
             busyKey={busyKey}
             onClose={handleCloseYearEnd}

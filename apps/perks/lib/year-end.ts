@@ -1,4 +1,5 @@
-import type { BenefitStatus } from "./summary";
+import { CADENCE_LABEL, daysBetween, periodsPerYear } from "./periods";
+import { buildStatuses, type BenefitRow, type BenefitStatus, type CardRow } from "./summary";
 
 /**
  * The year-end checklist: what resets on December 31 and what to do about it.
@@ -297,4 +298,207 @@ export function applyTips(
       (!t.until || today <= t.until) &&
       !held.some((c) => t.match.test(c.name) || (c.templateKey && t.match.test(c.templateKey))),
   );
+}
+
+export type Jan1ResetCadence = "annual" | "semiannual" | "quarterly" | "monthly";
+
+const JAN1_CADENCE_ORDER: Record<Jan1ResetCadence, number> = {
+  annual: 0,
+  semiannual: 1,
+  quarterly: 2,
+  monthly: 3,
+};
+
+function isJan1ResetCadence(cadence: string): cadence is Jan1ResetCadence {
+  return (
+    cadence === "annual" ||
+    cadence === "semiannual" ||
+    cadence === "quarterly" ||
+    cadence === "monthly"
+  );
+}
+
+export type Jan1PreviewCredit = {
+  benefitId: string;
+  cardId: string;
+  cardName: string;
+  templateKey: string | null;
+  issuer: string;
+  benefitName: string;
+  cadence: Jan1ResetCadence;
+  cadenceLabel: string;
+  periodLabel: string;
+  amountCents: number;
+  enrollRequired: boolean;
+  enrolled: boolean;
+  notes: string;
+};
+
+export type Jan1RetiringCredit = {
+  benefitId: string;
+  cardId: string;
+  cardName: string;
+  templateKey: string | null;
+  issuer: string;
+  benefitName: string;
+  amountCents: number;
+  endsOn: string;
+};
+
+export type Jan1AnniversaryCredit = {
+  benefitId: string;
+  cardId: string;
+  cardName: string;
+  templateKey: string | null;
+  issuer: string;
+  benefitName: string;
+  amountCents: number;
+  renewsOn: string | null;
+};
+
+export type Jan1ResetPreview = {
+  nextYear: string;
+  resetDate: string;
+  daysUntilReset: number;
+  totalUnlockingCents: number;
+  fullYearCents: number;
+  byCadence: Record<Jan1ResetCadence, { count: number; cents: number }>;
+  credits: Jan1PreviewCredit[];
+  retiring: Jan1RetiringCredit[];
+  anniversaryNotResetting: Jan1AnniversaryCredit[];
+  upcomingNotes: {
+    cardId: string;
+    cardName: string;
+    templateKey: string | null;
+    issuer: string;
+    notes: YearEndNote[];
+  }[];
+};
+
+/**
+ * Simulates the upcoming January 1 reset against the user's open cards and
+ * tracked benefits so they can preview fresh calendar-year credits, retiring
+ * benefits, and next-year rule/cap changes in advance.
+ */
+export function buildJan1Preview(
+  cards: CardRow[],
+  benefits: BenefitRow[],
+  today: string,
+): Jan1ResetPreview {
+  const nextYearNum = Number(today.slice(0, 4)) + 1;
+  const nextYear = String(nextYearNum);
+  const resetDate = `${nextYear}-01-01`;
+  const daysUntilReset = daysBetween(today, resetDate);
+  const openCards = cards.filter((c) => !c.closed);
+  const openCardById = new Map(openCards.map((c) => [c.id, c]));
+
+  const jan1Statuses = buildStatuses(openCards, benefits, [], resetDate);
+
+  const byCadence: Record<Jan1ResetCadence, { count: number; cents: number }> = {
+    annual: { count: 0, cents: 0 },
+    semiannual: { count: 0, cents: 0 },
+    quarterly: { count: 0, cents: 0 },
+    monthly: { count: 0, cents: 0 },
+  };
+
+  const credits: Jan1PreviewCredit[] = [];
+  let totalUnlockingCents = 0;
+  let fullYearCents = 0;
+
+  for (const s of jan1Statuses) {
+    if (!s.benefit.tracked || !s.period) continue;
+    if (!isJan1ResetCadence(s.cadence) || s.period.start !== resetDate) continue;
+
+    byCadence[s.cadence].count += 1;
+    byCadence[s.cadence].cents += s.benefit.amountCents;
+    totalUnlockingCents += s.benefit.amountCents;
+    fullYearCents += Math.round(s.benefit.amountCents * periodsPerYear(s.cadence));
+
+    credits.push({
+      benefitId: s.benefit.id,
+      cardId: s.card.id,
+      cardName: s.card.name,
+      templateKey: s.card.templateKey ?? null,
+      issuer: s.card.issuer ?? "",
+      benefitName: s.benefit.name,
+      cadence: s.cadence,
+      cadenceLabel: CADENCE_LABEL[s.cadence],
+      periodLabel: s.period.label,
+      amountCents: s.benefit.amountCents,
+      enrollRequired: s.benefit.enrollRequired,
+      enrolled: s.benefit.enrolled,
+      notes: s.benefit.notes,
+    });
+  }
+
+  credits.sort(
+    (a, b) =>
+      JAN1_CADENCE_ORDER[a.cadence] - JAN1_CADENCE_ORDER[b.cadence] ||
+      b.amountCents - a.amountCents ||
+      a.cardName.localeCompare(b.cardName) ||
+      a.benefitName.localeCompare(b.benefitName),
+  );
+
+  // Tracked benefits ending between today and Dec 31 that will NOT return on Jan 1.
+  const retiring: Jan1RetiringCredit[] = benefits
+    .filter((b) => {
+      const card = openCardById.get(b.cardId);
+      return Boolean(card && b.tracked && b.endsOn && b.endsOn >= today && b.endsOn < resetDate);
+    })
+    .map((b) => {
+      const card = openCardById.get(b.cardId)!;
+      return {
+        benefitId: b.id,
+        cardId: card.id,
+        cardName: card.name,
+        templateKey: card.templateKey ?? null,
+        issuer: card.issuer ?? "",
+        benefitName: b.name,
+        amountCents: b.amountCents,
+        endsOn: b.endsOn!,
+      };
+    })
+    .sort((a, b) => b.amountCents - a.amountCents || a.cardName.localeCompare(b.cardName));
+
+  // Tracked anniversary-year credits that remain on cardmember year rather than resetting Jan 1.
+  const anniversaryNotResetting: Jan1AnniversaryCredit[] = jan1Statuses
+    .filter((s) => s.benefit.tracked && s.cadence === "anniversary" && s.period)
+    .map((s) => ({
+      benefitId: s.benefit.id,
+      cardId: s.card.id,
+      cardName: s.card.name,
+      templateKey: s.card.templateKey ?? null,
+      issuer: s.card.issuer ?? "",
+      benefitName: s.benefit.name,
+      amountCents: s.benefit.amountCents,
+      renewsOn: s.period?.end ?? null,
+    }))
+    .sort((a, b) => b.amountCents - a.amountCents || a.cardName.localeCompare(b.cardName));
+
+  // Changes & cap resets relevant on/after Jan 1 of nextYear.
+  const upcomingNotes = openCards
+    .map((c) => ({
+      cardId: c.id,
+      cardName: c.name,
+      templateKey: c.templateKey ?? null,
+      issuer: c.issuer ?? "",
+      notes: notesFor(c.templateKey, resetDate).filter(
+        (n) => n.kind === "change" || n.kind === "cap" || n.kind === "goal",
+      ),
+    }))
+    .filter((entry) => entry.notes.length > 0)
+    .sort((a, b) => a.cardName.localeCompare(b.cardName));
+
+  return {
+    nextYear,
+    resetDate,
+    daysUntilReset,
+    totalUnlockingCents,
+    fullYearCents,
+    byCadence,
+    credits,
+    retiring,
+    anniversaryNotResetting,
+    upcomingNotes,
+  };
 }

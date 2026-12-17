@@ -107,7 +107,7 @@ export const OverviewScreen = React.memo(function OverviewScreen({
   onOpenCard: (cardId: string) => void;
   onOpenCatchUp: () => void;
   onOpenSettings: () => void;
-  onOpenYearEnd: () => void;
+  onOpenYearEnd: (initialTab?: "expiring" | "jan1") => void;
   onOpenNews: () => void;
   onOpenReferrals: (templateKey?: string) => void;
   onOpenWhichCard: () => void;
@@ -149,9 +149,22 @@ export const OverviewScreen = React.memo(function OverviewScreen({
             ? `${formatCents(data.yearEnd.expiringCents)} resets Jan 1 · ${data.yearEnd.daysLeft}d left`
             : `${data.yearEnd.daysLeft}d until Dec 31`
         }
-        onPress={onOpenYearEnd}
+        onPress={() => onOpenYearEnd("expiring")}
       />,
     );
+    if (data.yearEnd.jan1Preview.credits.length > 0) {
+      const jan1 = data.yearEnd.jan1Preview;
+      alertRows.push(
+        <AlertBannerRow
+          key="jan1-preview"
+          icon="sparkles"
+          iconBg={colors.greenFill}
+          title={`Preview Jan 1, ${jan1.nextYear} reset`}
+          subtitle={`${formatCents(jan1.totalUnlockingCents)} unlocking · ${jan1.credits.length} credit${jan1.credits.length === 1 ? "" : "s"} in ${jan1.daysUntilReset}d`}
+          onPress={() => onOpenYearEnd("jan1")}
+        />,
+      );
+    }
   }
   for (const u of data.overview.catalogUpdateCards) {
     alertRows.push(

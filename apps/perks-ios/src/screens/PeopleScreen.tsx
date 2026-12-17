@@ -150,14 +150,31 @@ const PersonCardItem = React.memo(function PersonCardItem({
 });
 
 const SharedOfferItem = React.memo(function SharedOfferItem({
+  firstName,
   group,
   today,
 }: {
+  firstName: string;
   group: MobilePersonOfferGroup;
   today: string;
 }) {
   const styles = useThemedStyles(makeStyles);
   const due = dueLabel(group.daysLeft);
+
+  const handleAsk = () => {
+    tapHaptic();
+    const cardNames = group.cards.map((c) => c.cardName).filter(Boolean);
+    const cardPart = cardNames.length > 0 ? ` on your ${cardNames.slice(0, 2).join(" / ")}` : "";
+    const expPart = group.expiresOn ? `, exp ${formatDate(group.expiresOn, today)}` : "";
+    const details = group.details
+      ? ` (${group.details}${expPart})`
+      : expPart
+        ? ` (${expPart.slice(2)})`
+        : "";
+    void Share.share({
+      message: `Hey ${firstName}! Saw on Perks you have the ${group.merchant} offer${details}${cardPart} — any chance I could use it?`,
+    });
+  };
 
   return (
     <View style={styles.offerRow}>
@@ -202,6 +219,16 @@ const SharedOfferItem = React.memo(function SharedOfferItem({
           ))}
         </View>
       ) : null}
+
+      <View style={styles.offerAskRow}>
+        <Button
+          label={`Ask ${firstName}`}
+          size="sm"
+          icon="square.and.arrow.up"
+          variant="secondary"
+          onPress={handleAsk}
+        />
+      </View>
     </View>
   );
 });
@@ -498,7 +525,11 @@ export const PeopleScreen = React.memo(function PeopleScreen({
                   <SectionCard style={styles.divideCard}>
                     {person.offers.groups.map((g, idx) => (
                       <View key={g.key} style={idx > 0 ? styles.rowDivider : undefined}>
-                        <SharedOfferItem group={g} today={data.today} />
+                        <SharedOfferItem
+                          firstName={person.firstName}
+                          group={g}
+                          today={data.today}
+                        />
                       </View>
                     ))}
                   </SectionCard>
@@ -974,5 +1005,9 @@ const makeStyles = (COLORS: ThemeColors) =>
     offerCardName: {
       fontSize: 12,
       color: COLORS.muted,
+    },
+    offerAskRow: {
+      flexDirection: "row",
+      marginTop: 6,
     },
   });

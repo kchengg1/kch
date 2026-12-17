@@ -5,6 +5,7 @@ import {
   APPLY_LATER,
   APPLY_NOW,
   applyTips,
+  buildJan1Preview,
   endsForGood,
   expiringAtYearEnd,
   inYearEndWindow,
@@ -100,5 +101,42 @@ describe("year-end checklist", () => {
     expect(applyTips(APPLY_LATER, [], today).map((t) => t.name)).toEqual([
       "Chase Sapphire Reserve",
     ]);
+  });
+
+  it("previews Jan 1 calendar resets, excludes retiring and anniversary credits, and lists 2027 notes", () => {
+    const monthly = benefit({ name: "Uber Cash", cadence: "monthly", amountCents: 1500 });
+    const preview = buildJan1Preview(
+      [card],
+      [airline, hotel, resy, monthly, travel, oneOff, ignored, used],
+      "2026-12-16",
+    );
+
+    expect(preview.nextYear).toBe("2027");
+    expect(preview.resetDate).toBe("2027-01-01");
+    expect(preview.daysUntilReset).toBe(16);
+
+    // Annual: CLEAR ($209) + Airline ($200); Semiannual: Hotel ($300); Quarterly: Resy ($100); Monthly: Uber Cash ($15)
+    // Excludes: Travel (anniversary), 2026 hotel (ends 2026-12-31), Peloton (untracked)
+    expect(preview.credits.map((c) => c.benefitName)).toEqual([
+      "CLEAR",
+      "Airline",
+      "Hotel",
+      "Resy",
+      "Uber Cash",
+    ]);
+    expect(preview.totalUnlockingCents).toBe(20900 + 20000 + 30000 + 10000 + 1500);
+    expect(preview.fullYearCents).toBe(20900 + 20000 + 30000 * 2 + 10000 * 4 + 1500 * 12);
+    expect(preview.byCadence).toEqual({
+      annual: { count: 2, cents: 40900 },
+      semiannual: { count: 1, cents: 30000 },
+      quarterly: { count: 1, cents: 10000 },
+      monthly: { count: 1, cents: 1500 },
+    });
+
+    expect(preview.retiring.map((r) => r.benefitName)).toEqual(["2026 hotel"]);
+    expect(preview.anniversaryNotResetting.map((a) => a.benefitName)).toEqual(["Travel"]);
+    expect(preview.upcomingNotes[0]?.notes.some((n) => n.text.includes("2-night minimum"))).toBe(
+      true,
+    );
   });
 });

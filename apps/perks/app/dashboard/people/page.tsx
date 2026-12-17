@@ -6,6 +6,7 @@ import { CardIcon } from "@/components/card-icon";
 import { dueLabel } from "@/components/credit-row";
 import { InviteFriendSection } from "@/components/invite-friend-card";
 import { Meter } from "@/components/meter";
+import { OfferShareButton } from "@/components/offer-share-button";
 import {
   creditBreakdown,
   groupStandings,
@@ -291,24 +292,31 @@ export default async function PeoplePage({
                                   </span>
                                 )}
                               </p>
-                              <div className="mt-2 flex flex-wrap gap-1.5">
-                                {g.items.map((o) => {
-                                  const card = o.cardId ? cardById.get(o.cardId) : undefined;
-                                  return (
-                                    <span
-                                      key={o.id}
-                                      className="inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-xs text-muted-foreground"
-                                    >
-                                      <CardIcon
-                                        templateKey={card?.templateKey}
-                                        issuer={card?.issuer}
-                                        className="h-3 w-[19px]"
-                                      />
-                                      {card?.name ?? "Any card"}
-                                      {o.status === "added" && <span>· added</span>}
-                                    </span>
-                                  );
-                                })}
+                              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap gap-1.5">
+                                  {g.items.map((o) => {
+                                    const card = o.cardId ? cardById.get(o.cardId) : undefined;
+                                    return (
+                                      <span
+                                        key={o.id}
+                                        className="inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-xs text-muted-foreground"
+                                      >
+                                        <CardIcon
+                                          templateKey={card?.templateKey}
+                                          issuer={card?.issuer}
+                                          className="h-3 w-[19px]"
+                                        />
+                                        {card?.name ?? "Any card"}
+                                        {o.status === "added" && <span>· added</span>}
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                                <OfferShareButton
+                                  label={`Ask ${person.firstName}`}
+                                  variant="outline"
+                                  message={`Hey ${person.firstName}! Saw on Perks you have the ${g.merchant} offer${g.details ? ` (${g.details}${g.expiresOn ? `, exp ${formatDate(g.expiresOn, today)}` : ""})` : ""} — any chance I could use it?`}
+                                />
                               </div>
                             </li>
                           );

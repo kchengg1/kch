@@ -46,7 +46,7 @@ import {
   featuredFeeCount,
   summarizeCards,
 } from "@/lib/summary";
-import { expiringAtYearEnd, inYearEndWindow } from "@/lib/year-end";
+import { buildJan1Preview, expiringAtYearEnd, inYearEndWindow } from "@/lib/year-end";
 import { shareableCards } from "@/lib/referrals";
 
 /** Credits ending within this window sit in the main list; the rest are tucked below. */
@@ -104,6 +104,7 @@ export default async function DashboardPage() {
   const statuses = buildStatuses(cards, benefits, usage, today);
   const todo = actionable(statuses);
   const yearEnd = inYearEndWindow(today) ? expiringAtYearEnd(statuses, today) : null;
+  const jan1Preview = inYearEndWindow(today) ? buildJan1Preview(cards, benefits, today) : null;
   const soon = todo.filter((s) => (s.daysLeft ?? 0) <= SOON_DAYS);
   const later = todo.filter((s) => (s.daysLeft ?? 0) > SOON_DAYS);
   const thisMonth = todo.filter((s) => s.deadline && s.deadline.slice(0, 7) === today.slice(0, 7));
@@ -393,6 +394,25 @@ export default async function DashboardPage() {
                 </span>
               </span>
               <ArrowRight aria-hidden className="h-4 w-4 shrink-0 text-primary" />
+            </Link>
+          )}
+
+          {jan1Preview && jan1Preview.credits.length > 0 && (
+            <Link
+              href="/dashboard/year-end?tab=jan1"
+              className="flex items-center justify-between gap-3 rounded-[var(--radius)] border border-success/30 bg-success/8 px-4 py-3 transition-colors hover:bg-success/12"
+            >
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold">
+                  Preview Jan 1, {jan1Preview.nextYear} reset
+                </span>
+                <span className="block text-xs text-muted-foreground">
+                  {formatCents(jan1Preview.totalUnlockingCents)} unlocking across{" "}
+                  {jan1Preview.credits.length} credit{jan1Preview.credits.length === 1 ? "" : "s"}{" "}
+                  in {jan1Preview.daysUntilReset}d
+                </span>
+              </span>
+              <ArrowRight aria-hidden className="h-4 w-4 shrink-0 text-success" />
             </Link>
           )}
 
