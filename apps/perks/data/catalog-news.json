@@ -1,6 +1,61 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-doc-digest",
+      "date": "2026-12-17",
+      "title": "Doctor of Credit Daily Digest",
+      "summary": "3 new credit card updates from Doctor of Credit, including DoorDash DashPass Members: 20% Off Starbucks, Petsmart, Google, Ulta & More Giftcards and Uber Planning On Launching New Credit Card.",
+      "sourceLabel": "Doctor of Credit",
+      "sourceUrl": "https://www.doctorofcredit.com/credit-cards/",
+      "items": [
+        {
+          "id": "2026-12-17-doc-chase-freedom-flex-doordash-dashpass-member",
+          "cardKey": "chase-freedom-flex",
+          "cardName": "Chase Freedom Flex",
+          "changeType": "note",
+          "headline": "DoorDash DashPass Members: 20% Off Starbucks, Petsmart, Google, Ulta & More Giftcards",
+          "detail": "Dashpass members get 20% off Starbucks, PetSmart, Bath & Body Works, Fanatics, Google Play, ROBLOX (Robux), Total Wine & More, Ulta Beauty, Wayfair, Xbox. Valid 12/14 – 12/20.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/doordash-save-15-off-many-egiftcard-brands-starbucks-zift-amazon-lowes-doordash-walgreens-outback-and-many-more"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-17-doc-capital-one-uber-planning-on-launchi",
+          "cardKey": null,
+          "cardName": "Capital One",
+          "changeType": "note",
+          "headline": "Uber Planning On Launching New Credit Card",
+          "detail": "According to documents seen by WSJ Uber is in talks with banks to launch a new Uber credit card. Previously Uber partnered with Barclays for the Barclaycard Uber Credit Card, this card was launched in 2017 and discont...",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/uber-planning-on-launching-new-credit-card"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-17-doc-capital-one-venture-x-capital-one-offers-10-21",
+          "cardKey": "capital-one-venture-x",
+          "cardName": "Capital One Venture X",
+          "changeType": "note",
+          "headline": "Capital One Offers: 10%-21% Back at Popular Stores (CVS, Walgreens, McDonald’s, 7-Eleven & More)",
+          "detail": "Offers are back and available for activation: 10% Walgreen’s in-store, 21% CVS in-store, 10% 7-Eleven and McDonald’s in-store. Also: $50 off $200 at Nordstrom in-store.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/capital-one-offers-18-back-at-cvs-10-back-at-walgreens"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "2026-12-16-doc-digest",
       "date": "2026-12-16",
       "title": "Doctor of Credit Daily Digest",
