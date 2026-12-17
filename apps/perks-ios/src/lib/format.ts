@@ -1,10 +1,4 @@
-import type {
-  Cadence,
-  MobileOfferGroup,
-  OfferCategory,
-  OfferSortKey,
-  RedemptionCheck,
-} from "../types";
+import type { Cadence, OfferCategory, OfferSortKey, RedemptionCheck } from "../types";
 
 export const OFFER_CATEGORIES: { id: OfferCategory; label: string }[] = [
   { id: "travel", label: "Travel" },
@@ -142,10 +136,15 @@ export function checkRedemptionClient(input: {
 }
 
 /** Sort offer groups by best return %, biggest dollar reward, soonest expiry, or category. */
-export function sortOfferGroups(
-  groups: MobileOfferGroup[],
-  sortBy: OfferSortKey,
-): MobileOfferGroup[] {
+export function sortOfferGroups<
+  T extends {
+    category: OfferCategory;
+    rate: number | null;
+    maxCents: number | null;
+    valueCents?: number | null;
+    expiresOn: string | null;
+  },
+>(groups: T[], sortBy: OfferSortKey): T[] {
   const copy = [...groups];
   copy.sort((a, b) => {
     if (sortBy === "category") {

@@ -7,8 +7,10 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -28,6 +30,7 @@ import {
   ModalSheetHeader,
   NUM_STYLE,
   SectionCard,
+  SegmentedBar,
   useTabBarClearance,
   useTheme,
   useThemedStyles,
@@ -49,10 +52,44 @@ import type {
   MobileActionPayload,
   MobileBootstrap,
   MobileOfferGroup,
+  MobilePersonOfferGroup,
   OfferCategory,
   OfferSortKey,
   OfferStatus,
 } from "../types";
+
+type OffersScope = "mine" | "group";
+
+type GroupOfferRow = MobilePersonOfferGroup & {
+  rowKey: string;
+  personId: string;
+  firstName: string;
+  stale: boolean;
+};
+
+type OffersListItem =
+  | { kind: "mine"; key: string; group: MobileOfferGroup }
+  | { kind: "group"; key: string; entry: GroupOfferRow };
+
+function buildShareMyOfferMessage(group: MobileOfferGroup, today: string): string {
+  const cardNames = [...new Set(group.items.map((i) => i.cardName).filter(Boolean))];
+  const cardPart = cardNames.length > 0 ? ` on my ${cardNames.slice(0, 2).join(" / ")}` : "";
+  const expPart = group.expiresOn ? ` (exp ${formatDate(group.expiresOn, today)})` : "";
+  const details = group.details ? `: ${group.details}` : "";
+  return `Anyone want my ${group.merchant} card offer${details}${expPart}${cardPart}?`;
+}
+
+function buildAskFriendOfferMessage(entry: GroupOfferRow, today: string): string {
+  const cardNames = entry.cards.map((c) => c.cardName).filter(Boolean);
+  const cardPart = cardNames.length > 0 ? ` on your ${cardNames.slice(0, 2).join(" / ")}` : "";
+  const expPart = entry.expiresOn ? `, exp ${formatDate(entry.expiresOn, today)}` : "";
+  const details = entry.details
+    ? ` (${entry.details}${expPart})`
+    : expPart
+      ? ` (${expPart.slice(2)})`
+      : "";
+  return `Hey ${entry.firstName}! Saw on Perks you have the ${entry.merchant} offer${details}${cardPart} — any chance I could use it?`;
+}
 
 const INITIAL_OFFERS_VISIBLE = 15;
 const OFFERS_PAGE_INCREMENT = 20;
@@ -72,11 +109,13 @@ function snapshotOfferItems(group: MobileOfferGroup): { id: string; status: Offe
 
 const OfferGroupCard = React.memo(function OfferGroupCard({
   group,
+  today,
   busyKey,
   onAction,
   onSetGroupStatus,
 }: {
   group: MobileOfferGroup;
+  today: string;
   busyKey: string | null;
   onAction: (payload: MobileActionPayload, key: string) => Promise<void>;
   onSetGroupStatus: (
@@ -227,6 +266,16 @@ const OfferGroupCard = React.memo(function OfferGroupCard({
           onPress={() => onSetGroupStatus(group, "dismissed", false)}
         />
         <Button
+          label="Share"
+          size="sm"
+          icon="square.and.arrow.up"
+          variant="secondary"
+          onPress={() => {
+            tapHaptic();
+            void Share.share({ message: buildShareMyOfferMessage(group, today) });
+          }}
+        />
+        <Button
           label="Hide merchant"
           size="sm"
           variant="ghost"
@@ -237,6 +286,76 @@ const OfferGroupCard = React.memo(function OfferGroupCard({
               `hide:${group.key}`,
             )
           }
+        />
+      </View>
+    </View>
+  );
+});
+
+const GroupOfferCard = React.memo(function GroupOfferCard({
+  entry,
+  today,
+}: {
+  entry: GroupOfferRow;
+  today: string;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  const due = dueLabel(entry.daysLeft);
+
+  return (
+    <View style={styles.offerBlock}>
+      <View style={styles.offerHeader}>
+        <View style={styles.flexShrink}>
+          <Text style={styles.merchantName}>{entry.merchant}</Text>
+          <Text style={styles.offerDetails}>
+            {entry.details || "Added to card. Deal details not saved."}
+          </Text>
+        </View>
+        {entry.maxCents ? (
+          <Text style={[styles.offerValue, NUM_STYLE]}>{formatCents(entry.maxCents)}</Text>
+        ) : null}
+      </View>
+
+      <View style={styles.badgeWrap}>
+        <Badge label={entry.firstName} tone="neutral" />
+        {entry.missingFromMine ? <Badge label="Not in yours" tone="green" /> : null}
+        {entry.category && entry.category !== "other" ? (
+          <Badge label={OFFER_CATEGORY_LABEL[entry.category]} tone="neutral" />
+        ) : null}
+        {entry.rateLabel ? (
+          <Badge label={entry.rateLabel} tone={entry.weak ? "neutral" : "green"} />
+        ) : null}
+        {due ? (
+          <Badge
+            label={due}
+            tone={entry.daysLeft !== null && entry.daysLeft <= 7 ? "red" : "amber"}
+          />
+        ) : null}
+      </View>
+
+      {entry.cards.length > 0 ? (
+        <View style={styles.offerCardChipRow}>
+          {entry.cards.map((card) => (
+            <View key={card.id} style={styles.offerCardChip}>
+              <CardSwatch style={card.cardStyle} />
+              <Text style={styles.offerCardChipLabel} numberOfLines={1}>
+                {compactCardLabel(card.cardName)}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+      <View style={styles.actionRow}>
+        <Button
+          label={`Ask ${entry.firstName}`}
+          size="sm"
+          icon="square.and.arrow.up"
+          variant="secondary"
+          onPress={() => {
+            tapHaptic();
+            void Share.share({ message: buildAskFriendOfferMessage(entry, today) });
+          }}
         />
       </View>
     </View>
@@ -260,7 +379,7 @@ export const OffersScreen = React.memo(function OffersScreen({
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const tabBarClearance = useTabBarClearance();
-  const listRef = useRef<FlatList<MobileOfferGroup>>(null);
+  const listRef = useRef<FlatList<OffersListItem>>(null);
   const activeSwipeCountRef = useRef(0);
   const actionQueueRef = useRef<Promise<void>>(Promise.resolve());
   const openCards = useMemo(() => data.cards.filter((c) => !c.closed), [data.cards]);
@@ -314,6 +433,10 @@ export const OffersScreen = React.memo(function OffersScreen({
   const [pasteCardId, setPasteCardId] = useState<string>(openCards[0]?.id ?? "");
   const [autoDetectedName, setAutoDetectedName] = useState<string | null>(null);
   const [pasteText, setPasteText] = useState("");
+  const [scope, setScope] = useState<OffersScope>("mine");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
+  const [onlyMissingFromMine, setOnlyMissingFromMine] = useState(false);
   const [sortBy, setSortBy] = useState<OfferSortKey>("return");
   const [selectedCategory, setSelectedCategory] = useState<OfferCategory | null>(null);
   const [visibleOfferLimit, setVisibleOfferLimit] = useState<number>(INITIAL_OFFERS_VISIBLE);
@@ -429,35 +552,117 @@ export const OffersScreen = React.memo(function OffersScreen({
     return visibleStrong.reduce((sum, g) => sum + (g.maxCents ?? 0), 0);
   }, [data.offers.strongValueCents, pendingHiddenKeys.size, visibleStrong]);
 
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const groupPeopleWithOffers = useMemo(
+    () => data.people.others.filter((p) => (p.offers?.groups.length ?? 0) > 0),
+    [data.people.others],
+  );
+  const hasGroupMembers = data.people.others.length > 0;
+  const allGroupOfferRows = useMemo<GroupOfferRow[]>(() => {
+    const out: GroupOfferRow[] = [];
+    for (const p of groupPeopleWithOffers) {
+      for (const g of p.offers?.groups ?? []) {
+        out.push({
+          ...g,
+          rowKey: `${p.id}:${g.key}`,
+          personId: p.id,
+          firstName: p.firstName,
+          stale: Boolean(p.offers?.stale),
+        });
+      }
+    }
+    return out;
+  }, [groupPeopleWithOffers]);
+
+  const filteredGroupBase = useMemo(() => {
+    return allGroupOfferRows.filter((entry) => {
+      if (selectedPersonId && entry.personId !== selectedPersonId) return false;
+      if (onlyMissingFromMine && !entry.missingFromMine) return false;
+      if (normalizedSearch) {
+        const hay = [
+          entry.merchant,
+          entry.details,
+          entry.firstName,
+          ...entry.cards.map((c) => c.cardName),
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(normalizedSearch)) return false;
+      }
+      return true;
+    });
+  }, [allGroupOfferRows, selectedPersonId, onlyMissingFromMine, normalizedSearch]);
+
+  const searchedStrong = useMemo(() => {
+    if (!normalizedSearch) return visibleStrong;
+    return visibleStrong.filter((g) => {
+      const hay = [g.merchant, g.details, ...g.items.map((i) => i.cardName)]
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(normalizedSearch);
+    });
+  }, [visibleStrong, normalizedSearch]);
+
+  const searchedWeak = useMemo(() => {
+    if (!normalizedSearch) return visibleWeak;
+    return visibleWeak.filter((g) => {
+      const hay = [g.merchant, g.details, ...g.items.map((i) => i.cardName)]
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(normalizedSearch);
+    });
+  }, [visibleWeak, normalizedSearch]);
+
   const categoryCounts = useMemo(() => {
     const counts = new Map<OfferCategory, number>();
-    for (const g of visibleStrong) {
+    if (scope === "group") {
+      for (const g of filteredGroupBase) {
+        counts.set(g.category, (counts.get(g.category) ?? 0) + 1);
+      }
+      return counts;
+    }
+    for (const g of searchedStrong) {
       counts.set(g.category, (counts.get(g.category) ?? 0) + 1);
     }
-    for (const g of visibleWeak) {
+    for (const g of searchedWeak) {
       counts.set(g.category, (counts.get(g.category) ?? 0) + 1);
     }
     return counts;
-  }, [visibleStrong, visibleWeak]);
+  }, [scope, filteredGroupBase, searchedStrong, searchedWeak]);
 
   const visibleCategories = useMemo(
     () => OFFER_CATEGORIES.filter((c) => (categoryCounts.get(c.id) ?? 0) > 0),
     [categoryCounts],
   );
-  const totalOfferCount = visibleStrong.length + visibleWeak.length;
+  const totalOfferCount =
+    scope === "group" ? filteredGroupBase.length : searchedStrong.length + searchedWeak.length;
 
   const sortedStrong = useMemo(() => {
     const list = selectedCategory
-      ? visibleStrong.filter((g) => g.category === selectedCategory)
-      : visibleStrong;
+      ? searchedStrong.filter((g) => g.category === selectedCategory)
+      : searchedStrong;
     return sortOfferGroups(list, sortBy);
-  }, [visibleStrong, selectedCategory, sortBy]);
+  }, [searchedStrong, selectedCategory, sortBy]);
   const sortedWeak = useMemo(() => {
     const list = selectedCategory
-      ? visibleWeak.filter((g) => g.category === selectedCategory)
-      : visibleWeak;
+      ? searchedWeak.filter((g) => g.category === selectedCategory)
+      : searchedWeak;
     return sortOfferGroups(list, sortBy);
-  }, [visibleWeak, selectedCategory, sortBy]);
+  }, [searchedWeak, selectedCategory, sortBy]);
+  const sortedGroupOffers = useMemo(() => {
+    const list = selectedCategory
+      ? filteredGroupBase.filter((g) => g.category === selectedCategory)
+      : filteredGroupBase;
+    return sortOfferGroups(list, sortBy);
+  }, [filteredGroupBase, selectedCategory, sortBy]);
+
+  const scopeOptions = useMemo<{ key: OffersScope; label: string }[]>(
+    () => [
+      { key: "mine", label: `Mine (${visibleStrong.length + visibleWeak.length})` },
+      { key: "group", label: `Group (${allGroupOfferRows.length})` },
+    ],
+    [visibleStrong.length, visibleWeak.length, allGroupOfferRows.length],
+  );
 
   function handlePasteTextChange(nextText: string) {
     setPasteText(nextText);
@@ -479,22 +684,29 @@ export const OffersScreen = React.memo(function OffersScreen({
 
   useEffect(() => {
     setVisibleOfferLimit(INITIAL_OFFERS_VISIBLE);
-  }, [sortBy, selectedCategory]);
+  }, [scope, sortBy, selectedCategory, normalizedSearch, selectedPersonId, onlyMissingFromMine]);
 
-  const displayedStrong = useMemo(
-    () => sortedStrong.slice(0, visibleOfferLimit),
-    [sortedStrong, visibleOfferLimit],
-  );
-  const remainingStrongCount = Math.max(0, sortedStrong.length - displayedStrong.length);
-  const canCollapseOffers =
-    remainingStrongCount === 0 && sortedStrong.length > INITIAL_OFFERS_VISIBLE;
+  const activeTotalCount = scope === "group" ? sortedGroupOffers.length : sortedStrong.length;
+  const listItems = useMemo<OffersListItem[]>(() => {
+    if (scope === "group") {
+      return sortedGroupOffers
+        .slice(0, visibleOfferLimit)
+        .map((entry) => ({ kind: "group", key: entry.rowKey, entry }));
+    }
+    return sortedStrong
+      .slice(0, visibleOfferLimit)
+      .map((group) => ({ kind: "mine", key: group.key, group }));
+  }, [scope, sortedGroupOffers, sortedStrong, visibleOfferLimit]);
+
+  const remainingStrongCount = Math.max(0, activeTotalCount - listItems.length);
+  const canCollapseOffers = remainingStrongCount === 0 && activeTotalCount > INITIAL_OFFERS_VISIBLE;
 
   const hasFooter = true;
 
-  const keyExtractor = useCallback((item: MobileOfferGroup) => item.key, []);
-  const strongLength = displayedStrong.length;
+  const keyExtractor = useCallback((item: OffersListItem) => item.key, []);
+  const strongLength = listItems.length;
   const renderOfferItem = useCallback(
-    ({ item: g, index }: { item: MobileOfferGroup; index: number }) => {
+    ({ item, index }: { item: OffersListItem; index: number }) => {
       const isFirst = index === 0;
       const isLast = index === strongLength - 1;
       return (
@@ -506,34 +718,55 @@ export const OffersScreen = React.memo(function OffersScreen({
             isLast && styles.offerListCellLast,
           ]}
         >
-          <SwipeableOfferRow
-            itemKey={g.key}
-            contentStyle={[
-              styles.offerCellContent,
-              isFirst && styles.offerCellContentFirst,
-              isLast && styles.offerCellContentLast,
-            ]}
-            onSwipeCommit={(action) => handleSetGroupStatus(g, action, true)}
-            onSwipeActiveChange={handleSwipeActiveChange}
-          >
-            <OfferGroupCard
-              group={g}
-              busyKey={busyKey}
-              onAction={onAction}
-              onSetGroupStatus={handleSetGroupStatus}
-            />
-          </SwipeableOfferRow>
+          {item.kind === "group" ? (
+            <View
+              style={[
+                styles.offerCellContent,
+                isFirst && styles.offerCellContentFirst,
+                isLast && styles.offerCellContentLast,
+              ]}
+            >
+              <GroupOfferCard entry={item.entry} today={data.today} />
+            </View>
+          ) : (
+            <SwipeableOfferRow
+              itemKey={item.group.key}
+              contentStyle={[
+                styles.offerCellContent,
+                isFirst && styles.offerCellContentFirst,
+                isLast && styles.offerCellContentLast,
+              ]}
+              onSwipeCommit={(action) => handleSetGroupStatus(item.group, action, true)}
+              onSwipeActiveChange={handleSwipeActiveChange}
+            >
+              <OfferGroupCard
+                group={item.group}
+                today={data.today}
+                busyKey={busyKey}
+                onAction={onAction}
+                onSetGroupStatus={handleSetGroupStatus}
+              />
+            </SwipeableOfferRow>
+          )}
         </View>
       );
     },
-    [busyKey, handleSetGroupStatus, handleSwipeActiveChange, onAction, strongLength, styles],
+    [
+      busyKey,
+      data.today,
+      handleSetGroupStatus,
+      handleSwipeActiveChange,
+      onAction,
+      strongLength,
+      styles,
+    ],
   );
 
   return (
     <View style={styles.screen}>
       <FlatList
         ref={listRef}
-        data={displayedStrong}
+        data={listItems}
         keyExtractor={keyExtractor}
         scrollEnabled={listScrollEnabled}
         removeClippedSubviews={Platform.OS === "android"}
@@ -652,6 +885,120 @@ export const OffersScreen = React.memo(function OffersScreen({
               </ScrollView>
             ) : null}
 
+            {hasGroupMembers ? (
+              <SegmentedBar<OffersScope>
+                options={scopeOptions}
+                value={scope}
+                onChange={(next) => {
+                  setScope(next);
+                  setSelectedCategory(null);
+                }}
+              />
+            ) : null}
+
+            <View style={styles.searchBar}>
+              <AppIcon
+                name="magnifyingglass"
+                size={15}
+                color={colors.muted}
+                weight="semibold"
+                fallback="🔍"
+              />
+              <TextInput
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                placeholder={
+                  scope === "group"
+                    ? "Search merchant, card, or friend…"
+                    : "Search merchant or card…"
+                }
+                placeholderTextColor={colors.faint}
+                returnKeyType="search"
+                clearButtonMode="never"
+                style={styles.searchInput}
+              />
+              {searchQuery.length > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear search"
+                  onPress={() => {
+                    tapHaptic();
+                    setSearchQuery("");
+                  }}
+                  style={styles.searchClearBtn}
+                >
+                  <AppIcon name="xmark.circle.fill" size={16} color={colors.muted} fallback="✕" />
+                </Pressable>
+              ) : null}
+            </View>
+
+            {scope === "group" && groupPeopleWithOffers.length > 0 ? (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.categoryScroll}
+              >
+                <Pressable
+                  onPress={() => {
+                    tapHaptic();
+                    setOnlyMissingFromMine((v) => !v);
+                  }}
+                  style={[styles.categoryPill, onlyMissingFromMine && styles.categoryPillActive]}
+                >
+                  <Text
+                    style={[
+                      styles.categoryPillText,
+                      onlyMissingFromMine && styles.categoryPillTextActive,
+                    ]}
+                  >
+                    Not in mine
+                  </Text>
+                </Pressable>
+                {groupPeopleWithOffers.length > 1 ? (
+                  <>
+                    <Pressable
+                      onPress={() => {
+                        tapHaptic();
+                        setSelectedPersonId(null);
+                      }}
+                      style={[styles.categoryPill, !selectedPersonId && styles.categoryPillActive]}
+                    >
+                      <Text
+                        style={[
+                          styles.categoryPillText,
+                          !selectedPersonId && styles.categoryPillTextActive,
+                        ]}
+                      >
+                        Everyone
+                      </Text>
+                    </Pressable>
+                    {groupPeopleWithOffers.map((p) => {
+                      const active = selectedPersonId === p.id;
+                      return (
+                        <Pressable
+                          key={p.id}
+                          onPress={() => {
+                            tapHaptic();
+                            setSelectedPersonId(active ? null : p.id);
+                          }}
+                          style={[styles.categoryPill, active && styles.categoryPillActive]}
+                        >
+                          <Text
+                            style={[
+                              styles.categoryPillText,
+                              active && styles.categoryPillTextActive,
+                            ]}
+                          >
+                            {p.firstName} ({p.offers?.groups.length ?? 0})
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </>
+                ) : null}
+              </ScrollView>
+            ) : null}
+
             <View style={styles.sortRow}>
               {(
                 [
@@ -724,23 +1071,44 @@ export const OffersScreen = React.memo(function OffersScreen({
               </ScrollView>
             ) : null}
 
-            {sortedStrong.length > 0 || sortedWeak.length > 0 ? (
+            {scope === "mine" && (sortedStrong.length > 0 || sortedWeak.length > 0) ? (
               <Text style={styles.swipeHint}>Swipe left to skip · right to mark used</Text>
             ) : null}
 
-            {sortedStrong.length === 0 ? (
+            {scope === "group" && sortedGroupOffers.length === 0 ? (
               <SectionCard style={styles.emptyOffersCard}>
                 <Text style={styles.emptyOffersTitle}>
-                  {selectedCategory
-                    ? `No strong ${OFFER_CATEGORY_LABEL[selectedCategory].toLowerCase()} offers right now`
-                    : "Sync your card offers"}
+                  {allGroupOfferRows.length === 0
+                    ? "No shared offers from friends yet"
+                    : "No matching group offers"}
                 </Text>
                 <Text style={styles.noteText}>
-                  {selectedCategory
-                    ? "Try switching categories or syncing your cards for new deals."
-                    : "Sign in directly on Amex, Chase, or Capital One inside Perks to import offers and points balances automatically."}
+                  {allGroupOfferRows.length === 0
+                    ? "When friends in your Perks group sync their Amex, Chase, or Capital One cards, their active offers show up here automatically."
+                    : "Try clearing your search or filter to see more offers from your group."}
                 </Text>
-                {!selectedCategory ? (
+              </SectionCard>
+            ) : null}
+
+            {scope === "mine" && sortedStrong.length === 0 ? (
+              <SectionCard style={styles.emptyOffersCard}>
+                <Text style={styles.emptyOffersTitle}>
+                  {normalizedSearch
+                    ? `No offers matching "${searchQuery.trim()}"`
+                    : selectedCategory
+                      ? `No strong ${OFFER_CATEGORY_LABEL[selectedCategory].toLowerCase()} offers right now`
+                      : "Sync your card offers"}
+                </Text>
+                <Text style={styles.noteText}>
+                  {normalizedSearch
+                    ? hasGroupMembers
+                      ? "Try switching to Group above to see if a friend has this offer."
+                      : "Try another merchant or card name."
+                    : selectedCategory
+                      ? "Try switching categories or syncing your cards for new deals."
+                      : "Sign in directly on Amex, Chase, or Capital One inside Perks to import offers and points balances automatically."}
+                </Text>
+                {!selectedCategory && !normalizedSearch ? (
                   <View style={styles.emptyOffersActions}>
                     <Button
                       label="Sync offers"
@@ -783,7 +1151,7 @@ export const OffersScreen = React.memo(function OffersScreen({
                       variant="ghost"
                       onPress={() => {
                         tapHaptic();
-                        setVisibleOfferLimit(sortedStrong.length);
+                        setVisibleOfferLimit(activeTotalCount);
                       }}
                     />
                   ) : null}
@@ -803,7 +1171,7 @@ export const OffersScreen = React.memo(function OffersScreen({
                 </View>
               ) : null}
 
-              {sortedWeak.length > 0 ? (
+              {scope === "mine" && sortedWeak.length > 0 ? (
                 <CollapsibleSection
                   title={`Under ${Math.round(data.offers.weakRateThreshold * 100)}% back`}
                   countLabel={`${sortedWeak.length}`}
@@ -819,6 +1187,7 @@ export const OffersScreen = React.memo(function OffersScreen({
                         >
                           <OfferGroupCard
                             group={g}
+                            today={data.today}
                             busyKey={busyKey}
                             onAction={onAction}
                             onSetGroupStatus={handleSetGroupStatus}
@@ -1588,5 +1957,28 @@ const makeStyles = (COLORS: ThemeColors) =>
       fontSize: 18,
       fontWeight: "600",
       color: COLORS.muted,
+    },
+    searchBar: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      minHeight: 40,
+      paddingHorizontal: 12,
+      borderRadius: 12,
+      backgroundColor: COLORS.card,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: COLORS.border,
+    },
+    searchInput: {
+      flex: 1,
+      fontSize: 14,
+      color: COLORS.ink,
+      paddingVertical: 8,
+    },
+    searchClearBtn: {
+      width: 28,
+      height: 28,
+      alignItems: "center",
+      justifyContent: "center",
     },
   });

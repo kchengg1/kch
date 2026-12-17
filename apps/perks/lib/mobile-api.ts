@@ -81,6 +81,7 @@ import {
   APPLY_LATER,
   APPLY_NOW,
   applyTips,
+  buildJan1Preview,
   endsForGood,
   expiringAtYearEnd,
   inYearEndWindow,
@@ -813,6 +814,7 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
                   key: g.key,
                   merchant: g.merchant,
                   details: g.details,
+                  category: offerCategory(g.merchant, g.details),
                   maxCents: g.maxCents,
                   rate: g.rate,
                   rateLabel: g.rate !== null ? rateLabel(g.rate) : null,
@@ -870,10 +872,11 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
     };
   })();
 
-  // Year-end checklist
+  // Year-end checklist & Jan 1 reset preview
   const yearEndRawExpiring = expiringAtYearEnd(rawStatuses, today);
   const yearEndExpiring = yearEndRawExpiring.map(toMobileStatus);
   const yearEndRenewing = anniversaryUnused(rawStatuses).map(toMobileStatus);
+  const rawJan1Preview = buildJan1Preview(cards, benefits, today);
   const heldForTips = openCards.map((c) => ({ name: c.name, templateKey: c.templateKey }));
   const yearEnd: MobileYearEnd = {
     inWindow: inYearEndWindow(today),
@@ -885,6 +888,52 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
     renewingCount: yearEndRenewing.length,
     renewingCents: sumRemaining(yearEndRenewing),
     renewing: yearEndRenewing,
+    jan1Preview: {
+      nextYear: rawJan1Preview.nextYear,
+      resetDate: rawJan1Preview.resetDate,
+      daysUntilReset: rawJan1Preview.daysUntilReset,
+      totalUnlockingCents: rawJan1Preview.totalUnlockingCents,
+      fullYearCents: rawJan1Preview.fullYearCents,
+      byCadence: rawJan1Preview.byCadence,
+      credits: rawJan1Preview.credits.map((c) => ({
+        benefitId: c.benefitId,
+        cardId: c.cardId,
+        cardName: c.cardName,
+        cardStyle: cardStyle(c.templateKey, c.issuer),
+        benefitName: c.benefitName,
+        cadence: c.cadence,
+        cadenceLabel: c.cadenceLabel,
+        periodLabel: c.periodLabel,
+        amountCents: c.amountCents,
+        enrollRequired: c.enrollRequired,
+        enrolled: c.enrolled,
+        notes: c.notes,
+      })),
+      retiring: rawJan1Preview.retiring.map((r) => ({
+        benefitId: r.benefitId,
+        cardId: r.cardId,
+        cardName: r.cardName,
+        cardStyle: cardStyle(r.templateKey, r.issuer),
+        benefitName: r.benefitName,
+        amountCents: r.amountCents,
+        endsOn: r.endsOn,
+      })),
+      anniversaryNotResetting: rawJan1Preview.anniversaryNotResetting.map((a) => ({
+        benefitId: a.benefitId,
+        cardId: a.cardId,
+        cardName: a.cardName,
+        cardStyle: cardStyle(a.templateKey, a.issuer),
+        benefitName: a.benefitName,
+        amountCents: a.amountCents,
+        renewsOn: a.renewsOn,
+      })),
+      upcomingNotes: rawJan1Preview.upcomingNotes.map((entry) => ({
+        cardId: entry.cardId,
+        cardName: entry.cardName,
+        cardStyle: cardStyle(entry.templateKey, entry.issuer),
+        notes: entry.notes.map((n) => ({ kind: n.kind, text: n.text })),
+      })),
+    },
     cardNotes: openCards
       .map((c) => ({
         cardId: c.id,

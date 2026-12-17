@@ -409,6 +409,7 @@ describe("buildMobileBootstrap", () => {
     expect(alex.cards?.[0]?.place).toEqual({ rank: 1, of: 2 });
     expect(alex.offers?.groups[0]).toMatchObject({
       merchant: "Dell Technologies",
+      category: "shopping",
       missingFromMine: true,
     });
 
@@ -483,6 +484,10 @@ describe("buildMobileBootstrap", () => {
     expect(snap.yearEnd.expiringCount).toBe(2);
     expect(snap.yearEnd.hasAmex).toBe(true);
     expect(snap.yearEnd.cardNotes[0]?.cardId).toBe("gold");
+    expect(snap.yearEnd.jan1Preview.nextYear).toBe("2027");
+    expect(snap.yearEnd.jan1Preview.resetDate).toBe("2027-01-01");
+    expect(snap.yearEnd.jan1Preview.daysUntilReset).toBe(47);
+    expect(snap.yearEnd.jan1Preview.credits.length).toBeGreaterThan(0);
   });
 
   it("shapes friend invites with personalised signup URLs and metadata", () => {

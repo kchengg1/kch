@@ -416,6 +416,7 @@ export type MobilePersonOfferGroup = {
   key: string;
   merchant: string;
   details: string;
+  category: OfferCategory;
   maxCents: number | null;
   rate: number | null;
   rateLabel: string | null;
@@ -469,6 +470,61 @@ export type MobileYearEndNote = {
   text: string;
 };
 
+export type MobileJan1Cadence = "annual" | "semiannual" | "quarterly" | "monthly";
+
+export type MobileJan1Credit = {
+  benefitId: string;
+  cardId: string;
+  cardName: string;
+  cardStyle: CardStyle;
+  benefitName: string;
+  cadence: MobileJan1Cadence;
+  cadenceLabel: string;
+  periodLabel: string;
+  amountCents: number;
+  enrollRequired: boolean;
+  enrolled: boolean;
+  notes: string;
+};
+
+export type MobileJan1RetiringCredit = {
+  benefitId: string;
+  cardId: string;
+  cardName: string;
+  cardStyle: CardStyle;
+  benefitName: string;
+  amountCents: number;
+  endsOn: string;
+};
+
+export type MobileJan1AnniversaryCredit = {
+  benefitId: string;
+  cardId: string;
+  cardName: string;
+  cardStyle: CardStyle;
+  benefitName: string;
+  amountCents: number;
+  renewsOn: string | null;
+};
+
+export type MobileJan1ResetPreview = {
+  nextYear: string;
+  resetDate: string;
+  daysUntilReset: number;
+  totalUnlockingCents: number;
+  fullYearCents: number;
+  byCadence: Record<MobileJan1Cadence, { count: number; cents: number }>;
+  credits: MobileJan1Credit[];
+  retiring: MobileJan1RetiringCredit[];
+  anniversaryNotResetting: MobileJan1AnniversaryCredit[];
+  upcomingNotes: {
+    cardId: string;
+    cardName: string;
+    cardStyle: CardStyle;
+    notes: MobileYearEndNote[];
+  }[];
+};
+
 export type MobileYearEnd = {
   inWindow: boolean;
   daysLeft: number;
@@ -479,6 +535,7 @@ export type MobileYearEnd = {
   renewingCount: number;
   renewingCents: number;
   renewing: BenefitStatus[];
+  jan1Preview: MobileJan1ResetPreview;
   cardNotes: {
     cardId: string;
     cardName: string;
