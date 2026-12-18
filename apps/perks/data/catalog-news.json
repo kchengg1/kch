@@ -1,6 +1,31 @@
 {
   "releases": [
     {
+      "id": "2026-12-18-doc-digest",
+      "date": "2026-12-18",
+      "title": "Doctor of Credit Daily Digest",
+      "summary": "Best Bank Account Bonuses For December, 2026",
+      "sourceLabel": "Doctor of Credit",
+      "sourceUrl": "https://www.doctorofcredit.com/credit-cards/",
+      "items": [
+        {
+          "id": "2026-12-18-doc-credit-cards-best-bank-account-bonuse",
+          "cardKey": null,
+          "cardName": "Credit Cards",
+          "changeType": "note",
+          "headline": "Best Bank Account Bonuses For December, 2026",
+          "detail": "Below we’ve listed the best checking & saving account bonuses in order from best to worst for December, 2026. We’ve also included a little bit of information on each bonus, make sure you click through and read our det...",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/best-bank-account-bonuses"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "2026-12-17-doc-digest",
       "date": "2026-12-17",
       "title": "Doctor of Credit Daily Digest",
