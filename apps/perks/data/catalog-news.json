@@ -1,6 +1,31 @@
 {
   "releases": [
     {
+      "id": "2026-12-19-doc-digest",
+      "date": "2026-12-19",
+      "title": "Doctor of Credit Daily Digest",
+      "summary": "[Targeted] Bank of America $1,000 Savings Bonus",
+      "sourceLabel": "Doctor of Credit",
+      "sourceUrl": "https://www.doctorofcredit.com/credit-cards/",
+      "items": [
+        {
+          "id": "2026-12-19-doc-bank-of-america-targeted-bank-of-america",
+          "cardKey": null,
+          "cardName": "Bank of America",
+          "changeType": "note",
+          "headline": "[Targeted] Bank of America $1,000 Savings Bonus",
+          "detail": "Back until 3/31/27. Hat tip to reader CC Update 1/27/26: Deal is back until 4/30/26 Update 10/3/25: Deal is back until 11/30/25 and found under special deals & offers.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/targeted-bank-of-america-750-savings-bonus"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "2026-12-18-doc-digest",
       "date": "2026-12-18",
       "title": "Doctor of Credit Daily Digest",
