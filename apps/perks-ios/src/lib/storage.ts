@@ -84,3 +84,15 @@ export async function getStoredThemeMode(): Promise<StoredThemeMode> {
 export async function setStoredThemeMode(mode: StoredThemeMode): Promise<void> {
   await writeItem(THEME_MODE_KEY, mode);
 }
+
+const HOLIDAY_EFFECTS_KEY = "perks_holiday_effects";
+
+/** Seasonal Overview decorations (snowfall / New Year sparkles). Defaults to on. */
+export async function getStoredHolidayEffects(): Promise<boolean> {
+  const raw = await readItem(HOLIDAY_EFFECTS_KEY);
+  return raw !== "off";
+}
+
+export async function setStoredHolidayEffects(enabled: boolean): Promise<void> {
+  await writeItem(HOLIDAY_EFFECTS_KEY, enabled ? "on" : "off");
+}

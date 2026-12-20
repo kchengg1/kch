@@ -33,6 +33,11 @@ import {
 } from "../components/ui";
 import { SwipeableCreditRow } from "../components/SwipeableCreditRow";
 import {
+  SeasonalGreeting,
+  SeasonalParticles,
+  useSeasonalTheme,
+} from "../components/SeasonalEffects";
+import {
   centsToInputDollars,
   dueLabel,
   formatCents,
@@ -117,6 +122,7 @@ export const OverviewScreen = React.memo(function OverviewScreen({
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const tabBarClearance = useTabBarClearance();
+  const season = useSeasonalTheme(data.today);
 
   const [creditSwiping, setCreditSwiping] = useState(false);
   const [spentDrafts, setSpentDrafts] = useState<Record<string, string>>({});
@@ -253,9 +259,12 @@ export const OverviewScreen = React.memo(function OverviewScreen({
         }
       />
 
+      {season ? <SeasonalGreeting theme={season} /> : null}
+
       {/* Apple Wallet / Copilot-style KPI summary widgets */}
       <View style={styles.widgetStack}>
         <SectionCard style={styles.capturedTile}>
+          {season ? <SeasonalParticles theme={season} /> : null}
           <View style={styles.widgetTopRow}>
             <Text style={styles.widgetEyebrow}>{year} CREDITS CAPTURED</Text>
             {breakEven ? (
