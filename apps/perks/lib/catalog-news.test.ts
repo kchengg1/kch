@@ -268,6 +268,58 @@ describe("buildReleaseFromDocPosts & mergeNewsRelease", () => {
   });
 });
 
+describe("buildReleaseFromDocPosts noise and card matching", () => {
+  const post = (title: string, content = "") => ({
+    title,
+    link: `https://www.doctorofcredit.com/${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}/`,
+    content,
+  });
+  const build = (posts: ReturnType<typeof post>[]) =>
+    buildReleaseFromDocPosts({ date: "2099-06-01", catalog: CATALOG, posts, maxItems: 99 });
+
+  it("drops deals, bank bonuses, sign-up offers and points sales even when they name a catalog card", () => {
+    const release = build([
+      post("Office Depot/Max Stores: Buy $300 In Mastercard Giftcards & Get $15 Instant Discount"),
+      post("Costco.com: $100 inKind Giftcard For $64.99 (Limit 5; Valid 12/16-12/25)"),
+      post("Capital One Offers: 10%-21% Back at Popular Stores (CVS, Walgreens & More)"),
+      post("[Targeted] Bank of America $1,000 Savings Bonus"),
+      post("Best Bank Account Bonuses For December, 2026"),
+      post("Coinbase Brokerage: 3% Transfer Match On Up To $100,000"),
+      post("Rakuten Adds More Citi Cards To Portal (Up To $300)"),
+      post("PNC Cash Rewards Visa: $250 Sign Up Bonus [Select States]"),
+      post("(Repost) Citi Strata Elite Signup Bonus: 75,000 Points + $300 Rakuten Cashback"),
+      post("American Express Business Gold: 200,000 Points Offer"),
+      post("[Targeted] IHG: Purchase 120,000 Points & Get Diamond Status"),
+      post("Amazon Prime: $100 Physical Visa Card For $100"),
+    ]);
+    expect(release).toBeNull();
+  });
+
+  it("tags a card from the headline only, and needs the issuer or the word card next to a bare brand", () => {
+    const release = build([
+      // Body mentions of a catalog card must not tag the post.
+      post(
+        "Uber Planning On Launching New Credit Card",
+        "Compare with the Citi Double Cash and Chase Freedom Flex.",
+      ),
+      post("Chase Freedom 5% Categories for Q2 2027: Gas Stations, EV, Transit"),
+      post("American Express Platinum Raises Annual Fee"),
+      // "IHG" alone (no Chase, no "card") is loyalty news, not IHG Premier news.
+      post("IHG Announces New Hotel Brand", "The IHG One Rewards Premier card earns 10x."),
+    ]);
+    expect(release).not.toBeNull();
+    const byHeadline = new Map(release!.items.map((i) => [i.headline, i]));
+    expect(byHeadline.get("Uber Planning On Launching New Credit Card")!.cardKey).toBeNull();
+    expect(
+      byHeadline.get("Chase Freedom 5% Categories for Q2 2027: Gas Stations, EV, Transit")!.cardKey,
+    ).toBe("chase-freedom");
+    expect(byHeadline.get("American Express Platinum Raises Annual Fee")!.cardKey).toBe(
+      "amex-platinum",
+    );
+    expect(byHeadline.get("IHG Announces New Hotel Brand")).toBeUndefined();
+  });
+});
+
 describe("loadCatalogNewsReleases", () => {
   it("loads and merges newer releases from GitHub and falls back safely on failure", async () => {
     resetCatalogNewsCacheForTests();

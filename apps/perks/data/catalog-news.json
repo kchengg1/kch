@@ -1,103 +1,13 @@
 {
   "releases": [
     {
-      "id": "2026-12-20-doc-digest",
-      "date": "2026-12-20",
-      "title": "Doctor of Credit Daily Digest",
-      "summary": "Office Depot/Max Stores: Buy $300 In Mastercard Giftcards & Get $15 Instant Discount (12/20-12/26)",
-      "sourceLabel": "Doctor of Credit",
-      "sourceUrl": "https://www.doctorofcredit.com/credit-cards/",
-      "items": [
-        {
-          "id": "2026-12-20-doc-credit-cards-office-depot-max-stores-",
-          "cardKey": null,
-          "cardName": "Credit Cards",
-          "changeType": "note",
-          "headline": "Office Depot/Max Stores: Buy $300 In Mastercard Giftcards & Get $15 Instant Discount (12/20-12/26)",
-          "detail": "Deal is back for 12/20 through 12/26 (ht reader Gator) Update 11/22/26: Deal is back for 11/22 through 11/28 (ht reader M) Update 10/25/26: Deal is back for 10/25 through 10/31 (ht reader David) Update 9/27/26: Deal i...",
-          "effectiveOn": null,
-          "sources": [
-            {
-              "title": "Doctor of Credit",
-              "url": "https://www.doctorofcredit.com/office-depot-max-stores-buy-300-in-mastercard-giftcards-get-15-instant-discount-2-13-2-19"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "2026-12-19-doc-digest",
-      "date": "2026-12-19",
-      "title": "Doctor of Credit Daily Digest",
-      "summary": "[Targeted] Bank of America $1,000 Savings Bonus",
-      "sourceLabel": "Doctor of Credit",
-      "sourceUrl": "https://www.doctorofcredit.com/credit-cards/",
-      "items": [
-        {
-          "id": "2026-12-19-doc-bank-of-america-targeted-bank-of-america",
-          "cardKey": null,
-          "cardName": "Bank of America",
-          "changeType": "note",
-          "headline": "[Targeted] Bank of America $1,000 Savings Bonus",
-          "detail": "Back until 3/31/27. Hat tip to reader CC Update 1/27/26: Deal is back until 4/30/26 Update 10/3/25: Deal is back until 11/30/25 and found under special deals & offers.",
-          "effectiveOn": null,
-          "sources": [
-            {
-              "title": "Doctor of Credit",
-              "url": "https://www.doctorofcredit.com/targeted-bank-of-america-750-savings-bonus"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "2026-12-18-doc-digest",
-      "date": "2026-12-18",
-      "title": "Doctor of Credit Daily Digest",
-      "summary": "Best Bank Account Bonuses For December, 2026",
-      "sourceLabel": "Doctor of Credit",
-      "sourceUrl": "https://www.doctorofcredit.com/credit-cards/",
-      "items": [
-        {
-          "id": "2026-12-18-doc-credit-cards-best-bank-account-bonuse",
-          "cardKey": null,
-          "cardName": "Credit Cards",
-          "changeType": "note",
-          "headline": "Best Bank Account Bonuses For December, 2026",
-          "detail": "Below we’ve listed the best checking & saving account bonuses in order from best to worst for December, 2026. We’ve also included a little bit of information on each bonus, make sure you click through and read our det...",
-          "effectiveOn": null,
-          "sources": [
-            {
-              "title": "Doctor of Credit",
-              "url": "https://www.doctorofcredit.com/best-bank-account-bonuses"
-            }
-          ]
-        }
-      ]
-    },
-    {
       "id": "2026-12-17-doc-digest",
       "date": "2026-12-17",
       "title": "Doctor of Credit Daily Digest",
-      "summary": "3 new credit card updates from Doctor of Credit, including DoorDash DashPass Members: 20% Off Starbucks, Petsmart, Google, Ulta & More Giftcards and Uber Planning On Launching New Credit Card.",
+      "summary": "Uber Planning On Launching New Credit Card",
       "sourceLabel": "Doctor of Credit",
       "sourceUrl": "https://www.doctorofcredit.com/credit-cards/",
       "items": [
-        {
-          "id": "2026-12-17-doc-chase-freedom-flex-doordash-dashpass-member",
-          "cardKey": "chase-freedom-flex",
-          "cardName": "Chase Freedom Flex",
-          "changeType": "note",
-          "headline": "DoorDash DashPass Members: 20% Off Starbucks, Petsmart, Google, Ulta & More Giftcards",
-          "detail": "Dashpass members get 20% off Starbucks, PetSmart, Bath & Body Works, Fanatics, Google Play, ROBLOX (Robux), Total Wine & More, Ulta Beauty, Wayfair, Xbox. Valid 12/14 – 12/20.",
-          "effectiveOn": null,
-          "sources": [
-            {
-              "title": "Doctor of Credit",
-              "url": "https://www.doctorofcredit.com/doordash-save-15-off-many-egiftcard-brands-starbucks-zift-amazon-lowes-doordash-walgreens-outback-and-many-more"
-            }
-          ]
-        },
         {
           "id": "2026-12-17-doc-capital-one-uber-planning-on-launchi",
           "cardKey": null,
@@ -112,21 +22,6 @@
               "url": "https://www.doctorofcredit.com/uber-planning-on-launching-new-credit-card"
             }
           ]
-        },
-        {
-          "id": "2026-12-17-doc-capital-one-venture-x-capital-one-offers-10-21",
-          "cardKey": "capital-one-venture-x",
-          "cardName": "Capital One Venture X",
-          "changeType": "note",
-          "headline": "Capital One Offers: 10%-21% Back at Popular Stores (CVS, Walgreens, McDonald’s, 7-Eleven & More)",
-          "detail": "Offers are back and available for activation: 10% Walgreen’s in-store, 21% CVS in-store, 10% 7-Eleven and McDonald’s in-store. Also: $50 off $200 at Nordstrom in-store.",
-          "effectiveOn": null,
-          "sources": [
-            {
-              "title": "Doctor of Credit",
-              "url": "https://www.doctorofcredit.com/capital-one-offers-18-back-at-cvs-10-back-at-walgreens"
-            }
-          ]
         }
       ]
     },
@@ -134,160 +29,10 @@
       "id": "2026-12-16-doc-digest",
       "date": "2026-12-16",
       "title": "Doctor of Credit Daily Digest",
-      "summary": "8 new credit card updates from Doctor of Credit, including Costco.com: $100 inKind Giftcard For $64.99 (Limit 5; Valid 12/16-12/25) and Google Play App: Save on Giftcards For Home Depot, Lowe’s, Uber, DoorDash, Disney, Grubhub & More.",
+      "summary": "4 new credit card updates from Doctor of Credit, including American Express To ‘Enhance’ Centurion Black Card and American Airlines & DoorDash Launch Partnership: Earn 1x AA Miles On $20+ Orders.",
       "sourceLabel": "Doctor of Credit",
       "sourceUrl": "https://www.doctorofcredit.com/credit-cards/",
       "items": [
-        {
-          "id": "2026-12-16-doc-costco-citi-costco-com-100-inkind-gi",
-          "cardKey": "costco-citi",
-          "cardName": "Costco Anywhere Visa (Citi)",
-          "changeType": "note",
-          "headline": "Costco.com: $100 inKind Giftcard For $64.99 (Limit 5; Valid 12/16-12/25)",
-          "detail": "Valid again through 12/25/26. Update 12/2/26: Deal is back at $64.99 with a limit of 5.",
-          "effectiveOn": null,
-          "sources": [
-            {
-              "title": "Doctor of Credit",
-              "url": "https://www.doctorofcredit.com/costco-100-inkind-giftcard-for-69-99"
-            }
-          ]
-        },
-        {
-          "id": "2026-12-16-doc-credit-cards-google-play-app-save-on-",
-          "cardKey": null,
-          "cardName": "Credit Cards",
-          "changeType": "note",
-          "headline": "Google Play App: Save on Giftcards For Home Depot, Lowe’s, Uber, DoorDash, Disney, Grubhub & More",
-          "detail": "Deals are back for 12/15 – 12/18 with 15% off Lowe’s, Grubhub, DoorDash, Ulta, Petco, Uber, Gamestop, Kohl’s, Chevron/Texaco, and more. Also: 10% off Home Depot and Disney.",
-          "effectiveOn": null,
-          "sources": [
-            {
-              "title": "Doctor of Credit",
-              "url": "https://www.doctorofcredit.com/google-play-app-save-on-giftcards-for-starbucks-instacart-home-depot-lowes-uber-lyft-doordash-st-tarbucks-uber-chipotle-more"
-            }
-          ]
-        },
-        {
-          "id": "2026-12-16-doc-credit-cards-update-x-money-review-6-",
-          "cardKey": null,
-          "cardName": "Credit Cards",
-          "changeType": "note",
-          "headline": "(Update) X Money Review – 6% APY/$300 Bonus & 3% Back On Debit Card Purchases",
-          "detail": "X Money has added a $4,000 monthly spending cap for earning cashback at grocery stores and drugstores (combined). Most other purchases remain uncapped at 3%, though there are exclusions for utilities, wholesale clubs...",
-          "effectiveOn": null,
-          "sources": [
-            {
-              "title": "Doctor of Credit",
-              "url": "https://www.doctorofcredit.com/x-money-review-6-apy-300-bonus-3-back-on-debit-card-purchases"
-            }
-          ]
-        },
-        {
-          "id": "2026-12-16-doc-credit-cards-best-current-credit-card",
-          "cardKey": null,
-          "cardName": "Credit Cards",
-          "changeType": "note",
-          "headline": "Best Current Credit Card Sign Up Bonuses & Offers For December, 2026",
-          "detail": "A list of the best current credit card sign up bonuses & offers for December, 2026. We update this page on a daily basis with any new deals and include all bonuses (we don’t use any credit card affiliate links so we c...",
-          "effectiveOn": null,
-          "sources": [
-            {
-              "title": "Doctor of Credit",
-              "url": "https://www.doctorofcredit.com/best-current-credit-card-sign-bonuses"
-            }
-          ]
-        },
-        {
-          "id": "2026-12-16-doc-credit-cards-samsung-wallet-get-20-af",
-          "cardKey": null,
-          "cardName": "Credit Cards",
-          "changeType": "note",
-          "headline": "Samsung Wallet: Get $20 After Two Tap-To-Pay Purchases",
-          "detail": "The Offer Check your Samsung Wallet for the following offer: Get $20 in Samsung Cash after making two tap-to-pay purchases (no minimum mentioned). Offer expires 12/31/2026.",
-          "effectiveOn": null,
-          "sources": [
-            {
-              "title": "Doctor of Credit",
-              "url": "https://www.doctorofcredit.com/samsung-wallet-get-20-after-two-tap-to-pay-purchases"
-            }
-          ]
-        },
-        {
-          "id": "2026-12-16-doc-bilt-mastercard-repost-citi-strata-elite",
-          "cardKey": "bilt-mastercard",
-          "cardName": "Bilt Mastercard",
-          "changeType": "note",
-          "headline": "(Repost) Citi Strata Elite Signup Bonus: 75,000 Points + $300 Rakuten Cashback + Triple Dip Opportunity",
-          "detail": "The Offer Citi Strata Elite link for reference (be sure to go through Rakuten)| Rakuten Link Signup for the Citi Strata Elite card and get 75,000 ThankYou points after spending $6,000 within 3 months. Go through Rakut...",
-          "effectiveOn": null,
-          "sources": [
-            {
-              "title": "Doctor of Credit",
-              "url": "https://www.doctorofcredit.com/citi-strata-elite-signup-bonus-75000-points-300-rakuten-cashback-triple-dip-opportunity"
-            }
-          ]
-        },
-        {
-          "id": "2026-12-16-doc-citi-double-cash-rakuten-adds-more-citi-c",
-          "cardKey": "citi-double-cash",
-          "cardName": "Citi Double Cash",
-          "changeType": "benefit_added",
-          "headline": "Rakuten Adds More Citi Cards To Portal (Up To $300)",
-          "detail": "Matching or beating all time highs: $300 on Strata Elite, $225 on Double Cash, Strata Premier, and Strata. See also our dedicated post, Citi Strata Elite Signup Bonus: 75,000 Points + $300 Rakuten Cashback + Triple Di...",
-          "effectiveOn": null,
-          "sources": [
-            {
-              "title": "Doctor of Credit",
-              "url": "https://www.doctorofcredit.com/rakuten-adds-more-citi-cards-to-portal"
-            }
-          ]
-        },
-        {
-          "id": "2026-12-16-doc-credit-cards-coinbase-brokerage-3-tra",
-          "cardKey": null,
-          "cardName": "Credit Cards",
-          "changeType": "note",
-          "headline": "Coinbase Brokerage: 3% Transfer Match On Up To $100,000 (5% With Preferred Membership)",
-          "detail": "Coinbase Transfer Bonus Direct Link to offer Coinbase is offering a 3% funding bonus for Basic members and a 5% funding bonus for Preferred and Premium members. Offer valid through January 4, 2027.",
-          "effectiveOn": null,
-          "sources": [
-            {
-              "title": "Doctor of Credit",
-              "url": "https://www.doctorofcredit.com/coinbase-brokerage-3-transfer-match-on-up-to-100000-5-with-preferred-membership"
-            }
-          ]
-        },
-        {
-          "id": "2026-12-16-doc-credit-cards-extended-1-15-27-onepay-",
-          "cardKey": null,
-          "cardName": "Credit Cards",
-          "changeType": "note",
-          "headline": "[Extended 1/15/27] OnePay: $1 Cashback Per Gallon Of Gas Every Wednesday (50 Gallons, Two Redemptions Per Day)",
-          "detail": "Note if you don’t already have an account they seem to be forcing you to open a builder card (which is a credit card). More discussion here.",
-          "effectiveOn": null,
-          "sources": [
-            {
-              "title": "Doctor of Credit",
-              "url": "https://www.doctorofcredit.com/onepay-1-cashback-per-gallon-of-gas-every-wednesday-50-gallons-two-redemptions-per-day"
-            }
-          ]
-        },
-        {
-          "id": "2026-12-16-doc-chase-ihg-premier-targeted-ihg-purchase-12",
-          "cardKey": "chase-ihg-premier",
-          "cardName": "IHG One Rewards Premier",
-          "changeType": "note",
-          "headline": "[Targeted] IHG: Purchase 120,000 Points & Get Diamond Status",
-          "detail": "Available again for 2026. The Offer No direct link to offer, sent out via e-mail.",
-          "effectiveOn": null,
-          "sources": [
-            {
-              "title": "Doctor of Credit",
-              "url": "https://www.doctorofcredit.com/targeted-ihg-purchase-120000-points-get-diamond-status"
-            }
-          ]
-        },
         {
           "id": "2026-12-16-doc-american-express-american-express-to-enha",
           "cardKey": null,
@@ -315,21 +60,6 @@
             {
               "title": "Doctor of Credit",
               "url": "https://www.doctorofcredit.com/american-airlines-doordash-launch-partnership-earn-1x-aa-miles-on-20-orders"
-            }
-          ]
-        },
-        {
-          "id": "2026-12-16-doc-citi-double-cash-pnc-cash-rewards-visa-25",
-          "cardKey": "citi-double-cash",
-          "cardName": "Citi Double Cash",
-          "changeType": "note",
-          "headline": "PNC Cash Rewards Visa: $250 Sign Up Bonus [Select States]",
-          "detail": "$250 bonus is back and available online (if you haven’t done it in the past 24 months). Hat tip to dealgamer Update 4/28/26: Increased to $250 until May 15, 2026.",
-          "effectiveOn": null,
-          "sources": [
-            {
-              "title": "Doctor of Credit",
-              "url": "https://www.doctorofcredit.com/pnc-cash-rewards-visa-200-sign-up-bonus-double-cashback-first-year-select-states"
             }
           ]
         },
@@ -369,40 +99,10 @@
       "id": "2026-12-15-doc-digest",
       "date": "2026-12-15",
       "title": "Doctor of Credit Daily Digest",
-      "summary": "6 new credit card updates from Doctor of Credit, including Amazon: Triple-Stack Deals on Select Baby Items ($15 + $20 + 40%) and Amazon Prime: $100 Physical Visa Card For $100.",
+      "summary": "2 new credit card updates from Doctor of Credit, including [Rumor] Chase Sends Out Survey Regarding Premium Hyatt Card and (Update) Should I Apply For The Southwest Credit Card Now? [Last Day To Apply].",
       "sourceLabel": "Doctor of Credit",
       "sourceUrl": "https://www.doctorofcredit.com/credit-cards/",
       "items": [
-        {
-          "id": "2026-12-15-doc-credit-cards-amazon-triple-stack-deal",
-          "cardKey": null,
-          "cardName": "Credit Cards",
-          "changeType": "note",
-          "headline": "Amazon: Triple-Stack Deals on Select Baby Items ($15 + $20 + 40%)",
-          "detail": "The Offer Amazon has three promotions ongoing currently on baby care items, and there are many items which qualify for two or three of these promotions (our affiliate links are contained below): 40% off Subscribe&Save...",
-          "effectiveOn": null,
-          "sources": [
-            {
-              "title": "Doctor of Credit",
-              "url": "https://www.doctorofcredit.com/amazon-triple-stack-deals-on-select-baby-items-15-20-40"
-            }
-          ]
-        },
-        {
-          "id": "2026-12-15-doc-credit-cards-amazon-prime-100-physica",
-          "cardKey": null,
-          "cardName": "Credit Cards",
-          "changeType": "note",
-          "headline": "Amazon Prime: $100 Physical Visa Card For $100",
-          "detail": "The Offer Direct link to offer (our affiliate link) Amazon is selling a $100 physical Visa card for $100 ($5.95 purchase fee is waived) Our Verdict Good deal if you have a category bonus for Amazon. Looks like limit o...",
-          "effectiveOn": null,
-          "sources": [
-            {
-              "title": "Doctor of Credit",
-              "url": "https://www.doctorofcredit.com/amazon-prime-100-physical-visa-card-for-100"
-            }
-          ]
-        },
         {
           "id": "2026-12-15-doc-chase-hyatt-rumor-chase-sends-out-su",
           "cardKey": "chase-hyatt",
@@ -432,76 +132,6 @@
               "url": "https://www.doctorofcredit.com/should-i-apply-for-the-southwest-credit-card-now"
             }
           ]
-        },
-        {
-          "id": "2026-12-15-doc-american-express-american-express-busines",
-          "cardKey": null,
-          "cardName": "American Express",
-          "changeType": "note",
-          "headline": "American Express Business Gold: 200,000 Points Offer",
-          "detail": "More people seeing the 200,000 point offer now. Update 7/14/26: The 200k offer is now the standard offer on the AmEx website and google search, etc.",
-          "effectiveOn": null,
-          "sources": [
-            {
-              "title": "Doctor of Credit",
-              "url": "https://www.doctorofcredit.com/ymmv-american-express-business-gold-200000-points-offer-via-referral-links"
-            }
-          ]
-        },
-        {
-          "id": "2026-12-15-doc-credit-cards-best-high-yield-savings-",
-          "cardKey": null,
-          "cardName": "Credit Cards",
-          "changeType": "note",
-          "headline": "Best High Yield Savings Accounts – up to 5.00% APY",
-          "detail": "Here’s a list of the best high interest savings accounts. Get up to 4.55% APY with a basic savings account.",
-          "effectiveOn": null,
-          "sources": [
-            {
-              "title": "Doctor of Credit",
-              "url": "https://www.doctorofcredit.com/high-interest-savings-to-get"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "2026-12-14-doc-digest",
-      "date": "2026-12-14",
-      "title": "Doctor of Credit Daily Digest",
-      "summary": "2 new credit card updates from Doctor of Credit, including Staples: No Purchase Fee On $200 Visa Gift Cards (11/15/26 – 1/2/27) and Office Depot/Max Stores: Buy $300 In Visa Giftcards & Get $15 Instant Discount (12/6-12/19).",
-      "sourceLabel": "Doctor of Credit",
-      "sourceUrl": "https://www.doctorofcredit.com/credit-cards/",
-      "items": [
-        {
-          "id": "2026-12-14-doc-credit-cards-staples-no-purchase-fee-",
-          "cardKey": null,
-          "cardName": "Credit Cards",
-          "changeType": "note",
-          "headline": "Staples: No Purchase Fee On $200 Visa Gift Cards (11/15/26 – 1/2/27)",
-          "detail": "Deal is back and apparently valid through early January (Jan 2)? Hat tip to reader Mk Update 10/25/26: Deal has been extended until 10/31.",
-          "effectiveOn": null,
-          "sources": [
-            {
-              "title": "Doctor of Credit",
-              "url": "https://www.doctorofcredit.com/staples-no-purchase-fee-on-200-visa-gift-cards-10-31-11-6-limit-5"
-            }
-          ]
-        },
-        {
-          "id": "2026-12-14-doc-credit-cards-office-depot-max-stores-",
-          "cardKey": null,
-          "cardName": "Credit Cards",
-          "changeType": "note",
-          "headline": "Office Depot/Max Stores: Buy $300 In Visa Giftcards & Get $15 Instant Discount (12/6-12/19)",
-          "detail": "Looks like this got extended on 12/6 and is good through 12/19. Check with local store to confirm.",
-          "effectiveOn": null,
-          "sources": [
-            {
-              "title": "Doctor of Credit",
-              "url": "https://www.doctorofcredit.com/office-depot-max-stores-buy-300-in-visa-giftcards-get-15-instant-discount-12-19-12-25"
-            }
-          ]
         }
       ]
     },
@@ -509,7 +139,7 @@
       "id": "2026-12-13-doc-digest",
       "date": "2026-12-13",
       "title": "Doctor of Credit Daily Digest",
-      "summary": "3 new credit card updates from Doctor of Credit, including Chase Hyatt Credit Card: 4 Free Night Certificates (Category 1-4) and Amazon: Get $15 Credit With $75 Purchase of Baby Care Items (Diapers, Wipes, Etc.).",
+      "summary": "2 new credit card updates from Doctor of Credit, including Chase Hyatt Credit Card: 4 Free Night Certificates (Category 1-4) and Citi Dividend 5% Categories For Q1 2027: Amazon & Select Streaming Services.",
       "sourceLabel": "Doctor of Credit",
       "sourceUrl": "https://www.doctorofcredit.com/credit-cards/",
       "items": [
@@ -529,21 +159,6 @@
           ]
         },
         {
-          "id": "2026-12-13-doc-credit-cards-amazon-get-15-credit-wit",
-          "cardKey": null,
-          "cardName": "Credit Cards",
-          "changeType": "note",
-          "headline": "Amazon: Get $15 Credit With $75 Purchase of Baby Care Items (Diapers, Wipes, Etc.)",
-          "detail": "Deal is back, this time $15 credit when you spend $75+. No code needed.",
-          "effectiveOn": null,
-          "sources": [
-            {
-              "title": "Doctor of Credit",
-              "url": "https://www.doctorofcredit.com/amazon-get-30-credit-with-100-purchase-of-baby-care-items-diapers-wipes-etc"
-            }
-          ]
-        },
-        {
           "id": "2026-12-13-doc-citi-citi-dividend-5-categori",
           "cardKey": null,
           "cardName": "Citi",
@@ -555,76 +170,6 @@
             {
               "title": "Doctor of Credit",
               "url": "https://www.doctorofcredit.com/citi-dividend-5-categories-for-q1-2027-amazon-select-streaming-services"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "2026-12-11-doc-digest",
-      "date": "2026-12-11",
-      "title": "Doctor of Credit Daily Digest",
-      "summary": "4 new credit card updates from Doctor of Credit, including (Update) American Express Business Platinum 300,000 Points Signup Bonus and Chase Sapphire Reserve Business: 200k Point Sign Up Bonus & $795 Annual Fee.",
-      "sourceLabel": "Doctor of Credit",
-      "sourceUrl": "https://www.doctorofcredit.com/credit-cards/",
-      "items": [
-        {
-          "id": "2026-12-11-doc-american-express-update-american-express-",
-          "cardKey": null,
-          "cardName": "American Express",
-          "changeType": "note",
-          "headline": "(Update) American Express Business Platinum 300,000 Points Signup Bonus",
-          "detail": "More people targeted for up to 300,000 at this link. Update 11/17/26: The public link still shows ‘up to 300,000’.",
-          "effectiveOn": null,
-          "sources": [
-            {
-              "title": "Doctor of Credit",
-              "url": "https://www.doctorofcredit.com/targeted-american-express-business-platinum-300000-points-signup-bonus"
-            }
-          ]
-        },
-        {
-          "id": "2026-12-11-doc-chase-sapphire-reserve-chase-sapphire-reserve-b",
-          "cardKey": "chase-sapphire-reserve",
-          "cardName": "Chase Sapphire Reserve",
-          "changeType": "fee",
-          "headline": "Chase Sapphire Reserve Business: 200k Point Sign Up Bonus & $795 Annual Fee",
-          "detail": "200,000 bonus has returned. Reminder that The Edit credit increases to $1,000 next year as well.",
-          "effectiveOn": null,
-          "sources": [
-            {
-              "title": "Doctor of Credit",
-              "url": "https://www.doctorofcredit.com/chase-sapphire-reserve-business-200k-point-sign-up-bonus-795-annual-fee"
-            }
-          ]
-        },
-        {
-          "id": "2026-12-11-doc-costco-citi-citi-costco-credit-card-",
-          "cardKey": "costco-citi",
-          "cardName": "Costco Anywhere Visa (Citi)",
-          "changeType": "note",
-          "headline": "Citi Costco Credit Card $75 Signup Bonus",
-          "detail": "Offer is back through 1/5/27 (ht mrcredit) The Offer Direct Link to offer Costco credit card from Citi is offering a signup bonus of $75 after you spend $1,500 (anywhere) within the first three months. Valid 10/3 – 10...",
-          "effectiveOn": null,
-          "sources": [
-            {
-              "title": "Doctor of Credit",
-              "url": "https://www.doctorofcredit.com/citi-costco-credit-card-75-signup-bonus"
-            }
-          ]
-        },
-        {
-          "id": "2026-12-11-doc-bank-of-america-ymmv-bank-of-america-bus",
-          "cardKey": null,
-          "cardName": "Bank of America",
-          "changeType": "note",
-          "headline": "(YMMV) Bank of America Business Cards $1,000 Signup Bonus With $10,000 Spend",
-          "detail": "There’s a report on this showing again with $1,000 signup bonus after $10,000 spend on various BofA business cards. This targeted offer can be found as a banner ad when logged into your BofA account.",
-          "effectiveOn": null,
-          "sources": [
-            {
-              "title": "Doctor of Credit",
-              "url": "https://www.doctorofcredit.com/bank-of-america-business-advantage-unlimited-cash-rewards-1000-signup-bonus-with-10000-spend"
             }
           ]
         }
