@@ -1,6 +1,31 @@
 {
   "releases": [
     {
+      "id": "2026-12-20-doc-digest",
+      "date": "2026-12-20",
+      "title": "Doctor of Credit Daily Digest",
+      "summary": "Office Depot/Max Stores: Buy $300 In Mastercard Giftcards & Get $15 Instant Discount (12/20-12/26)",
+      "sourceLabel": "Doctor of Credit",
+      "sourceUrl": "https://www.doctorofcredit.com/credit-cards/",
+      "items": [
+        {
+          "id": "2026-12-20-doc-credit-cards-office-depot-max-stores-",
+          "cardKey": null,
+          "cardName": "Credit Cards",
+          "changeType": "note",
+          "headline": "Office Depot/Max Stores: Buy $300 In Mastercard Giftcards & Get $15 Instant Discount (12/20-12/26)",
+          "detail": "Deal is back for 12/20 through 12/26 (ht reader Gator) Update 11/22/26: Deal is back for 11/22 through 11/28 (ht reader M) Update 10/25/26: Deal is back for 10/25 through 10/31 (ht reader David) Update 9/27/26: Deal i...",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/office-depot-max-stores-buy-300-in-mastercard-giftcards-get-15-instant-discount-2-13-2-19"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "2026-12-19-doc-digest",
       "date": "2026-12-19",
       "title": "Doctor of Credit Daily Digest",
