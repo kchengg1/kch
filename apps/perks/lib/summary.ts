@@ -32,7 +32,12 @@ export type BenefitRow = {
   endsOn: string | null;
   sortOrder: number;
 };
-export type UsageRow = { benefitId: string; periodKey: string; usedCents: number };
+export type UsageRow = {
+  benefitId: string;
+  periodKey: string;
+  usedCents: number;
+  skipped?: boolean;
+};
 
 export type BenefitStatus = {
   benefit: BenefitRow;
@@ -42,8 +47,10 @@ export type BenefitStatus = {
   period: Period | null;
   usedCents: number;
   remainingCents: number;
-  /** Fully used, or ticked off for reminders that carry no dollar amount. */
+  /** Fully used, skipped, or ticked off for reminders that carry no dollar amount. */
   done: boolean;
+  /** True when the owner explicitly skipped this period rather than using it. */
+  skipped?: boolean;
   /** Days until the period (or the benefit itself) ends, counting today as 0. */
   daysLeft: number | null;
   deadline: string | null;
@@ -64,8 +71,16 @@ export function indexUsage(usage: UsageRow[]): Map<string, number> {
   return new Map(usage.map((u) => [usageKey(u.benefitId, u.periodKey), u.usedCents]));
 }
 
+export function indexSkipped(usage: UsageRow[]): Set<string> {
+  return new Set(usage.filter((u) => u.skipped).map((u) => usageKey(u.benefitId, u.periodKey)));
+}
+
 export function usedIn(index: Map<string, number>, benefitId: string, periodKey: string) {
   return index.get(usageKey(benefitId, periodKey));
+}
+
+export function isSkippedIn(skipped: Set<string>, benefitId: string, periodKey: string): boolean {
+  return skipped.has(usageKey(benefitId, periodKey));
 }
 
 /** Where every benefit on an open card stands today. */
@@ -77,6 +92,7 @@ export function buildStatuses(
 ): BenefitStatus[] {
   const cardById = new Map(cards.filter((c) => !c.closed).map((c) => [c.id, c]));
   const index = indexUsage(usage);
+  const skippedIndex = indexSkipped(usage);
   const out: BenefitStatus[] = [];
   for (const benefit of benefits) {
     const card = cardById.get(benefit.cardId);
@@ -84,6 +100,7 @@ export function buildStatuses(
     if (benefit.endsOn && benefit.endsOn < today) continue;
     const period = currentPeriod(benefit.cadence, today, card.openedOn);
     const logged = period ? usedIn(index, benefit.id, period.key) : undefined;
+    const skipped = period ? isSkippedIn(skippedIndex, benefit.id, period.key) : false;
     const usedCents = Math.min(logged ?? 0, benefit.amountCents);
     const deadline =
       period && benefit.endsOn && benefit.endsOn < period.end
@@ -95,8 +112,9 @@ export function buildStatuses(
       cadence: benefit.cadence,
       period,
       usedCents,
-      remainingCents: benefit.amountCents - usedCents,
-      done: logged !== undefined && logged >= benefit.amountCents,
+      remainingCents: skipped ? 0 : benefit.amountCents - usedCents,
+      done: skipped || (logged !== undefined && logged >= benefit.amountCents),
+      ...(skipped ? { skipped: true } : {}),
       daysLeft: deadline ? daysBetween(today, deadline) : null,
       deadline,
     });

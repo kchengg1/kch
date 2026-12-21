@@ -1,6 +1,7 @@
 import { defineAuth } from "@kch/auth";
 import { and, db, eq, isNull, perksInvite } from "@kch/db";
 import { appConfig } from "@/app.config";
+import { acceptPendingInviteForUser } from "./invite-service";
 
 export const auth = defineAuth({
   appName: appConfig.name,
@@ -19,11 +20,8 @@ export const auth = defineAuth({
       .limit(1);
     return Boolean(row);
   },
-  onUserCreated: async ({ email }) => {
-    await db
-      .update(perksInvite)
-      .set({ acceptedAt: new Date() })
-      .where(and(eq(perksInvite.email, email.toLowerCase()), isNull(perksInvite.acceptedAt)));
+  onUserCreated: async ({ id, email, name }) => {
+    await acceptPendingInviteForUser({ id, email, name });
   },
   trustedOrigins: ["perks://*", "exp://*"],
 });

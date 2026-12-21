@@ -79,6 +79,8 @@ export type BenefitStatus = {
   usedCents: number;
   remainingCents: number;
   done: boolean;
+  /** True when the user explicitly skipped this period rather than using it. */
+  skipped?: boolean;
   daysLeft: number | null;
   deadline: string | null;
   cardStyle: CardStyle;
@@ -103,6 +105,8 @@ export type MobileUsageChip = {
   usedCents: number;
   full: boolean;
   partial: boolean;
+  /** True when the user explicitly skipped this period. */
+  skipped?: boolean;
   future: boolean;
   current: boolean;
 };
@@ -385,6 +389,7 @@ export type MobileLeaderboardRow = {
   capturedCents: number;
   availableCents: number;
   share: number;
+  monthlyStreak: number;
 };
 
 export type MobileCreditBreakdownLine = {
@@ -597,6 +602,97 @@ export type MobileCatalogNews = {
   releases: MobileCatalogNewsRelease[];
 };
 
+export type NotificationKind =
+  | "expiring"
+  | "last_call"
+  | "reset"
+  | "rotating_5pct"
+  | "annual_fee"
+  | "card_news"
+  | "stale_sync"
+  | "msr_pace"
+  | "nudge"
+  | "rank_change"
+  | "group_offer"
+  | "monthly_recap"
+  | "referral_invite"
+  | "winback"
+  | "system";
+
+export type MobileNotification = {
+  id: string;
+  kind: NotificationKind;
+  title: string;
+  body: string;
+  url: string;
+  actorFirstName: string | null;
+  readAt: string | null;
+  createdAt: string;
+};
+
+export type NotificationPrefs = {
+  notifyExpiring: boolean;
+  notifyResets: boolean;
+  notifyGroup: boolean;
+  notifyCardNews: boolean;
+  /** Preferred automated delivery hour in America/New_York (0–23). */
+  notifyHourEt: number;
+  /** Quiet hours start in America/New_York (0–23), e.g. 22 for 10 PM. */
+  quietStartHour: number;
+  /** Quiet hours end in America/New_York (0–23), e.g. 8 for 8 AM. */
+  quietEndHour: number;
+};
+
+export type MobileCloseoutCredit = {
+  benefitId: string;
+  cardId: string;
+  cardName: string;
+  cardStyle: CardStyle;
+  benefitName: string;
+  periodKey: string;
+  remainingCents: number;
+  amountCents: number;
+};
+
+export type MobileStreakSummary = {
+  currentMonthlyStreak: number;
+  bestMonthlyStreak: number;
+  thisMonthCapturedCount: number;
+  thisMonthTotalCount: number;
+  thisMonthComplete: boolean;
+  inCloseoutWindow: boolean;
+  closeoutDaysLeft: number;
+  closeoutRemainingCents: number;
+  closeoutCredits: MobileCloseoutCredit[];
+};
+
+export type MobileMonthlyRecap = {
+  monthKey: string;
+  monthLabel: string;
+  capturedCents: number;
+  availableCents: number;
+  capturePct: number;
+  creditsUsedCount: number;
+  groupRank: number | null;
+  groupSize: number;
+  topCardName: string | null;
+  topCardCents: number;
+};
+
+export type MobileEngagementData = {
+  streak: MobileStreakSummary;
+  monthlyRecap: MobileMonthlyRecap | null;
+  winbackSuggested: boolean;
+  daysSinceActive: number | null;
+  nudgedTodayUserIds: string[];
+};
+
+export type MobileNotificationsState = {
+  unreadCount: number;
+  items: MobileNotification[];
+  mobilePushRegistered: boolean;
+};
+
 export type MobileBootstrap = {
   user: { id: string; name: string; email: string };
   today: string;
@@ -698,6 +794,8 @@ export type MobileBootstrap = {
   };
   people: MobilePeopleData;
   yearEnd: MobileYearEnd;
+  notifications: MobileNotificationsState;
+  engagement: MobileEngagementData;
   settings: {
     digestEnabled: boolean;
     lastDigestOn: string | null;
@@ -708,6 +806,7 @@ export type MobileBootstrap = {
     spendProfile: Record<string, number>;
     /** Activated rotating 5% quarters keyed by "<templateKey>:<YYYY-QN>". */
     rotatingActivations: Record<string, boolean>;
+    notificationPrefs: NotificationPrefs;
   };
 };
 
@@ -727,6 +826,7 @@ export type MobileActionPayload =
   | { type: "usage.clearUsed"; benefitId: string; periodKey: string }
   | { type: "usage.logAmount"; benefitId: string; periodKey: string; amount: string }
   | { type: "usage.markPastUsed"; benefitId: string }
+  | { type: "usage.skipPeriod"; benefitId: string; periodKey: string }
   | { type: "statement.preview"; cardId: string; csv: string }
   | {
       type: "usage.saveStatementCredits";
@@ -863,7 +963,25 @@ export type MobileActionPayload =
   | { type: "settings.setShareRankings"; enabled: boolean }
   | { type: "settings.saveSpendProfile"; spendProfile: Record<string, number> }
   | { type: "settings.toggleRotating"; key: string; active: boolean }
-  | { type: "settings.sendDigestNow" };
+  | { type: "settings.sendDigestNow" }
+  | { type: "settings.setNotificationPrefs"; prefs: Partial<NotificationPrefs> }
+  | { type: "notifications.markRead"; id?: string; all?: boolean }
+  | { type: "notifications.dismiss"; id: string }
+  | {
+      type: "notifications.registerPushToken";
+      token: string;
+      platform: "ios" | "android";
+      deviceName?: string;
+    }
+  | { type: "notifications.unregisterPushToken"; token: string }
+  | { type: "notifications.sendTestPush" }
+  | {
+      type: "people.nudge";
+      targetUserId: string;
+      benefitName?: string;
+      cardName?: string;
+      remainingCents?: number;
+    };
 
 export type MobileActionResponse = {
   ok: true;

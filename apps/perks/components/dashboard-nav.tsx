@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Coins, CreditCard, LayoutDashboard, Newspaper, Settings, Tag, Users } from "lucide-react";
 import { cn } from "@kch/ui";
+export { NotificationBell } from "./notification-bell";
 
 const TABS = [
   {

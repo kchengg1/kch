@@ -1,15 +1,30 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { getLastActiveAt } from "@kch/auth/server";
 import { Badge, Button, Card, CardDescription, CardTitle, Input } from "@kch/ui";
 import { AnnualFeesCard } from "@/components/annual-fees-card";
 import { CardIcon } from "@/components/card-icon";
 import { CreditRow, dueLabel } from "@/components/credit-row";
+import {
+  CloseoutRitualCard,
+  MonthlyStreakPill,
+  MonthlyWrappedCard,
+  WinBackBanner,
+} from "@/components/engagement-cards";
 import { LatestNewsCard } from "@/components/latest-news-card";
 import { Meter } from "@/components/meter";
 import { buildCatalogNews, loadCatalogNewsReleases } from "@/lib/catalog-news";
 import { catalogUpdates, updateCount } from "@/lib/catalog-sync";
 import { cardStyle } from "@/lib/card-style";
 import { buildCertificateList } from "@/lib/certificates";
+import {
+  buildMonthlyRecap,
+  computeMonthlyStreak,
+  daysSinceLastActive,
+  isMonthlyRecapWindow,
+  isWinbackEligible,
+} from "@/lib/engagement";
+import { groupStandings } from "@/lib/group-standings";
 import { formatCents } from "@/lib/money";
 import { msrStatus } from "@/lib/msr";
 import { buildPortfolioPnl, buildRenewalScorecard } from "@/lib/pnl";
@@ -19,12 +34,14 @@ import { isWeakOffer } from "@/lib/offer-value";
 import {
   ensureSpendTargets,
   listCertificates,
+  listEveryonesOffers,
   listHiddenMerchants,
   listOffers,
   listPoints,
   listReferrals,
   listRetentionOffers,
   listSpendTargets,
+  loadGroupCards,
   loadPortfolio,
   today as getToday,
 } from "@/lib/perks";
@@ -65,6 +82,9 @@ export default async function DashboardPage() {
     certificates,
     retentionOffers,
     newsReleases,
+    lastActiveAt,
+    groupOffersData,
+    groupCardsData,
   ] = await Promise.all([
     loadPortfolio(user.id),
     listOffers(user.id),
@@ -74,6 +94,9 @@ export default async function DashboardPage() {
     listCertificates(user.id),
     listRetentionOffers(user.id),
     loadCatalogNewsReleases(),
+    getLastActiveAt(user.id),
+    listEveryonesOffers(),
+    loadGroupCards(),
   ]);
   const shareable = shareableCards(cards, referrals, user.id);
   const sharedAny = referrals.some((r) => r.userId === user.id);
@@ -236,14 +259,47 @@ export default async function DashboardPage() {
     .map((c) => c.id);
   const news = buildCatalogNews(cards, pendingSyncCardIds, newsReleases);
 
+  // Engagement habit loops: Monthly Streak, Close-Out-the-Month, Monthly Wrapped, Win-back.
+  const streak = computeMonthlyStreak(cards, benefits, usage, today);
+  const { leaderboard } = groupStandings(
+    summarizeCards(groupCardsData.cards, groupCardsData.benefits, groupCardsData.usage, today),
+    groupOffersData.people,
+    groupCardsData.hidden,
+    user.id,
+  );
+  const myRankIdx = leaderboard.findIndex((s) => s.userId === user.id);
+  const monthlyRecap = buildMonthlyRecap({
+    cards,
+    benefits,
+    usage,
+    today,
+    groupRank: myRankIdx >= 0 ? myRankIdx + 1 : null,
+    groupSize: leaderboard.length,
+  });
+  const recapFeatured = isMonthlyRecapWindow(today);
+  const daysSinceActive = daysSinceLastActive(lastActiveAt, today);
+  const winbackSuggested = isWinbackEligible(
+    lastActiveAt,
+    today,
+    todo.length,
+    expiringOffers.length,
+  );
+  const currentMonthLabel = new Date(`${today}T12:00:00Z`).toLocaleDateString("en-US", {
+    month: "long",
+    timeZone: "UTC",
+  });
+
   return (
     <div className="space-y-6">
       {/* Greeting & Quick Action */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">
-            Hi {user.name.split(" ")[0] || "there"}
-          </h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-bold tracking-tight">
+              Hi {user.name.split(" ")[0] || "there"}
+            </h1>
+            <MonthlyStreakPill streak={streak} variant="surface" />
+          </div>
           <p className="text-sm text-muted-foreground">
             {todo.length === 0
               ? "Every tracked credit is used for its current period."
@@ -256,6 +312,14 @@ export default async function DashboardPage() {
           </Button>
         </Link>
       </div>
+
+      {winbackSuggested && (
+        <WinBackBanner
+          daysSinceActive={daysSinceActive}
+          openCreditsCount={todo.length}
+          expiringOffersCount={expiringOffers.length}
+        />
+      )}
 
       {/* Sapphire Concierge Portfolio Value Hero */}
       <section
@@ -375,6 +439,10 @@ export default async function DashboardPage() {
           </div>
         )}
       </section>
+
+      {/* Engagement Habit Loops: Close-Out-the-Month Ritual & Monthly Wrapped Recap */}
+      <CloseoutRitualCard streak={streak} monthLabel={currentMonthLabel} />
+      {monthlyRecap && <MonthlyWrappedCard recap={monthlyRecap} featured={recapFeatured} />}
 
       {/* Contextual Alerts */}
       {(yearEnd || (!sharedAny && shareable.length > 0)) && (

@@ -121,6 +121,7 @@ ${list("Offers expiring", offers.map(offerLine))}
 export async function sendDigest(
   user: { id: string; email: string; name: string },
   today: string,
+  options?: { skipPush?: boolean },
 ): Promise<boolean> {
   const [{ cards, benefits, usage }, offers, hidden, certs] = await Promise.all([
     loadPortfolio(user.id),
@@ -189,22 +190,24 @@ export async function sendDigest(
   } catch (err) {
     console.error("[digest] email failed for", user.id, err);
   }
-  const parts = [
-    spend.length ? `${formatCents(spend[0]!.leftCents)} to spend on ${spend[0]!.cardName}` : "",
-    credits.length
-      ? `${formatCents(credits.reduce((n, c) => n + c.remainingCents, 0))} in credits ending soon`
-      : "",
-    expiringCerts.length
-      ? `${expiringCerts.length} certificate${expiringCerts.length === 1 ? "" : "s"} expiring`
-      : "",
-    expiring.length ? `${expiring.length} offer${expiring.length === 1 ? "" : "s"} expiring` : "",
-  ].filter(Boolean);
-  await sendPush(user.id, {
-    title: content.subject.replace(/^\[[^\]]+\]\s*/, ""),
-    body: parts.join(" · "),
-    url: "/dashboard",
-    tag: "digest",
-  }).catch((err) => console.error("[digest] push failed for", user.id, err));
+  if (!options?.skipPush) {
+    const parts = [
+      spend.length ? `${formatCents(spend[0]!.leftCents)} to spend on ${spend[0]!.cardName}` : "",
+      credits.length
+        ? `${formatCents(credits.reduce((n, c) => n + c.remainingCents, 0))} in credits ending soon`
+        : "",
+      expiringCerts.length
+        ? `${expiringCerts.length} certificate${expiringCerts.length === 1 ? "" : "s"} expiring`
+        : "",
+      expiring.length ? `${expiring.length} offer${expiring.length === 1 ? "" : "s"} expiring` : "",
+    ].filter(Boolean);
+    await sendPush(user.id, {
+      title: content.subject.replace(/^\[[^\]]+\]\s*/, ""),
+      body: parts.join(" · "),
+      url: "/dashboard",
+      tag: "digest",
+    }).catch((err) => console.error("[digest] push failed for", user.id, err));
+  }
   return true;
 }
 
