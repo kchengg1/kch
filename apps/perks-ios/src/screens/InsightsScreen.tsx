@@ -207,7 +207,13 @@ export const InsightsScreen = React.memo(function InsightsScreen({
                   <Text style={styles.eyebrow}>
                     {isProj ? `Projected ${year} net` : `${year} net profit`}
                   </Text>
-                  <Text style={[styles.heroAmount, NUM_STYLE]}>{formatSignedCents(heroNet)}</Text>
+                  <Text
+                    style={[styles.heroAmount, NUM_STYLE]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                  >
+                    {formatCents(heroNet)}
+                  </Text>
                 </View>
 
                 <View style={styles.inlinePillTrack}>
@@ -681,8 +687,8 @@ export const InsightsScreen = React.memo(function InsightsScreen({
                   </Text>
                 </View>
               ) : null}
-              <Text style={[styles.recapHeroVal, NUM_STYLE]}>
-                {formatSignedCents(captured - fees)}
+              <Text style={[styles.recapHeroVal, NUM_STYLE]} numberOfLines={1} adjustsFontSizeToFit>
+                {formatCents(captured - fees)}
               </Text>
               <Text style={[styles.recapHeroSub, NUM_STYLE]}>
                 You captured {formatCents(captured)} in value against {formatCents(fees)} in annual
