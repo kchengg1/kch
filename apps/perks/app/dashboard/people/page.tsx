@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Flame } from "lucide-react";
 import { isEmailConfigured } from "@kch/email";
 import { Badge, Card, cn } from "@kch/ui";
 import { appConfig } from "@/app.config";
@@ -6,7 +7,9 @@ import { CardIcon } from "@/components/card-icon";
 import { dueLabel } from "@/components/credit-row";
 import { InviteFriendSection } from "@/components/invite-friend-card";
 import { Meter } from "@/components/meter";
+import { NudgeButton } from "@/components/nudge-button";
 import { OfferShareButton } from "@/components/offer-share-button";
+import { computeMonthlyStreak, daysSinceLastActive } from "@/lib/engagement";
 import {
   creditBreakdown,
   groupStandings,
@@ -23,6 +26,7 @@ import {
   dateOf,
   listEveryonesOffers,
   listInvites,
+  listNudgedTodayUserIds,
   loadGroupCards,
   today as getToday,
 } from "@/lib/perks";
@@ -50,11 +54,13 @@ export default async function PeoplePage({
   const today = getToday();
   const year = today.slice(0, 4);
   const { p } = await searchParams;
-  const [{ people, offers, cards }, group, rawInvites] = await Promise.all([
+  const [{ people, offers, cards }, group, rawInvites, nudgedTodayIds] = await Promise.all([
     listEveryonesOffers(),
     loadGroupCards(),
     listInvites(),
+    listNudgedTodayUserIds(user.id, today),
   ]);
+  const nudgedToday = new Set(nudgedTodayIds);
   const invites = rawInvites.map((inv) => ({
     id: inv.id,
     email: inv.email,
@@ -74,6 +80,25 @@ export default async function PeoplePage({
     group.hidden,
     user.id,
   );
+
+  // Per-user monthly closeout streaks for leaderboard badges.
+  const streakByUserId = new Map<string, number>();
+  const groupCardsByUser = new Map<string, typeof group.cards>();
+  for (const gc of group.cards) {
+    const arr = groupCardsByUser.get(gc.userId) ?? [];
+    arr.push(gc);
+    groupCardsByUser.set(gc.userId, arr);
+  }
+  for (const [uid, uCards] of groupCardsByUser) {
+    const uCardIds = new Set(uCards.map((c) => c.id));
+    const uBenefits = group.benefits.filter((b) => uCardIds.has(b.cardId));
+    const uBenefitIds = new Set(uBenefits.map((b) => b.id));
+    const uUsage = group.usage.filter((u) => uBenefitIds.has(u.benefitId));
+    streakByUserId.set(
+      uid,
+      computeMonthlyStreak(uCards, uBenefits, uUsage, today).currentMonthlyStreak,
+    );
+  }
   const mine = onCardMerchantKeys(
     offers.filter((o) => o.userId === user.id),
     today,
@@ -101,6 +126,19 @@ export default async function PeoplePage({
     }),
   );
 
+  const personInactiveDays = person ? daysSinceLastActive(person.lastActiveAt, today) : null;
+  const personIsInactive = personInactiveDays !== null && personInactiveDays > 10;
+  const personNudgedToday = person ? nudgedToday.has(person.id) : false;
+  const topUnusedForPerson = (() => {
+    if (!person?.cards) return null;
+    for (const c of person.cards) {
+      const first = credits.get(c.cardId)?.unused[0];
+      if (first)
+        return { cardName: c.name, benefitName: first.name, remainingCents: first.leftCents };
+    }
+    return null;
+  })();
+
   return (
     <div className="space-y-6">
       <InviteFriendSection
@@ -119,12 +157,20 @@ export default async function PeoplePage({
             <ol className="mt-3 space-y-3">
               {leaderboard.map((s, i) => {
                 const me = s.userId === user.id;
+                const monthlyStreak = streakByUserId.get(s.userId) ?? 0;
                 const label = (
-                  <span className={me ? "font-semibold" : undefined}>
-                    <span className="mr-2 inline-block w-8 text-muted-foreground">
-                      {ordinal(i + 1)}
-                    </span>
-                    {me ? "You" : s.firstName}
+                  <span className={cn("inline-flex items-center gap-1.5", me && "font-semibold")}>
+                    <span className="inline-block w-8 text-muted-foreground">{ordinal(i + 1)}</span>
+                    <span>{me ? "You" : s.firstName}</span>
+                    {monthlyStreak > 0 && (
+                      <span
+                        title={`${monthlyStreak}-month 100% monthly credit streak`}
+                        className="inline-flex items-center gap-0.5 rounded-full bg-amber-500/14 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-amber-800 dark:text-amber-300"
+                      >
+                        <Flame aria-hidden className="h-2.5 w-2.5" />
+                        {monthlyStreak}mo
+                      </span>
+                    )}
                   </span>
                 );
                 return (
@@ -196,9 +242,28 @@ export default async function PeoplePage({
                 ))}
               </nav>
 
-              <p className="text-sm text-muted-foreground">
-                Last active: {formatLastActive(person.lastActiveAt)}
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-muted-foreground">
+                  Last active: {formatLastActive(person.lastActiveAt)}
+                  {personIsInactive && (
+                    <span className="ml-2 rounded-full bg-amber-500/14 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                      Away {personInactiveDays}d
+                    </span>
+                  )}
+                </p>
+                {(personIsInactive || topUnusedForPerson) && (
+                  <NudgeButton
+                    targetUserId={person.id}
+                    firstName={person.firstName}
+                    initialNudged={personNudgedToday}
+                    benefitName={topUnusedForPerson?.benefitName}
+                    cardName={topUnusedForPerson?.cardName}
+                    remainingCents={topUnusedForPerson?.remainingCents}
+                    label={`Nudge ${person.firstName}`}
+                    nudgedLabel="Nudged today"
+                  />
+                )}
+              </div>
 
               <section className="space-y-3">
                 <h2 className="font-semibold">{person.firstName}&rsquo;s cards</h2>
@@ -207,7 +272,14 @@ export default async function PeoplePage({
                     <p className="text-sm text-muted-foreground sm:hidden">
                       Tap a card to see its credits.
                     </p>
-                    <CardList cards={person.cards} credits={credits} year={year} />
+                    <CardList
+                      cards={person.cards}
+                      credits={credits}
+                      year={year}
+                      personId={person.id}
+                      personFirstName={person.firstName}
+                      personNudgedToday={personNudgedToday}
+                    />
                   </>
                 ) : (
                   <p className="text-sm text-muted-foreground">
@@ -345,10 +417,16 @@ function CardList({
   cards,
   credits,
   year,
+  personId,
+  personFirstName,
+  personNudgedToday,
 }: {
   cards: CardStatus[];
   credits: Map<string, { used: CreditLine[]; unused: CreditLine[] }>;
   year: string;
+  personId: string;
+  personFirstName: string;
+  personNudgedToday: boolean;
 }) {
   return (
     <Card className="py-2">
@@ -417,6 +495,12 @@ function CardList({
                       sub={(l) =>
                         l.usedCents ? `${formatCents(l.usedCents)} used` : "none used yet"
                       }
+                      nudgeContext={{
+                        targetUserId: personId,
+                        firstName: personFirstName,
+                        cardName: c.name,
+                        initialNudged: personNudgedToday,
+                      }}
                     />
                   </div>
                 </details>
@@ -438,18 +522,39 @@ function CreditColumn({
   lines,
   amount,
   sub,
+  nudgeContext,
 }: {
   title: string;
   empty: string;
   lines: CreditLine[];
   amount: (l: CreditLine) => string;
   sub: (l: CreditLine) => string;
+  nudgeContext?: {
+    targetUserId: string;
+    firstName: string;
+    cardName: string;
+    initialNudged: boolean;
+  };
 }) {
   const item = (l: CreditLine) => (
-    <li key={l.benefitId} className="flex items-baseline justify-between gap-3 py-1">
+    <li key={l.benefitId} className="flex items-center justify-between gap-2 py-1.5">
       <span className="min-w-0 truncate">{l.name}</span>
-      <span className="shrink-0 tabular-nums">
-        {amount(l)} <span className="text-xs text-muted-foreground">{sub(l)}</span>
+      <span className="flex shrink-0 items-center gap-2 tabular-nums">
+        <span>
+          {amount(l)} <span className="text-xs text-muted-foreground">{sub(l)}</span>
+        </span>
+        {nudgeContext && (
+          <NudgeButton
+            targetUserId={nudgeContext.targetUserId}
+            firstName={nudgeContext.firstName}
+            initialNudged={nudgeContext.initialNudged}
+            benefitName={l.name}
+            cardName={nudgeContext.cardName}
+            remainingCents={l.leftCents}
+            nudgedLabel="Nudged today"
+            compact
+          />
+        )}
       </span>
     </li>
   );

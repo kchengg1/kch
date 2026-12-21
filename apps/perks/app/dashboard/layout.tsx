@@ -1,9 +1,16 @@
 import Link from "next/link";
 import { Container } from "@kch/ui";
 import { appConfig } from "@/app.config";
-import { DashboardNav, MobileTabBar, NewsLink, SettingsLink } from "@/components/dashboard-nav";
+import {
+  DashboardNav,
+  MobileTabBar,
+  NewsLink,
+  NotificationBell,
+  SettingsLink,
+} from "@/components/dashboard-nav";
 import { SignOutButton } from "@/components/sign-out-button";
 import { ThemeToggleButton } from "@/components/theme-toggle";
+import { countUnreadNotifications, listNotifications } from "@/lib/perks";
 import { requireSession } from "@/lib/session";
 
 function initialsOf(name: string, email: string): string {
@@ -15,6 +22,10 @@ function initialsOf(name: string, email: string): string {
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { user } = await requireSession();
+  const [notifications, unreadCount] = await Promise.all([
+    listNotifications(user.id, 30),
+    countUnreadNotifications(user.id),
+  ]);
   const initials = initialsOf(user.name, user.email);
   return (
     <>
@@ -36,6 +47,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
             <DashboardNav />
           </nav>
           <div className="flex items-center gap-1.5 text-sm">
+            <NotificationBell initialItems={notifications} initialUnreadCount={unreadCount} />
             <NewsLink />
             <ThemeToggleButton />
             <SettingsLink />

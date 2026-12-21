@@ -9,6 +9,8 @@ import {
   normalizeInviteName,
   normalizeTestflightUrl,
 } from "./invites";
+import { notifyInviterOfAcceptance } from "./notifications";
+import { today } from "./perks";
 
 export type Inviter = { id: string; name: string; email: string };
 
@@ -199,4 +201,33 @@ export async function revokeFriendInvite(
   }
   const target = deleted[0]!;
   return { message: `Revoked invite for ${target.name || target.email}.` };
+}
+
+/**
+ * Marks any pending invite matching a newly created user's email as accepted
+ * and notifies the inviter (fire-and-forget safe).
+ */
+export async function acceptPendingInviteForUser(newUser: {
+  id: string;
+  email: string;
+  name: string;
+}): Promise<void> {
+  const email = newUser.email.trim().toLowerCase();
+  if (!email) return;
+  const accepted = await db
+    .update(perksInvite)
+    .set({ acceptedAt: new Date() })
+    .where(and(eq(perksInvite.email, email), isNull(perksInvite.acceptedAt)))
+    .returning({
+      invitedByUserId: perksInvite.invitedByUserId,
+      inviteeName: perksInvite.name,
+    });
+  for (const row of accepted) {
+    void notifyInviterOfAcceptance({
+      inviterUserId: row.invitedByUserId,
+      inviteeUserId: newUser.id,
+      inviteeName: newUser.name || row.inviteeName || email,
+      today: today(),
+    });
+  }
 }

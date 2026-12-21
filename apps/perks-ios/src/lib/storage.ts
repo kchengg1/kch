@@ -85,6 +85,34 @@ export async function setStoredThemeMode(mode: StoredThemeMode): Promise<void> {
   await writeItem(THEME_MODE_KEY, mode);
 }
 
+const EXPO_PUSH_TOKEN_KEY = "perks_expo_push_token";
+const PUSH_OPT_IN_DISMISSED_KEY = "perks_push_opt_in_dismissed_at";
+const WRAPPED_DISMISSED_MONTH_KEY = "perks_wrapped_dismissed_month";
+
+export async function getStoredExpoPushToken(): Promise<string | null> {
+  return readItem(EXPO_PUSH_TOKEN_KEY);
+}
+
+export async function setStoredExpoPushToken(token: string | null): Promise<void> {
+  await writeItem(EXPO_PUSH_TOKEN_KEY, token);
+}
+
+export async function getPushOptInDismissedAt(): Promise<string | null> {
+  return readItem(PUSH_OPT_IN_DISMISSED_KEY);
+}
+
+export async function setPushOptInDismissedAt(iso: string | null): Promise<void> {
+  await writeItem(PUSH_OPT_IN_DISMISSED_KEY, iso);
+}
+
+export async function getWrappedDismissedMonth(): Promise<string | null> {
+  return readItem(WRAPPED_DISMISSED_MONTH_KEY);
+}
+
+export async function setWrappedDismissedMonth(monthKey: string | null): Promise<void> {
+  await writeItem(WRAPPED_DISMISSED_MONTH_KEY, monthKey);
+}
+
 const HOLIDAY_EFFECTS_KEY = "perks_holiday_effects";
 
 /** Seasonal Overview decorations (snowfall / New Year sparkles). Defaults to on. */

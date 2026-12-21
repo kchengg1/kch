@@ -1,15 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-vi.mock("./push", () => ({ sendPush: vi.fn() }));
+vi.mock("@kch/email", () => ({ sendEmail: vi.fn(async () => {}) }));
+vi.mock("./push", () => ({ sendPush: vi.fn(async () => 1) }));
 vi.mock("./perks", () => ({
-  listCertificates: vi.fn(),
-  listHiddenMerchants: vi.fn(),
-  listOffers: vi.fn(),
-  loadPortfolio: vi.fn(),
+  listCertificates: vi.fn(async () => []),
+  listHiddenMerchants: vi.fn(async () => []),
+  listOffers: vi.fn(async () => []),
+  loadPortfolio: vi.fn(async () => ({ cards: [], benefits: [], usage: [] })),
 }));
 
-import { buildDigest } from "./digest";
+import { buildDigest, sendDigest } from "./digest";
+import { loadPortfolio } from "./perks";
+import { sendPush } from "./push";
 import type { BenefitStatus } from "./summary";
 
 const creditFixture: BenefitStatus = {
@@ -82,5 +85,47 @@ describe("buildDigest", () => {
     expect(email!.html).toContain("Certificates expiring");
     expect(email!.html).toContain("Hyatt Cat 1-4 Free Night");
     expect(email!.text).toContain("Hyatt Cat 1-4 Free Night (~$350) (World of Hyatt)");
+  });
+});
+
+describe("sendDigest", () => {
+  it("skips push delivery when skipPush is true so daily cron never double-pushes", async () => {
+    vi.mocked(sendPush).mockClear();
+    vi.mocked(loadPortfolio).mockResolvedValueOnce({
+      cards: [
+        {
+          ...creditFixture.card,
+          userId: "u1",
+          issuer: "American Express",
+          templateKey: "amex-gold",
+          business: false,
+          closedOn: null,
+          msrCents: null,
+          msrDeadline: null,
+          msrSpentCents: 0,
+          bonusText: "",
+          bonusReceivedOn: null,
+          offersCheckedAt: null,
+          createdAt: new Date(),
+        },
+      ],
+      benefits: [
+        {
+          ...creditFixture.benefit,
+          userId: "u1",
+          myValueCents: null,
+          createdAt: new Date(),
+        },
+      ],
+      usage: [],
+    });
+
+    const sent = await sendDigest(
+      { id: "u1", email: "owner@example.com", name: "Sam" },
+      "2026-12-26",
+      { skipPush: true },
+    );
+    expect(sent).toBe(true);
+    expect(sendPush).not.toHaveBeenCalled();
   });
 });

@@ -77,6 +77,21 @@ describe("buildStatuses", () => {
   it("ignores closed cards", () => {
     expect(buildStatuses([{ ...csr, closed: true }], [benefit({})], [], TODAY)).toEqual([]);
   });
+
+  it("treats skipped periods as done with zero remaining without inflating capturedCents", () => {
+    const lyft = benefit({ id: "lyft", amountCents: 1000 });
+    const usage = [{ benefitId: "lyft", periodKey: "2026-11", usedCents: 0, skipped: true }];
+    const statuses = buildStatuses([csr], [lyft], usage, TODAY);
+    expect(statuses[0]).toMatchObject({
+      usedCents: 0,
+      remainingCents: 0,
+      done: true,
+      skipped: true,
+    });
+    expect(actionable(statuses)).toEqual([]);
+    const [summary] = summarizeCards([csr], [lyft], usage, TODAY);
+    expect(summary?.capturedCents).toBe(0);
+  });
 });
 
 describe("actionable", () => {

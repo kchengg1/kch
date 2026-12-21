@@ -12,9 +12,12 @@ import {
   perksCertificate,
   perksHiddenMerchant,
   perksInvite,
+  perksMobilePushToken,
+  perksNotification,
   perksPoints,
   perksReferral,
   perksSpendTarget,
+  sql,
   user,
   perksRedemption,
   perksRetentionOffer,
@@ -24,9 +27,12 @@ import {
   type PerksBenefit,
   type PerksCard,
   type PerksOffer,
+  type PerksSettings,
   type PerksUsage,
 } from "@kch/db";
+import type { MobileNotification, NotificationKind, NotificationPrefs } from "@kch/perks-types";
 import { getTemplate } from "./catalog";
+import { DEFAULT_NOTIFICATION_PREFS } from "./engagement";
 import { SPEND_TARGETS } from "./spend-targets";
 import { todayIn } from "./periods";
 import { summarizeCards } from "./summary";
@@ -285,7 +291,7 @@ export async function listRetentionOffers(userId: string) {
     .orderBy(desc(perksRetentionOffer.receivedOn), desc(perksRetentionOffer.createdAt));
 }
 
-export async function getSettings(userId: string) {
+export async function getSettings(userId: string): Promise<PerksSettings> {
   const [row] = await db
     .select()
     .from(perksSettings)
@@ -299,8 +305,227 @@ export async function getSettings(userId: string) {
       shareRankings: true,
       spendProfileJson: "{}",
       rotatingActivationsJson: "{}",
+      ...DEFAULT_NOTIFICATION_PREFS,
+      lastAutoPushOn: null,
+      lastWinbackOn: null,
+      lastMonthlyRecapOn: null,
     }
   );
+}
+
+export function extractNotificationPrefs(
+  settings: Partial<PerksSettings> | null | undefined,
+): NotificationPrefs {
+  return {
+    notifyExpiring: settings?.notifyExpiring ?? DEFAULT_NOTIFICATION_PREFS.notifyExpiring,
+    notifyResets: settings?.notifyResets ?? DEFAULT_NOTIFICATION_PREFS.notifyResets,
+    notifyGroup: settings?.notifyGroup ?? DEFAULT_NOTIFICATION_PREFS.notifyGroup,
+    notifyCardNews: settings?.notifyCardNews ?? DEFAULT_NOTIFICATION_PREFS.notifyCardNews,
+    notifyHourEt: settings?.notifyHourEt ?? DEFAULT_NOTIFICATION_PREFS.notifyHourEt,
+    quietStartHour: settings?.quietStartHour ?? DEFAULT_NOTIFICATION_PREFS.quietStartHour,
+    quietEndHour: settings?.quietEndHour ?? DEFAULT_NOTIFICATION_PREFS.quietEndHour,
+  };
+}
+
+export function sanitizeNotificationPrefsPatch(
+  raw: Partial<NotificationPrefs>,
+): Partial<NotificationPrefs> {
+  const out: Partial<NotificationPrefs> = {};
+  if (typeof raw.notifyExpiring === "boolean") out.notifyExpiring = raw.notifyExpiring;
+  if (typeof raw.notifyResets === "boolean") out.notifyResets = raw.notifyResets;
+  if (typeof raw.notifyGroup === "boolean") out.notifyGroup = raw.notifyGroup;
+  if (typeof raw.notifyCardNews === "boolean") out.notifyCardNews = raw.notifyCardNews;
+  const clampHour = (h: unknown): number | null => {
+    if (typeof h !== "number" || !Number.isFinite(h)) return null;
+    const n = Math.floor(h);
+    return n >= 0 && n <= 23 ? n : null;
+  };
+  const notifyHourEt = clampHour(raw.notifyHourEt);
+  if (notifyHourEt !== null) out.notifyHourEt = notifyHourEt;
+  const quietStartHour = clampHour(raw.quietStartHour);
+  if (quietStartHour !== null) out.quietStartHour = quietStartHour;
+  const quietEndHour = clampHour(raw.quietEndHour);
+  if (quietEndHour !== null) out.quietEndHour = quietEndHour;
+  return out;
+}
+
+export async function updateNotificationPrefs(
+  userId: string,
+  patch: Partial<NotificationPrefs>,
+): Promise<NotificationPrefs> {
+  const clean = sanitizeNotificationPrefsPatch(patch);
+  if (Object.keys(clean).length > 0) {
+    await db
+      .insert(perksSettings)
+      .values({ userId, ...clean })
+      .onConflictDoUpdate({
+        target: perksSettings.userId,
+        set: clean,
+      });
+  }
+  const updated = await getSettings(userId);
+  return extractNotificationPrefs(updated);
+}
+
+/** Recent non-dismissed in-app notifications for the Notification Bell / Center. */
+export async function listNotifications(userId: string, limit = 40): Promise<MobileNotification[]> {
+  const rows = await db
+    .select({
+      id: perksNotification.id,
+      kind: perksNotification.kind,
+      title: perksNotification.title,
+      body: perksNotification.body,
+      url: perksNotification.url,
+      readAt: perksNotification.readAt,
+      createdAt: perksNotification.createdAt,
+      actorName: user.name,
+    })
+    .from(perksNotification)
+    .leftJoin(user, eq(user.id, perksNotification.actorUserId))
+    .where(and(eq(perksNotification.userId, userId), isNull(perksNotification.dismissedAt)))
+    .orderBy(desc(perksNotification.createdAt))
+    .limit(limit);
+
+  return rows.map((r) => ({
+    id: r.id,
+    kind: r.kind as NotificationKind,
+    title: r.title,
+    body: r.body,
+    url: r.url,
+    actorFirstName: r.actorName ? r.actorName.split(" ")[0] || r.actorName : null,
+    readAt: r.readAt ? r.readAt.toISOString() : null,
+    createdAt: r.createdAt.toISOString(),
+  }));
+}
+
+export async function countUnreadNotifications(userId: string): Promise<number> {
+  const [row] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(perksNotification)
+    .where(
+      and(
+        eq(perksNotification.userId, userId),
+        isNull(perksNotification.readAt),
+        isNull(perksNotification.dismissedAt),
+      ),
+    );
+  return row?.count ?? 0;
+}
+
+export async function markNotificationRead(userId: string, id: string): Promise<void> {
+  await db
+    .update(perksNotification)
+    .set({ readAt: new Date() })
+    .where(
+      and(
+        eq(perksNotification.id, id),
+        eq(perksNotification.userId, userId),
+        isNull(perksNotification.readAt),
+      ),
+    );
+}
+
+export async function markAllNotificationsRead(userId: string): Promise<void> {
+  await db
+    .update(perksNotification)
+    .set({ readAt: new Date() })
+    .where(
+      and(
+        eq(perksNotification.userId, userId),
+        isNull(perksNotification.readAt),
+        isNull(perksNotification.dismissedAt),
+      ),
+    );
+}
+
+export async function dismissNotification(userId: string, id: string): Promise<void> {
+  const now = new Date();
+  await db
+    .update(perksNotification)
+    .set({ dismissedAt: now, readAt: now })
+    .where(and(eq(perksNotification.id, id), eq(perksNotification.userId, userId)));
+}
+
+export async function hasMobilePushToken(userId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: perksMobilePushToken.id })
+    .from(perksMobilePushToken)
+    .where(eq(perksMobilePushToken.userId, userId))
+    .limit(1);
+  return Boolean(row);
+}
+
+export async function registerMobilePushToken(
+  userId: string,
+  token: string,
+  platform: "ios" | "android",
+  deviceName = "",
+): Promise<void> {
+  await db
+    .insert(perksMobilePushToken)
+    .values({
+      id: crypto.randomUUID(),
+      userId,
+      token,
+      platform,
+      deviceName: deviceName.slice(0, 120),
+    })
+    .onConflictDoUpdate({
+      target: perksMobilePushToken.token,
+      set: {
+        userId,
+        platform,
+        deviceName: deviceName.slice(0, 120),
+        updatedAt: new Date(),
+      },
+    });
+}
+
+export async function unregisterMobilePushToken(userId: string, token: string): Promise<void> {
+  await db
+    .delete(perksMobilePushToken)
+    .where(and(eq(perksMobilePushToken.token, token), eq(perksMobilePushToken.userId, userId)));
+}
+
+/** User IDs that `senderId` already nudged on `todayStr` (YYYY-MM-DD). */
+export async function listNudgedTodayUserIds(
+  senderId: string,
+  todayStr: string,
+): Promise<string[]> {
+  const dedupeKey = `nudge:${senderId}:${todayStr}`;
+  const rows = await db
+    .select({ userId: perksNotification.userId })
+    .from(perksNotification)
+    .where(
+      and(
+        eq(perksNotification.kind, "nudge"),
+        eq(perksNotification.actorUserId, senderId),
+        eq(perksNotification.dedupeKey, dedupeKey),
+      ),
+    );
+  return rows.map((r) => r.userId);
+}
+
+/** Marks a benefit period as explicitly skipped without inflating capturedCents. */
+export async function skipBenefitPeriod(
+  userId: string,
+  benefitId: string,
+  periodKey: string,
+): Promise<void> {
+  await db
+    .insert(perksUsage)
+    .values({
+      id: crypto.randomUUID(),
+      benefitId,
+      userId,
+      periodKey,
+      usedCents: 0,
+      skipped: true,
+    })
+    .onConflictDoUpdate({
+      target: [perksUsage.benefitId, perksUsage.periodKey],
+      set: { skipped: true, updatedAt: new Date() },
+    });
 }
 
 export function parseJsonRecord<T>(raw: string | null | undefined): Record<string, T> {

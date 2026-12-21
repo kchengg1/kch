@@ -16,6 +16,7 @@
     },
     "ios": {
       "bundleIdentifier": "com.kchengg1.perks",
+      "buildNumber": "2",
       "supportsTablet": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -41,7 +42,14 @@
         {
           "faceIDPermission": "Allow Perks to use Face ID to sign in and unlock your account."
         }
-      ]
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#007AFF"
+        }
+      ],
+      "./plugins/withPerksWidget"
     ],
     "runtimeVersion": {
       "policy": "appVersion"

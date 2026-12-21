@@ -89,6 +89,8 @@ export const perksUsage = pgTable(
     /** Identifies the period, e.g. 2026-11, 2026-Q4, 2026-H2, 2026, A2026. */
     periodKey: text("period_key").notNull(),
     usedCents: integer("used_cents").notNull().default(0),
+    /** True when the owner explicitly skipped this period (counts as settled without inflating capturedCents). */
+    skipped: boolean("skipped").notNull().default(false),
     updatedAt: timestamp("updated_at")
       .notNull()
       .defaultNow()
@@ -174,6 +176,58 @@ export const perksPushSubscription = pgTable(
   (t) => [index("perks_push_subscription_user_id_idx").on(t.userId)],
 );
 
+/** A native iOS or Android Expo push token registered by a signed-in user. */
+export const perksMobilePushToken = pgTable(
+  "perks_mobile_push_token",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    token: text("token").notNull().unique(),
+    /** "ios" | "android" */
+    platform: text("platform").notNull(),
+    deviceName: text("device_name").notNull().default(""),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [index("perks_mobile_push_token_user_id_idx").on(t.userId)],
+);
+
+/** An in-app notification item shown in the Notification Bell / Notification Center. */
+export const perksNotification = pgTable(
+  "perks_notification",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /**
+     * expiring | last_call | reset | rotating_5pct | annual_fee | card_news |
+     * stale_sync | msr_pace | nudge | rank_change | group_offer |
+     * monthly_recap | referral_invite | winback | system
+     */
+    kind: text("kind").notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    url: text("url").notNull().default("/dashboard"),
+    actorUserId: text("actor_user_id").references(() => user.id, { onDelete: "set null" }),
+    /** Optional per-user deduplication key; NULL allows unlimited non-deduped rows in Postgres. */
+    dedupeKey: text("dedupe_key"),
+    metaJson: text("meta_json").notNull().default("{}"),
+    readAt: timestamp("read_at"),
+    dismissedAt: timestamp("dismissed_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("perks_notification_user_created_idx").on(t.userId, t.createdAt),
+    uniqueIndex("perks_notification_user_dedupe_idx").on(t.userId, t.dedupeKey),
+  ],
+);
+
 /**
  * The app's push signing keys (VAPID), made on first use so there is nothing
  * to configure. A single row.
@@ -255,6 +309,23 @@ export const perksSettings = pgTable("perks_settings", {
   spendProfileJson: text("spend_profile_json").notNull().default("{}"),
   /** JSON map of activated 5% rotating quarters, keyed by "<templateKey>:<YYYY-QN>". */
   rotatingActivationsJson: text("rotating_activations_json").notNull().default("{}"),
+  /** Granular notification preferences & delivery tracking. */
+  notifyExpiring: boolean("notify_expiring").notNull().default(true),
+  notifyResets: boolean("notify_resets").notNull().default(true),
+  notifyGroup: boolean("notify_group").notNull().default(true),
+  notifyCardNews: boolean("notify_card_news").notNull().default(true),
+  /** Preferred automated delivery hour in America/New_York (0–23). */
+  notifyHourEt: integer("notify_hour_et").notNull().default(9),
+  /** Quiet hours start in America/New_York (0–23), e.g. 22 for 10 PM. */
+  quietStartHour: integer("quiet_start_hour").notNull().default(22),
+  /** Quiet hours end in America/New_York (0–23), e.g. 8 for 8 AM. */
+  quietEndHour: integer("quiet_end_hour").notNull().default(8),
+  /** Calendar date (YYYY-MM-DD) of last automated push, enforcing max 1 automated push/day. */
+  lastAutoPushOn: date("last_auto_push_on", { mode: "string" }),
+  /** Calendar date (YYYY-MM-DD) of last win-back re-engagement alert. */
+  lastWinbackOn: date("last_winback_on", { mode: "string" }),
+  /** Calendar date (YYYY-MM-DD) of last Monthly Wrapped recap notification. */
+  lastMonthlyRecapOn: date("last_monthly_recap_on", { mode: "string" }),
 });
 
 /** An in-app invitation letting a friend create a Perks account without editing ALLOWED_EMAILS. */
@@ -344,3 +415,7 @@ export type PerksSpendTarget = typeof perksSpendTarget.$inferSelect;
 export type PerksInvite = typeof perksInvite.$inferSelect;
 export type PerksCertificate = typeof perksCertificate.$inferSelect;
 export type PerksRetentionOffer = typeof perksRetentionOffer.$inferSelect;
+export type PerksNotification = typeof perksNotification.$inferSelect;
+export type NewPerksNotification = typeof perksNotification.$inferInsert;
+export type PerksMobilePushToken = typeof perksMobilePushToken.$inferSelect;
+export type NewPerksMobilePushToken = typeof perksMobilePushToken.$inferInsert;
