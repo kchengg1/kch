@@ -56,25 +56,29 @@ import {
 } from "../lib/earn";
 import {
   centsToInputDollars,
+  dueLabel,
   formatCents,
   formatCpp,
   formatDate,
   formatSignedCents,
 } from "../lib/format";
-import { tapHaptic } from "../lib/haptics";
-import type {
-  CardsSubTabKey,
-  MobileActionPayload,
-  MobileBootstrap,
-  MobileCard,
-  TabKey,
-} from "../types";
+import { successHaptic, tapHaptic } from "../lib/haptics";
+import { getCardVerdict, sortWalletCards, type WalletSortKey } from "../lib/insights";
+import type { CardsSubTabKey, MobileActionPayload, MobileBootstrap, MobileCard } from "../types";
 import { BonusesScreen } from "./BonusesScreen";
+import { OffersScreen } from "./OffersScreen";
 
 const SUB_TABS: { key: CardsSubTabKey; label: string }[] = [
   { key: "cards", label: "Wallet" },
-  { key: "pick", label: "Which card?" },
+  { key: "offers", label: "Offers" },
+  { key: "pick", label: "Pick" },
   { key: "bonuses", label: "Bonuses" },
+];
+
+const SORT_TABS: { key: WalletSortKey; label: string }[] = [
+  { key: "net", label: "Net" },
+  { key: "fee", label: "Fee" },
+  { key: "renewal", label: "Renewal" },
 ];
 
 type AddSheetTab = "catalog" | "custom" | "import";
@@ -186,7 +190,7 @@ const WhichCardPane = React.memo(function WhichCardPane({
   onRefresh,
   onAction,
   onOpenCard,
-  onNavigateTab,
+  onOpenOffers,
   onAddFirstCard,
 }: {
   data: MobileBootstrap;
@@ -195,7 +199,7 @@ const WhichCardPane = React.memo(function WhichCardPane({
   onRefresh: () => void;
   onAction: (payload: MobileActionPayload, key: string) => Promise<void>;
   onOpenCard: (cardId: string) => void;
-  onNavigateTab: (tab: TabKey) => void;
+  onOpenOffers: () => void;
   onAddFirstCard: () => void;
 }) {
   const insets = useSafeAreaInsets();
@@ -696,7 +700,7 @@ const WhichCardPane = React.memo(function WhichCardPane({
                           <Pressable
                             onPress={() => {
                               tapHaptic();
-                              onNavigateTab("offers");
+                              onOpenOffers();
                             }}
                             style={({ pressed }) => [
                               styles.offerBannerRow,
@@ -1023,7 +1027,6 @@ export const CardsScreen = React.memo(function CardsScreen({
   onVoidAction,
   onOpenCard,
   onOpenCatchUp,
-  onNavigateTab,
 }: {
   data: MobileBootstrap;
   refreshing: boolean;
@@ -1036,7 +1039,6 @@ export const CardsScreen = React.memo(function CardsScreen({
   onVoidAction: (payload: MobileActionPayload, key: string) => Promise<void>;
   onOpenCard: (cardId: string) => void;
   onOpenCatchUp: () => void;
-  onNavigateTab: (tab: TabKey) => void;
 }) {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
@@ -1044,6 +1046,8 @@ export const CardsScreen = React.memo(function CardsScreen({
   const tabBarClearance = useTabBarClearance();
 
   const [viewMode, setViewMode] = useState<"wallet" | "list">("wallet");
+  const [sortKey, setSortKey] = useState<WalletSortKey>("net");
+  const [focusedCardId, setFocusedCardId] = useState<string | null>(null);
   const [addSheetOpen, setAddSheetOpen] = useState(false);
   const [addSheetTab, setAddSheetTab] = useState<AddSheetTab>("catalog");
   const [catalogFilter, setCatalogFilter] = useState("");
@@ -1057,6 +1061,7 @@ export const CardsScreen = React.memo(function CardsScreen({
 
   const [mountedSubTabs, setMountedSubTabs] = useState<Record<CardsSubTabKey, boolean>>({
     cards: true,
+    offers: subTab === "offers",
     pick: subTab === "pick",
     bonuses: subTab === "bonuses",
   });
@@ -1071,8 +1076,31 @@ export const CardsScreen = React.memo(function CardsScreen({
     setAddSheetOpen(true);
   }, [onSubTabChange]);
 
+  const handleOpenOffersSubTab = useCallback(() => {
+    onSubTabChange("offers");
+  }, [onSubTabChange]);
+
   const openCards = useMemo(() => data.cards.filter((c) => !c.closed), [data.cards]);
+  const sortedOpenCards = useMemo(() => sortWalletCards(openCards, sortKey), [openCards, sortKey]);
   const closedCards = useMemo(() => data.cards.filter((c) => c.closed), [data.cards]);
+
+  const focusedCard = useMemo(() => {
+    if (sortedOpenCards.length === 0) return null;
+    return sortedOpenCards.find((c) => c.id === focusedCardId) ?? sortedOpenCards[0] ?? null;
+  }, [sortedOpenCards, focusedCardId]);
+
+  const focusedCardDue = useMemo(() => {
+    if (!focusedCard) return [];
+    return data.overview.soon.filter((s) => s.card.id === focusedCard.id);
+  }, [data.overview.soon, focusedCard]);
+
+  const portfolioFees = data.overview.pnl.annualFeesCents || data.overview.annualFeesCents;
+  const portfolioCaptured = Math.max(
+    data.overview.pnl.totalValueCents,
+    data.overview.capturedCents,
+  );
+  const portfolioNet = portfolioCaptured - portfolioFees;
+  const portfolioRoi = portfolioFees > 0 ? Math.round((portfolioNet / portfolioFees) * 100) : null;
 
   const filteredCatalog = useMemo(() => {
     const q = catalogFilter.trim().toLowerCase();
@@ -1139,23 +1167,20 @@ export const CardsScreen = React.memo(function CardsScreen({
           >
             <LargeTitleHeader
               title="Wallet"
-              eyebrow={`${openCards.length} open${closedCards.length > 0 ? ` · ${closedCards.length} closed` : ""}`}
+              eyebrow={`${openCards.length} cards · ${formatSignedCents(portfolioNet)} net`}
               right={
                 <>
-                  <IconButton
-                    icon={viewMode === "wallet" ? "list.bullet" : "rectangle.stack"}
-                    label={viewMode === "wallet" ? "Switch to list view" : "Switch to wallet stack"}
-                    onPress={() => setViewMode((v) => (v === "wallet" ? "list" : "wallet"))}
-                  />
                   <IconButton
                     icon="tray.and.arrow.down"
                     label="Import statement"
                     onPress={onOpenCatchUp}
+                    size={40}
                   />
                   <IconButton
                     icon="plus"
                     label="Add card"
                     tone="primary"
+                    size={40}
                     onPress={() => {
                       setAddSheetTab("catalog");
                       setAddSheetOpen(true);
@@ -1164,6 +1189,58 @@ export const CardsScreen = React.memo(function CardsScreen({
                 </>
               }
             />
+
+            {openCards.length > 0 ? (
+              <View style={styles.walletControlRow}>
+                <View style={styles.walletSortWrap}>
+                  <SegmentedBar<WalletSortKey>
+                    options={SORT_TABS}
+                    value={sortKey}
+                    onChange={setSortKey}
+                  />
+                </View>
+                <View style={styles.viewToggleTrack}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Fanned stack view"
+                    onPress={() => {
+                      tapHaptic();
+                      setViewMode("wallet");
+                    }}
+                    style={[
+                      styles.viewToggleBtn,
+                      viewMode === "wallet" && styles.viewToggleBtnActive,
+                    ]}
+                  >
+                    <AppIcon
+                      name="rectangle.stack"
+                      size={16}
+                      color={viewMode === "wallet" ? colors.ink : colors.muted}
+                      weight="semibold"
+                    />
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Compact list view"
+                    onPress={() => {
+                      tapHaptic();
+                      setViewMode("list");
+                    }}
+                    style={[
+                      styles.viewToggleBtn,
+                      viewMode === "list" && styles.viewToggleBtnActive,
+                    ]}
+                  >
+                    <AppIcon
+                      name="list.bullet"
+                      size={16}
+                      color={viewMode === "list" ? colors.ink : colors.muted}
+                      weight="semibold"
+                    />
+                  </Pressable>
+                </View>
+              </View>
+            ) : null}
 
             {openCards.length === 0 ? (
               <SectionCard style={styles.emptyCard}>
@@ -1181,16 +1258,188 @@ export const CardsScreen = React.memo(function CardsScreen({
                 />
               </SectionCard>
             ) : viewMode === "wallet" ? (
-              <WalletCardStack cards={openCards} onOpenCard={onOpenCard} />
+              <>
+                <WalletCardStack
+                  cards={sortedOpenCards}
+                  selectedCardId={focusedCard?.id ?? null}
+                  badgeMode={sortKey}
+                  today={data.today}
+                  onSelectCard={setFocusedCardId}
+                  onOpenCard={onOpenCard}
+                />
+
+                {/* Focused Card Live Inspector */}
+                {focusedCard
+                  ? (() => {
+                      const verdict = getCardVerdict(focusedCard);
+                      return (
+                        <SectionCard style={styles.inspectorCard}>
+                          <View style={styles.inspectorHead}>
+                            <View style={styles.flexShrink}>
+                              <Text style={styles.inspectorTitle} numberOfLines={1}>
+                                {focusedCard.name}
+                              </Text>
+                              <Text style={[styles.compactSub, NUM_STYLE]} numberOfLines={1}>
+                                {focusedCard.nextFeeOn
+                                  ? `Renews ${formatDate(focusedCard.nextFeeOn, data.today)}`
+                                  : focusedCard.issuer || "Card"}
+                                {focusedCard.annualFeeCents > 0
+                                  ? ` · ${formatCents(focusedCard.annualFeeCents)}/yr`
+                                  : " · No annual fee"}
+                              </Text>
+                            </View>
+                            <Badge label={verdict.label} tone={verdict.tone} />
+                          </View>
+
+                          {focusedCard.annualFeeCents > 0 || focusedCard.availableCents > 0 ? (
+                            <View style={styles.inspectorPayback}>
+                              <View style={styles.inspectorPaybackRow}>
+                                <Text style={styles.inspectorMeta}>
+                                  {focusedCard.annualFeeCents > 0
+                                    ? "Fee payback"
+                                    : "Credits captured"}
+                                </Text>
+                                <Text style={[styles.inspectorPaybackVal, NUM_STYLE]}>
+                                  {formatCents(focusedCard.capturedCents)} /{" "}
+                                  {formatCents(
+                                    focusedCard.annualFeeCents > 0
+                                      ? focusedCard.annualFeeCents
+                                      : focusedCard.availableCents,
+                                  )}{" "}
+                                  {focusedCard.annualFeeCents > 0 ? (
+                                    <Text
+                                      style={{
+                                        color:
+                                          verdict.netCents >= 0 ? colors.greenInk : colors.muted,
+                                      }}
+                                    >
+                                      ({formatSignedCents(verdict.netCents)})
+                                    </Text>
+                                  ) : null}
+                                </Text>
+                              </View>
+                              <Meter
+                                value={focusedCard.capturedCents}
+                                max={Math.max(
+                                  focusedCard.annualFeeCents,
+                                  focusedCard.availableCents,
+                                  1,
+                                )}
+                                tone={verdict.netCents > 0 ? "green" : "dark"}
+                              />
+                            </View>
+                          ) : null}
+
+                          {focusedCardDue.length > 0 ? (
+                            <View style={styles.inspectorDueList}>
+                              <Text style={styles.inspectorSubheading}>UPCOMING CREDITS</Text>
+                              {focusedCardDue.slice(0, 4).map((item, idx) => {
+                                const periodKey = item.period?.key ?? "";
+                                const actionKey = `${item.benefit.id}:${periodKey}`;
+                                return (
+                                  <React.Fragment key={actionKey || idx}>
+                                    {idx > 0 ? <HairlineDivider inset={0} /> : null}
+                                    <View style={styles.inspectorDueRow}>
+                                      <View style={styles.flexShrink}>
+                                        <Text style={styles.inspectorDueTitle} numberOfLines={1}>
+                                          {item.benefit.name}
+                                        </Text>
+                                        <Text
+                                          style={[
+                                            styles.inspectorDueSub,
+                                            NUM_STYLE,
+                                            item.daysLeft !== null &&
+                                              item.daysLeft <= 3 && { color: colors.amberInk },
+                                          ]}
+                                          numberOfLines={1}
+                                        >
+                                          {dueLabel(item.daysLeft) || "Open"}
+                                        </Text>
+                                      </View>
+                                      <Text style={[styles.inspectorDueAmt, NUM_STYLE]}>
+                                        {formatCents(item.remainingCents)}
+                                      </Text>
+                                      {periodKey ? (
+                                        <Pressable
+                                          accessibilityRole="button"
+                                          accessibilityLabel={`Mark ${item.benefit.name} used`}
+                                          hitSlop={8}
+                                          disabled={busyKey === actionKey}
+                                          onPress={() => {
+                                            successHaptic();
+                                            void onVoidAction(
+                                              {
+                                                type: "usage.markUsed",
+                                                benefitId: item.benefit.id,
+                                                periodKey,
+                                              },
+                                              actionKey,
+                                            );
+                                          }}
+                                          style={styles.inspectorCheck}
+                                        >
+                                          <AppIcon
+                                            name="checkmark"
+                                            size={12}
+                                            color={colors.faint}
+                                            weight="bold"
+                                          />
+                                        </Pressable>
+                                      ) : null}
+                                    </View>
+                                  </React.Fragment>
+                                );
+                              })}
+                            </View>
+                          ) : null}
+
+                          <ScalePressable
+                            haptic
+                            scaleTo={0.985}
+                            onPress={() => onOpenCard(focusedCard.id)}
+                            style={styles.inspectorDetailBtn}
+                          >
+                            <Text style={styles.inspectorDetailBtnText}>
+                              Open full card details
+                            </Text>
+                            <DisclosureChevron />
+                          </ScalePressable>
+                        </SectionCard>
+                      );
+                    })()
+                  : null}
+              </>
             ) : (
-              <GroupedCard>
-                {openCards.map((card, idx) => (
-                  <React.Fragment key={card.id}>
-                    {idx > 0 ? <HairlineDivider inset={74} /> : null}
-                    <CompactCardRow card={card} today={data.today} onOpenCard={onOpenCard} />
-                  </React.Fragment>
-                ))}
-              </GroupedCard>
+              <>
+                <SectionCard style={styles.portfolioSummaryCard}>
+                  <View>
+                    <Text style={styles.inspectorMeta}>Portfolio net</Text>
+                    <Text style={[styles.portfolioNetVal, NUM_STYLE]}>
+                      {formatSignedCents(portfolioNet)}
+                    </Text>
+                  </View>
+                  <View style={styles.portfolioRightCol}>
+                    {portfolioRoi !== null ? (
+                      <Badge
+                        label={`${portfolioRoi >= 0 ? "+" : ""}${portfolioRoi}% ROI`}
+                        tone={portfolioNet >= 0 ? "green" : "amber"}
+                      />
+                    ) : null}
+                    <Text style={[styles.compactSub, NUM_STYLE]}>
+                      {formatCents(portfolioCaptured)} / {formatCents(portfolioFees)}
+                    </Text>
+                  </View>
+                </SectionCard>
+
+                <GroupedCard>
+                  {sortedOpenCards.map((card, idx) => (
+                    <React.Fragment key={card.id}>
+                      {idx > 0 ? <HairlineDivider inset={74} /> : null}
+                      <CompactCardRow card={card} today={data.today} onOpenCard={onOpenCard} />
+                    </React.Fragment>
+                  ))}
+                </GroupedCard>
+              </>
             )}
 
             {closedCards.length > 0 ? (
@@ -1214,6 +1463,23 @@ export const CardsScreen = React.memo(function CardsScreen({
           </ScrollView>
         </View>
 
+        {mountedSubTabs.offers ? (
+          <View
+            style={subTab === "offers" ? styles.subPaneActive : styles.subPaneHidden}
+            pointerEvents={subTab === "offers" ? "auto" : "none"}
+            accessibilityElementsHidden={subTab !== "offers"}
+            importantForAccessibility={subTab === "offers" ? "auto" : "no-hide-descendants"}
+          >
+            <OffersScreen
+              data={data}
+              refreshing={subTab === "offers" && refreshing}
+              busyKey={subTab === "offers" ? busyKey : null}
+              onRefresh={onRefresh}
+              onAction={onVoidAction}
+            />
+          </View>
+        ) : null}
+
         {mountedSubTabs.pick ? (
           <View
             style={subTab === "pick" ? styles.subPaneActive : styles.subPaneHidden}
@@ -1228,7 +1494,7 @@ export const CardsScreen = React.memo(function CardsScreen({
               onRefresh={onRefresh}
               onAction={onVoidAction}
               onOpenCard={onOpenCard}
-              onNavigateTab={onNavigateTab}
+              onOpenOffers={handleOpenOffersSubTab}
               onAddFirstCard={handleAddFirstCard}
             />
           </View>
@@ -1888,5 +2154,146 @@ const makeStyles = (COLORS: ThemeColors) =>
     switchLabel: {
       fontSize: 16,
       color: COLORS.ink,
+    },
+    walletControlRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    walletSortWrap: {
+      flex: 1,
+    },
+    viewToggleTrack: {
+      flexDirection: "row",
+      backgroundColor: COLORS.subtle,
+      borderRadius: 10,
+      padding: 2.5,
+      gap: 2,
+    },
+    viewToggleBtn: {
+      width: 38,
+      height: 33,
+      borderRadius: 8,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    viewToggleBtnActive: {
+      backgroundColor: COLORS.isDark ? "#3A3A3C" : "#FFFFFF",
+      shadowColor: "#000000",
+      shadowOpacity: COLORS.isDark ? 0.35 : 0.12,
+      shadowRadius: 4,
+      shadowOffset: { width: 0, height: 1 },
+      elevation: 2,
+    },
+    inspectorCard: {
+      gap: 13,
+      padding: 18,
+    },
+    inspectorHead: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      justifyContent: "space-between",
+      gap: 10,
+    },
+    inspectorTitle: {
+      fontSize: 17,
+      fontWeight: "800",
+      color: COLORS.ink,
+      letterSpacing: -0.25,
+    },
+    inspectorPayback: {
+      gap: 7,
+    },
+    inspectorPaybackRow: {
+      flexDirection: "row",
+      alignItems: "baseline",
+      justifyContent: "space-between",
+      gap: 8,
+    },
+    inspectorMeta: {
+      fontSize: 12.5,
+      fontWeight: "600",
+      color: COLORS.muted,
+    },
+    inspectorPaybackVal: {
+      fontSize: 13.5,
+      fontWeight: "800",
+      color: COLORS.ink,
+    },
+    inspectorDueList: {
+      gap: 2,
+    },
+    inspectorSubheading: {
+      fontSize: 11.5,
+      fontWeight: "800",
+      letterSpacing: 0.4,
+      color: COLORS.muted,
+      marginBottom: 2,
+    },
+    inspectorDueRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      minHeight: 46,
+      paddingVertical: 6,
+    },
+    inspectorDueTitle: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: COLORS.ink,
+    },
+    inspectorDueSub: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: COLORS.muted,
+      marginTop: 1,
+    },
+    inspectorDueAmt: {
+      fontSize: 14.5,
+      fontWeight: "800",
+      color: COLORS.ink,
+    },
+    inspectorCheck: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      borderWidth: 1.8,
+      borderColor: COLORS.borderStrong,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    inspectorDetailBtn: {
+      minHeight: 44,
+      borderRadius: 14,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: COLORS.borderStrong,
+      backgroundColor: COLORS.subtle,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+    },
+    inspectorDetailBtnText: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: COLORS.ink,
+    },
+    portfolioSummaryCard: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      padding: 16,
+      gap: 12,
+    },
+    portfolioNetVal: {
+      fontSize: 26,
+      fontWeight: "800",
+      letterSpacing: -0.6,
+      color: COLORS.ink,
+      marginTop: 2,
+    },
+    portfolioRightCol: {
+      alignItems: "flex-end",
+      gap: 5,
     },
   });

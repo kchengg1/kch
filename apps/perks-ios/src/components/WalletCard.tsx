@@ -2,7 +2,8 @@ import React, { useCallback } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { AppIcon, NUM_STYLE, ScalePressable, isLightHex } from "./ui";
-import { formatCents } from "../lib/format";
+import { formatCents, formatDate, formatSignedCents } from "../lib/format";
+import type { WalletSortKey } from "../lib/insights";
 import type { MobileCard } from "../types";
 
 /**
@@ -14,12 +15,16 @@ import type { MobileCard } from "../types";
 export const WalletCardFace = React.memo(function WalletCardFace({
   card,
   stackedLipOnly = false,
+  badgeMode = "net",
+  today,
   onPress,
   onOpenCard,
 }: {
   card: MobileCard;
   /** When stacked underneath another card in Wallet view, emphasise the top lip. */
   stackedLipOnly?: boolean;
+  badgeMode?: WalletSortKey;
+  today?: string;
   onPress?: () => void;
   onOpenCard?: (cardId: string) => void;
 }) {
@@ -44,6 +49,19 @@ export const WalletCardFace = React.memo(function WalletCardFace({
       : "#D7DCE3";
 
   const feeLabel = card.annualFeeCents > 0 ? `${formatCents(card.annualFeeCents)}/yr` : "No fee";
+  const netCents = card.renewal ? card.renewal.netCents : card.capturedCents - card.annualFeeCents;
+  const ridgeBadge =
+    badgeMode === "fee"
+      ? feeLabel
+      : badgeMode === "renewal" && card.nextFeeOn
+        ? formatDate(card.nextFeeOn, today)
+        : !card.closed && card.annualFeeCents > 0
+          ? netCents === 0
+            ? "Even"
+            : formatSignedCents(netCents)
+          : !card.closed && card.availableCents > 0
+            ? `${formatCents(card.capturedCents)} / ${formatCents(card.availableCents)}`
+            : feeLabel;
   const issuerLine = `${card.issuer || "Card"}${card.business ? " · Business" : ""}`;
   const pct =
     card.availableCents > 0
@@ -95,11 +113,7 @@ export const WalletCardFace = React.memo(function WalletCardFace({
           <View style={styles.lipRight}>
             {hasAlert ? <View style={styles.alertDot} /> : null}
             <View style={[styles.feePill, { backgroundColor: pillBg, borderColor: pillBorder }]}>
-              <Text style={[styles.feePillText, { color: ink }, NUM_STYLE]}>
-                {!card.closed && card.availableCents > 0
-                  ? `${formatCents(card.capturedCents)} / ${formatCents(card.availableCents)}`
-                  : feeLabel}
-              </Text>
+              <Text style={[styles.feePillText, { color: ink }, NUM_STYLE]}>{ridgeBadge}</Text>
             </View>
           </View>
         </View>
@@ -173,26 +187,55 @@ export const WalletCardFace = React.memo(function WalletCardFace({
 
 /**
  * Overlapping Apple Wallet card stack.
- * Shows 6–8 cards at a glance with each card's issuer, title, and credit capture
- * progress visible on its exposed lip, and full 1.586:1 face on the front card.
+ * When `selectedCardId` + `onSelectCard` are provided, the selected card moves cleanly to the front
+ * (bottom of the stack) with its full 1.586:1 face visible, while tapping any peeking card brings it
+ * forward to inspect inline.
  */
 export const WalletCardStack = React.memo(function WalletCardStack({
   cards,
+  selectedCardId,
+  badgeMode = "net",
+  today,
+  onSelectCard,
   onOpenCard,
 }: {
   cards: MobileCard[];
+  selectedCardId?: string | null;
+  badgeMode?: WalletSortKey;
+  today?: string;
+  onSelectCard?: (cardId: string) => void;
   onOpenCard: (cardId: string) => void;
 }) {
+  const ordered =
+    selectedCardId && cards.some((c) => c.id === selectedCardId)
+      ? [
+          ...cards.filter((c) => c.id !== selectedCardId),
+          ...cards.filter((c) => c.id === selectedCardId),
+        ]
+      : cards;
+
   return (
     <View style={styles.stackWrap}>
-      {cards.map((card, idx) => {
-        const isLast = idx === cards.length - 1;
+      {ordered.map((card, idx) => {
+        const isFront = idx === ordered.length - 1;
         return (
           <View
             key={card.id}
             style={[styles.stackSlot, idx > 0 && styles.stackOverlap, { zIndex: idx + 1 }]}
           >
-            <WalletCardFace card={card} stackedLipOnly={!isLast} onOpenCard={onOpenCard} />
+            <WalletCardFace
+              card={card}
+              stackedLipOnly={!isFront}
+              badgeMode={badgeMode}
+              today={today}
+              onPress={() => {
+                if (onSelectCard && !isFront) {
+                  onSelectCard(card.id);
+                } else {
+                  onOpenCard(card.id);
+                }
+              }}
+            />
           </View>
         );
       })}

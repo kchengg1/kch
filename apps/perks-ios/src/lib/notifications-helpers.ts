@@ -7,6 +7,9 @@ export const PUSH_OPT_IN_COOLDOWN_DAYS = 14;
 export type DeepLinkTarget =
   | { kind: "card"; cardId: string }
   | { kind: "tab"; tab: TabKey }
+  | { kind: "offers" }
+  | { kind: "points" }
+  | { kind: "people" }
   | { kind: "pick" }
   | { kind: "referrals" }
   | { kind: "certificates" }
@@ -71,7 +74,7 @@ export function parseDeepLinkUrl(raw: string | null | undefined): DeepLinkTarget
   const parts = segments[0]?.toLowerCase() === "dashboard" ? segments.slice(1) : segments;
 
   if (parts.length === 0) {
-    return { kind: "tab", tab: "overview" };
+    return { kind: "tab", tab: "today" };
   }
 
   const head = parts[0]!.toLowerCase();
@@ -80,25 +83,29 @@ export function parseDeepLinkUrl(raw: string | null | undefined): DeepLinkTarget
   const params = new URLSearchParams(queryString);
 
   switch (head) {
+    case "today":
     case "overview":
     case "home":
-      return { kind: "tab", tab: "overview" };
+      return { kind: "tab", tab: "today" };
+    case "wallet":
     case "cards":
       if (second) {
         return { kind: "card", cardId: second };
       }
-      return { kind: "tab", tab: "cards" };
+      return { kind: "tab", tab: "wallet" };
+    case "insights":
+      return { kind: "tab", tab: "insights" };
     case "offers":
-      return { kind: "tab", tab: "offers" };
+      return { kind: "offers" };
     case "people":
     case "friends":
     case "group":
-      return { kind: "tab", tab: "people" };
+      return { kind: "people" };
     case "points":
       if (second?.toLowerCase() === "certificates") {
         return { kind: "certificates" };
       }
-      return { kind: "tab", tab: "points" };
+      return { kind: "points" };
     case "certificates":
       return { kind: "certificates" };
     case "pick":

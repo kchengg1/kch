@@ -15,9 +15,9 @@ describe("parseDeepLinkUrl", () => {
       kind: "card",
       cardId: "card_123",
     });
-    expect(parseDeepLinkUrl("/dashboard/offers")).toEqual({ kind: "tab", tab: "offers" });
-    expect(parseDeepLinkUrl("/dashboard/people")).toEqual({ kind: "tab", tab: "people" });
-    expect(parseDeepLinkUrl("/dashboard/points")).toEqual({ kind: "tab", tab: "points" });
+    expect(parseDeepLinkUrl("/dashboard/offers")).toEqual({ kind: "offers" });
+    expect(parseDeepLinkUrl("/dashboard/people")).toEqual({ kind: "people" });
+    expect(parseDeepLinkUrl("/dashboard/points")).toEqual({ kind: "points" });
     expect(parseDeepLinkUrl("/dashboard/points/certificates")).toEqual({ kind: "certificates" });
     expect(parseDeepLinkUrl("/dashboard/pick")).toEqual({ kind: "pick" });
     expect(parseDeepLinkUrl("/dashboard/catch-up")).toEqual({ kind: "catchUp" });
@@ -32,7 +32,9 @@ describe("parseDeepLinkUrl", () => {
       kind: "yearEnd",
       tab: "jan1",
     });
-    expect(parseDeepLinkUrl("/dashboard")).toEqual({ kind: "tab", tab: "overview" });
+    expect(parseDeepLinkUrl("/dashboard")).toEqual({ kind: "tab", tab: "today" });
+    expect(parseDeepLinkUrl("/dashboard/insights")).toEqual({ kind: "tab", tab: "insights" });
+    expect(parseDeepLinkUrl("/dashboard/wallet")).toEqual({ kind: "tab", tab: "wallet" });
   });
 
   it("parses native perks:// and full https:// URLs", () => {
@@ -41,12 +43,12 @@ describe("parseDeepLinkUrl", () => {
       kind: "card",
       cardId: "amex-plat",
     });
-    expect(parseDeepLinkUrl("perks://offers")).toEqual({ kind: "tab", tab: "offers" });
-    expect(parseDeepLinkUrl("perks://people")).toEqual({ kind: "tab", tab: "people" });
+    expect(parseDeepLinkUrl("perks://offers")).toEqual({ kind: "offers" });
+    expect(parseDeepLinkUrl("perks://people")).toEqual({ kind: "people" });
     expect(parseDeepLinkUrl("perks://catch-up")).toEqual({ kind: "catchUp" });
     expect(parseDeepLinkUrl("perks://news")).toEqual({ kind: "news" });
     expect(parseDeepLinkUrl("perks://settings")).toEqual({ kind: "settings" });
-    expect(parseDeepLinkUrl("perks://")).toEqual({ kind: "tab", tab: "overview" });
+    expect(parseDeepLinkUrl("perks://")).toEqual({ kind: "tab", tab: "today" });
     expect(
       parseDeepLinkUrl("https://kch-six.vercel.app/dashboard/cards/card_42?from=push"),
     ).toEqual({
