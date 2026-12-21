@@ -29,16 +29,28 @@ import { merchantKey } from "@/lib/offer-groups";
 import { detectCardFromOffersText, parseOffers } from "@/lib/offer-parse";
 import { persistOffersForUser } from "@/lib/offer-sync";
 import {
+  notifyGroupOfReferral,
+  notifyGroupOfSpottedOffers,
+  notifyLeaderboardOvertakesAfterUsage,
+  sendFriendNudge,
+} from "@/lib/notifications";
+import {
   addTemplateBenefits,
+  dismissNotification,
   getBenefit,
   getCard,
   getSettings,
   listOffers,
   listPoints,
   loadPortfolio,
-  otherUserIds,
+  markAllNotificationsRead,
+  markNotificationRead,
   parseJsonRecord,
+  registerMobilePushToken,
+  skipBenefitPeriod,
   today,
+  unregisterMobilePushToken,
+  updateNotificationPrefs,
 } from "@/lib/perks";
 import { currentPeriod, isCadence, periodsThisYear } from "@/lib/periods";
 import { defaultCentsPerPoint, parseBalances } from "@/lib/points";
@@ -46,13 +58,32 @@ import { sendPush } from "@/lib/push";
 import { parseCardSheet, parseSheetDate } from "@/lib/sheet-import";
 import { parseStatementCsv, suggestBenefit } from "@/lib/statement-import";
 
+async function existingUsageCents(
+  benefitId: string,
+  userId: string,
+  periodKey: string,
+): Promise<number | null> {
+  const [row] = await db
+    .select({ usedCents: perksUsage.usedCents })
+    .from(perksUsage)
+    .where(
+      and(
+        eq(perksUsage.benefitId, benefitId),
+        eq(perksUsage.userId, userId),
+        eq(perksUsage.periodKey, periodKey),
+      ),
+    )
+    .limit(1);
+  return row ? row.usedCents : null;
+}
+
 async function setUsage(benefitId: string, userId: string, periodKey: string, usedCents: number) {
   await db
     .insert(perksUsage)
-    .values({ id: crypto.randomUUID(), benefitId, userId, periodKey, usedCents })
+    .values({ id: crypto.randomUUID(), benefitId, userId, periodKey, usedCents, skipped: false })
     .onConflictDoUpdate({
       target: [perksUsage.benefitId, perksUsage.periodKey],
-      set: { usedCents, updatedAt: new Date() },
+      set: { usedCents, skipped: false, updatedAt: new Date() },
     });
 }
 
@@ -77,7 +108,17 @@ async function runAction(
     case "usage.markUsed": {
       const benefit = await ownedPeriod(user.id, action.benefitId, action.periodKey);
       if (!benefit) return { error: "Benefit or period not found.", status: 404 };
+      const previousUsedCents = await existingUsageCents(benefit.id, user.id, action.periodKey);
       await setUsage(benefit.id, user.id, action.periodKey, benefit.amountCents);
+      void notifyLeaderboardOvertakesAfterUsage({
+        actor: { id: user.id, name: user.name },
+        benefitId: benefit.id,
+        cardId: benefit.cardId,
+        periodKey: action.periodKey,
+        previousUsedCents,
+        newUsedCents: benefit.amountCents,
+        today: today(),
+      });
       return {};
     }
 
@@ -99,12 +140,25 @@ async function runAction(
     case "usage.logAmount": {
       const benefit = await ownedPeriod(user.id, action.benefitId, action.periodKey);
       if (!benefit) return { error: "Benefit or period not found.", status: 404 };
-      await setUsage(
-        benefit.id,
-        user.id,
-        action.periodKey,
-        Math.min(action.amountCents, benefit.amountCents),
-      );
+      const previousUsedCents = await existingUsageCents(benefit.id, user.id, action.periodKey);
+      const nextUsedCents = Math.min(action.amountCents, benefit.amountCents);
+      await setUsage(benefit.id, user.id, action.periodKey, nextUsedCents);
+      void notifyLeaderboardOvertakesAfterUsage({
+        actor: { id: user.id, name: user.name },
+        benefitId: benefit.id,
+        cardId: benefit.cardId,
+        periodKey: action.periodKey,
+        previousUsedCents,
+        newUsedCents: nextUsedCents,
+        today: today(),
+      });
+      return {};
+    }
+
+    case "usage.skipPeriod": {
+      const benefit = await ownedPeriod(user.id, action.benefitId, action.periodKey);
+      if (!benefit) return { error: "Benefit or period not found.", status: 404 };
+      await skipBenefitPeriod(user.id, benefit.id, action.periodKey);
       return {};
     }
 
@@ -486,13 +540,27 @@ async function runAction(
     case "offers.paste": {
       const card = action.cardId ? await getCard(action.cardId, user.id) : null;
       if (action.cardId && !card) return { error: "Card not found.", status: 404 };
-      const parsed = parseOffers(action.text, today());
+      const now = today();
+      const parsed = parseOffers(action.text, now);
       if (parsed.length === 0) {
         return {
           error: "No offers found in that text. Copy the whole offers page and paste it again.",
         };
       }
+      const prevIds = card?.templateKey
+        ? new Set((await listOffers(user.id)).map((o) => o.id))
+        : null;
       const result = await persistOffersForUser({ userId: user.id, card, offers: parsed });
+      if (card?.templateKey && prevIds && result.savedCount > 0) {
+        const after = await listOffers(user.id);
+        const newlyAdded = after.filter((o) => o.cardId === card.id && !prevIds.has(o.id));
+        void notifyGroupOfSpottedOffers({
+          actor: { id: user.id, name: user.name },
+          card,
+          newlyAddedOffers: newlyAdded,
+          today: now,
+        });
+      }
       return { message: result.message };
     }
 
@@ -507,11 +575,24 @@ async function runAction(
           card = openCards.find((c) => c.id === detectedId) ?? null;
         }
       }
+      const prevIds = card?.templateKey
+        ? new Set((await listOffers(user.id)).map((o) => o.id))
+        : null;
       const result = await persistOffersForUser({
         userId: user.id,
         card,
         offers: action.offers,
       });
+      if (card?.templateKey && prevIds && result.savedCount > 0) {
+        const after = await listOffers(user.id);
+        const newlyAdded = after.filter((o) => o.cardId === card.id && !prevIds.has(o.id));
+        void notifyGroupOfSpottedOffers({
+          actor: { id: user.id, name: user.name },
+          card,
+          newlyAddedOffers: newlyAdded,
+          today: today(),
+        });
+      }
       let updatedPoints = 0;
       if (action.pointsBalances.length > 0) {
         const existingPoints = new Map((await listPoints(user.id)).map((p) => [p.program, p]));
@@ -784,20 +865,15 @@ async function runAction(
         url: action.url,
         reward: action.reward,
       });
-      const first = user.name.split(" ")[0] || "Someone";
-      const others = await otherUserIds(user.id);
-      await Promise.allSettled(
-        others.map((id) =>
-          sendPush(id, {
-            title: `${first} shared a ${action.cardName} referral link`,
-            body: "Applying for this card? Use their link so the bonus stays in the group.",
-            url: "/dashboard/bonuses#referrals",
-            tag: "referral",
-          }),
-        ),
-      );
+      const notified = await notifyGroupOfReferral({
+        actor: { id: user.id, name: user.name },
+        templateKey: action.templateKey,
+        cardName: action.cardName,
+        reward: action.reward,
+        today: today(),
+      });
       return {
-        message: `Shared your ${action.cardName} link.${others.length ? " Everyone with notifications on was told." : ""}`,
+        message: `Shared your ${action.cardName} link.${notified > 0 ? " Group members without this card were notified." : ""}`,
       };
     }
 
@@ -908,6 +984,63 @@ async function runAction(
           ? `Sent to ${user.email}.`
           : "No email provider is configured, so the digest was printed to the server log.",
       };
+    }
+
+    case "settings.setNotificationPrefs": {
+      await updateNotificationPrefs(user.id, action.prefs);
+      return { message: "Notification preferences saved." };
+    }
+
+    case "notifications.markRead": {
+      if (action.all) {
+        await markAllNotificationsRead(user.id);
+      } else if (action.id) {
+        await markNotificationRead(user.id, action.id);
+      }
+      return {};
+    }
+
+    case "notifications.dismiss": {
+      await dismissNotification(user.id, action.id);
+      return {};
+    }
+
+    case "notifications.registerPushToken": {
+      await registerMobilePushToken(user.id, action.token, action.platform, action.deviceName);
+      return { message: "Push notifications enabled on this device." };
+    }
+
+    case "notifications.unregisterPushToken": {
+      await unregisterMobilePushToken(user.id, action.token);
+      return { message: "Push notifications disabled on this device." };
+    }
+
+    case "notifications.sendTestPush": {
+      const delivered = await sendPush(user.id, {
+        title: "Perks notifications are on",
+        body: "You'll get credit, offer, and group reminders right here.",
+        url: "/dashboard",
+        tag: "test",
+      });
+      return {
+        message:
+          delivered > 0
+            ? `Sent test push to ${delivered} device${delivered === 1 ? "" : "s"}.`
+            : "No registered devices found yet. Enable notifications first.",
+      };
+    }
+
+    case "people.nudge": {
+      const res = await sendFriendNudge({
+        sender: { id: user.id, name: user.name },
+        targetUserId: action.targetUserId,
+        today: today(),
+        benefitName: action.benefitName,
+        cardName: action.cardName,
+        remainingCents: action.remainingCents,
+      });
+      if (!res.ok) return { error: res.error ?? "Could not send nudge.", status: 400 };
+      return { message: res.message };
     }
   }
 }

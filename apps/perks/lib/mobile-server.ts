@@ -7,13 +7,18 @@ import { loadCatalogNewsReleases } from "./catalog-news";
 import { normalizeTestflightUrl } from "./invites";
 import { buildMobileBootstrap, type MobileBootstrap } from "./mobile-api";
 import {
+  countUnreadNotifications,
   dateOf,
   ensureSpendTargets,
+  extractNotificationPrefs,
   getSettings,
+  hasMobilePushToken,
   listCertificates,
   listEveryonesOffers,
   listHiddenMerchants,
   listInvites,
+  listNotifications,
+  listNudgedTodayUserIds,
   listOffers,
   listPoints,
   listRedemptions,
@@ -58,6 +63,10 @@ export async function loadMobileBootstrap(user: MobileUser): Promise<MobileBoots
     groupCards,
     lastActiveAt,
     newsReleases,
+    notificationItems,
+    unreadCount,
+    mobilePushRegistered,
+    nudgedTodayUserIds,
   ] = await Promise.all([
     loadPortfolio(user.id),
     listOffers(user.id),
@@ -73,6 +82,10 @@ export async function loadMobileBootstrap(user: MobileUser): Promise<MobileBoots
     loadGroupCards(),
     getLastActiveAt(user.id),
     loadCatalogNewsReleases(),
+    listNotifications(user.id),
+    countUnreadNotifications(user.id),
+    hasMobilePushToken(user.id),
+    listNudgedTodayUserIds(user.id, now),
   ]);
 
   await ensureSpendTargets(user.id, portfolio.cards);
@@ -97,7 +110,14 @@ export async function loadMobileBootstrap(user: MobileUser): Promise<MobileBoots
       lastActiveAt: lastActiveAt?.toISOString() ?? null,
       spendProfile: parseJsonRecord<number>(settings.spendProfileJson),
       rotatingActivations: parseJsonRecord<boolean>(settings.rotatingActivationsJson),
+      notificationPrefs: extractNotificationPrefs(settings),
     },
+    notifications: {
+      unreadCount,
+      items: notificationItems,
+      mobilePushRegistered,
+    },
+    nudgedTodayUserIds,
     spendTargets,
     referrals,
     invites,

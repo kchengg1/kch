@@ -21,10 +21,18 @@ import {
   perksUsage,
   inArray,
 } from "@kch/db";
+import type { NotificationPrefs } from "@kch/perks-types";
 import { getTemplate } from "@/lib/catalog";
 import { catalogUpdates, templateRow } from "@/lib/catalog-sync";
 import { sendDigest } from "@/lib/digest";
 import { createFriendInvite, resendFriendInvite, revokeFriendInvite } from "@/lib/invite-service";
+import {
+  notifyGroupOfReferral,
+  notifyGroupOfSpottedOffers,
+  notifyLeaderboardOvertakesAfterUsage,
+  sendFriendNudge,
+  type NudgeResult,
+} from "@/lib/notifications";
 import { sendPush } from "@/lib/push";
 import { parseDollars } from "@/lib/money";
 import { merchantKey } from "@/lib/offer-groups";
@@ -38,13 +46,17 @@ import type { ParsedOffer } from "@/lib/offer-parse";
 import { persistOffersForUser } from "@/lib/offer-sync";
 import {
   addTemplateBenefits,
+  dismissNotification,
   getBenefit,
   getCard,
   listOffers,
   listPoints,
   loadPortfolio,
+  markAllNotificationsRead,
+  markNotificationRead,
+  skipBenefitPeriod,
   today,
-  otherUserIds,
+  updateNotificationPrefs,
 } from "@/lib/perks";
 import { currentPeriod, isCadence, periodsThisYear } from "@/lib/periods";
 import { requireSession } from "@/lib/session";
@@ -72,20 +84,56 @@ async function ownedPeriod(benefitId: string, periodKey: string) {
   return valid ? { user, benefit } : null;
 }
 
+async function existingUsageCents(
+  benefitId: string,
+  userId: string,
+  periodKey: string,
+): Promise<number | null> {
+  const [row] = await db
+    .select({ usedCents: perksUsage.usedCents })
+    .from(perksUsage)
+    .where(
+      and(
+        eq(perksUsage.benefitId, benefitId),
+        eq(perksUsage.userId, userId),
+        eq(perksUsage.periodKey, periodKey),
+      ),
+    )
+    .limit(1);
+  return row ? row.usedCents : null;
+}
+
 async function setUsage(benefitId: string, userId: string, periodKey: string, usedCents: number) {
   await db
     .insert(perksUsage)
-    .values({ id: crypto.randomUUID(), benefitId, userId, periodKey, usedCents })
+    .values({ id: crypto.randomUUID(), benefitId, userId, periodKey, usedCents, skipped: false })
     .onConflictDoUpdate({
       target: [perksUsage.benefitId, perksUsage.periodKey],
-      set: { usedCents, updatedAt: new Date() },
+      set: { usedCents, skipped: false, updatedAt: new Date() },
     });
 }
 
 export async function markUsedAction(benefitId: string, periodKey: string) {
   const owned = await ownedPeriod(benefitId, periodKey);
   if (!owned) return;
+  const previousUsedCents = await existingUsageCents(benefitId, owned.user.id, periodKey);
   await setUsage(benefitId, owned.user.id, periodKey, owned.benefit.amountCents);
+  void notifyLeaderboardOvertakesAfterUsage({
+    actor: { id: owned.user.id, name: owned.user.name },
+    benefitId,
+    cardId: owned.benefit.cardId,
+    periodKey,
+    previousUsedCents,
+    newUsedCents: owned.benefit.amountCents,
+    today: today(),
+  });
+  refresh();
+}
+
+export async function skipBenefitPeriodAction(benefitId: string, periodKey: string) {
+  const owned = await ownedPeriod(benefitId, periodKey);
+  if (!owned) return;
+  await skipBenefitPeriod(owned.user.id, benefitId, periodKey);
   refresh();
 }
 
@@ -209,7 +257,18 @@ export async function logAmountAction(benefitId: string, periodKey: string, form
   const owned = await ownedPeriod(benefitId, periodKey);
   const cents = parseDollars(text(form, "amount"));
   if (!owned || cents === null) return;
-  await setUsage(benefitId, owned.user.id, periodKey, Math.min(cents, owned.benefit.amountCents));
+  const previousUsedCents = await existingUsageCents(benefitId, owned.user.id, periodKey);
+  const nextUsedCents = Math.min(cents, owned.benefit.amountCents);
+  await setUsage(benefitId, owned.user.id, periodKey, nextUsedCents);
+  void notifyLeaderboardOvertakesAfterUsage({
+    actor: { id: owned.user.id, name: owned.user.name },
+    benefitId,
+    cardId: owned.benefit.cardId,
+    periodKey,
+    previousUsedCents,
+    newUsedCents: nextUsedCents,
+    today: today(),
+  });
   refresh();
 }
 
@@ -487,7 +546,18 @@ export async function saveOffersAction(_prev: FormState, form: FormData): Promis
     };
   }
 
+  const prevIds = card?.templateKey ? new Set((await listOffers(user.id)).map((o) => o.id)) : null;
   const result = await persistOffersForUser({ userId: user.id, card, offers: parsed });
+  if (card?.templateKey && prevIds && result.savedCount > 0) {
+    const after = await listOffers(user.id);
+    const newlyAdded = after.filter((o) => o.cardId === card.id && !prevIds.has(o.id));
+    void notifyGroupOfSpottedOffers({
+      actor: { id: user.id, name: user.name },
+      card,
+      newlyAddedOffers: newlyAdded,
+      today: today(),
+    });
+  }
   refresh();
   return { message: result.message };
 }
@@ -858,22 +928,17 @@ export async function addReferralAction(_prev: FormState, form: FormData): Promi
     url: url.slice(0, 500),
     reward: text(form, "reward").slice(0, 80),
   });
-  // Let the group know a new link is up, so it gets used.
-  const first = user.name.split(" ")[0] || "Someone";
-  const others = await otherUserIds(user.id);
-  await Promise.allSettled(
-    others.map((id) =>
-      sendPush(id, {
-        title: `${first} shared a ${cardName} referral link`,
-        body: "Applying for this card? Use their link so the bonus stays in the group.",
-        url: "/dashboard/bonuses#referrals",
-        tag: "referral",
-      }),
-    ),
-  );
+  // Let group members who don't hold this card know a referral link is up.
+  const notified = await notifyGroupOfReferral({
+    actor: { id: user.id, name: user.name },
+    templateKey: template?.key ?? null,
+    cardName,
+    reward: text(form, "reward").slice(0, 80),
+    today: today(),
+  });
   refresh();
   return {
-    message: `Shared your ${cardName} link.${others.length ? " Everyone with notifications on was told." : ""}`,
+    message: `Shared your ${cardName} link.${notified > 0 ? " Group members without this card were notified." : ""}`,
   };
 }
 
@@ -1101,4 +1166,80 @@ export async function toggleRotatingAction(key: string, active: boolean) {
       set: { rotatingActivationsJson },
     });
   refresh();
+}
+
+/* ---- Notifications & social nudges -------------------------------------- */
+
+export async function markNotificationReadAction(id: string): Promise<void> {
+  const { user } = await requireSession();
+  const cleanId = id.trim();
+  if (!cleanId) return;
+  await markNotificationRead(user.id, cleanId);
+  refresh();
+}
+
+export async function markAllNotificationsReadAction(): Promise<void> {
+  const { user } = await requireSession();
+  await markAllNotificationsRead(user.id);
+  refresh();
+}
+
+export async function dismissNotificationAction(id: string): Promise<void> {
+  const { user } = await requireSession();
+  const cleanId = id.trim();
+  if (!cleanId) return;
+  await dismissNotification(user.id, cleanId);
+  refresh();
+}
+
+function parseNotificationPrefsForm(form: FormData): Partial<NotificationPrefs> {
+  const patch: Partial<NotificationPrefs> = {};
+  const boolField = (key: keyof NotificationPrefs) => {
+    if (!form.has(key)) return;
+    const vals = form.getAll(key).map((v) => String(v));
+    patch[key] = vals.some((v) => v === "on" || v === "true" || v === "1") as never;
+  };
+  boolField("notifyExpiring");
+  boolField("notifyResets");
+  boolField("notifyGroup");
+  boolField("notifyCardNews");
+
+  const hourField = (key: "notifyHourEt" | "quietStartHour" | "quietEndHour") => {
+    if (!form.has(key)) return;
+    const n = Number(text(form, key));
+    if (Number.isInteger(n) && n >= 0 && n <= 23) {
+      patch[key] = n;
+    }
+  };
+  hourField("notifyHourEt");
+  hourField("quietStartHour");
+  hourField("quietEndHour");
+  return patch;
+}
+
+export async function saveNotificationPrefsAction(
+  input: FormData | Partial<NotificationPrefs>,
+): Promise<{ error?: string; message?: string; prefs?: NotificationPrefs }> {
+  const { user } = await requireSession();
+  const patch = input instanceof FormData ? parseNotificationPrefsForm(input) : input;
+  const prefs = await updateNotificationPrefs(user.id, patch);
+  refresh();
+  return { message: "Notification preferences saved.", prefs };
+}
+
+export async function nudgeFriendAction(
+  targetUserId: string,
+  opts?: { benefitName?: string; cardName?: string; remainingCents?: number },
+): Promise<NudgeResult> {
+  const { user } = await requireSession();
+  const res = await sendFriendNudge({
+    sender: { id: user.id, name: user.name },
+    targetUserId: targetUserId.trim(),
+    today: today(),
+    benefitName: opts?.benefitName,
+    cardName: opts?.cardName,
+    remainingCents: opts?.remainingCents,
+  });
+  refresh();
+  return res;
 }

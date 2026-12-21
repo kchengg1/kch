@@ -62,6 +62,29 @@ export async function uploadFitToIntervals(params: {
   return { id: String(id), name: data.name };
 }
 
+export async function intervalsActivityExists(activityId: string): Promise<boolean | null> {
+  const auth = getIntervalsAuth();
+  if (!auth || !activityId) return null;
+
+  try {
+    const res = await fetch(
+      `https://intervals.icu/api/v1/activity/${encodeURIComponent(activityId)}`,
+      {
+        method: "GET",
+        headers: {
+          authorization: auth.authHeader,
+          "user-agent": INTERVALS_UA,
+        },
+      },
+    );
+    if (res.ok) return true;
+    if (res.status === 404 || res.status === 410) return false;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export async function deleteIntervalsActivity(activityId: string): Promise<void> {
   const auth = getIntervalsAuth();
   if (!auth || !activityId) return;

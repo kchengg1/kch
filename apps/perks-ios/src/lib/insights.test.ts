@@ -151,6 +151,28 @@ function makeBootstrap(cards: MobileCard[]): MobileBootstrap {
       hasChase: false,
       source: { title: "", url: "" },
     },
+    notifications: {
+      unreadCount: 0,
+      items: [],
+      mobilePushRegistered: false,
+    },
+    engagement: {
+      streak: {
+        currentMonthlyStreak: 0,
+        bestMonthlyStreak: 0,
+        thisMonthCapturedCount: 0,
+        thisMonthTotalCount: 0,
+        thisMonthComplete: false,
+        inCloseoutWindow: false,
+        closeoutDaysLeft: 10,
+        closeoutRemainingCents: 0,
+        closeoutCredits: [],
+      },
+      monthlyRecap: null,
+      winbackSuggested: false,
+      daysSinceActive: 0,
+      nudgedTodayUserIds: [],
+    },
     settings: {
       digestEnabled: false,
       lastDigestOn: null,
@@ -158,6 +180,15 @@ function makeBootstrap(cards: MobileCard[]): MobileBootstrap {
       lastActiveAt: null,
       spendProfile: {},
       rotatingActivations: {},
+      notificationPrefs: {
+        notifyExpiring: true,
+        notifyResets: true,
+        notifyGroup: true,
+        notifyCardNews: true,
+        notifyHourEt: 9,
+        quietStartHour: 22,
+        quietEndHour: 8,
+      },
     },
   };
 }

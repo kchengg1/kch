@@ -39,6 +39,18 @@ import {
 import { SwipeableCreditRow } from "../components/SwipeableCreditRow";
 import { buildMonthlyCaptureSeries } from "../lib/insights";
 import {
+  CloseoutRitualCard,
+  MonthlyStreakPill,
+  MonthlyWrappedCard,
+  PushOptInBanner,
+  WinBackBanner,
+} from "../components/EngagementCards";
+import {
+  SeasonalGreeting,
+  SeasonalParticles,
+  useSeasonalTheme,
+} from "../components/SeasonalEffects";
+import {
   centsToInputDollars,
   dueLabel,
   formatCents,
@@ -97,6 +109,7 @@ export const OverviewScreen = React.memo(function OverviewScreen({
   onAction,
   onOpenCard,
   onOpenCatchUp,
+  onOpenNotifications,
   onOpenSettings,
   onOpenYearEnd,
   onOpenNews,
@@ -105,6 +118,12 @@ export const OverviewScreen = React.memo(function OverviewScreen({
   onOpenOffers,
   onOpenCertificates,
   onNavigateTab,
+  showPushOptIn,
+  pushOptInBusy,
+  onEnablePush,
+  onDismissPush,
+  wrappedCollapsed,
+  onToggleWrapped,
 }: {
   data: MobileBootstrap;
   refreshing: boolean;
@@ -113,6 +132,7 @@ export const OverviewScreen = React.memo(function OverviewScreen({
   onAction: (payload: MobileActionPayload, key: string) => Promise<void>;
   onOpenCard: (cardId: string) => void;
   onOpenCatchUp: () => void;
+  onOpenNotifications: () => void;
   onOpenSettings: () => void;
   onOpenYearEnd: (initialTab?: "expiring" | "jan1") => void;
   onOpenNews: () => void;
@@ -121,10 +141,17 @@ export const OverviewScreen = React.memo(function OverviewScreen({
   onOpenOffers: () => void;
   onOpenCertificates: () => void;
   onNavigateTab: (tab: TabKey) => void;
+  showPushOptIn: boolean;
+  pushOptInBusy: boolean;
+  onEnablePush: () => void;
+  onDismissPush: () => void;
+  wrappedCollapsed: boolean;
+  onToggleWrapped: () => void;
 }) {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const tabBarClearance = useTabBarClearance();
+  const season = useSeasonalTheme(data.today);
 
   const [heroExpanded, setHeroExpanded] = useState(false);
   const [dueFilter, setDueFilter] = useState<"open" | "used">("open");
@@ -313,6 +340,27 @@ export const OverviewScreen = React.memo(function OverviewScreen({
                 size={40}
               />
             ) : null}
+            <View style={styles.bellWrap}>
+              <IconButton
+                icon={data.notifications.unreadCount > 0 ? "bell.badge.fill" : "bell"}
+                label={
+                  data.notifications.unreadCount > 0
+                    ? `Notifications (${data.notifications.unreadCount} unread)`
+                    : "Notifications"
+                }
+                onPress={onOpenNotifications}
+                size={40}
+              />
+              {data.notifications.unreadCount > 0 ? (
+                <View style={styles.bellBadge} pointerEvents="none">
+                  <Text style={[styles.bellBadgeText, NUM_STYLE]}>
+                    {data.notifications.unreadCount > 99
+                      ? "99+"
+                      : String(data.notifications.unreadCount)}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
             <IconButton
               icon="tray.and.arrow.down"
               label="Import statement"
@@ -324,9 +372,12 @@ export const OverviewScreen = React.memo(function OverviewScreen({
         }
       />
 
+      {season ? <SeasonalGreeting theme={season} /> : null}
+
       {/* Concept B Asymmetric Bento Hero (Crisp White Expandable Net Value + Goal Ring) */}
       {heroExpanded ? (
         <SectionCard style={styles.expandedHeroCard}>
+          {season ? <SeasonalParticles theme={season} /> : null}
           <View style={styles.heroHeaderRow}>
             <View style={styles.flexShrink}>
               <Text style={styles.bentoEyebrow}>{year} net value</Text>
@@ -818,6 +869,35 @@ export const OverviewScreen = React.memo(function OverviewScreen({
             </ScalePressable>
           ) : null}
         </View>
+      ) : null}
+
+      {/* Contextual engagement habit loops */}
+      <MonthlyStreakPill streak={data.engagement.streak} />
+
+      {data.engagement.winbackSuggested ? (
+        <WinBackBanner
+          daysSinceActive={data.engagement.daysSinceActive}
+          onOpenCatchUp={onOpenCatchUp}
+        />
+      ) : null}
+
+      {showPushOptIn ? (
+        <PushOptInBanner busy={pushOptInBusy} onEnable={onEnablePush} onDismiss={onDismissPush} />
+      ) : null}
+
+      <CloseoutRitualCard
+        streak={data.engagement.streak}
+        busyKey={busyKey}
+        onAction={onAction}
+        onOpenCard={onOpenCard}
+      />
+
+      {data.engagement.monthlyRecap ? (
+        <MonthlyWrappedCard
+          recap={data.engagement.monthlyRecap}
+          collapsed={wrappedCollapsed}
+          onToggleCollapse={onToggleWrapped}
+        />
       ) : null}
 
       {/* Compact Actionable Notices (Year-end, Catalog Updates, Card News, Referrals) */}
@@ -1675,5 +1755,28 @@ const makeStyles = (COLORS: ThemeColors) =>
       fontSize: 17,
       fontWeight: "700",
       color: COLORS.ink,
+    },
+    bellWrap: {
+      position: "relative",
+    },
+    bellBadge: {
+      position: "absolute",
+      top: -3,
+      right: -3,
+      minWidth: 18,
+      height: 18,
+      borderRadius: 9,
+      paddingHorizontal: 4,
+      backgroundColor: COLORS.redFill,
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 1.5,
+      borderColor: COLORS.bg,
+    },
+    bellBadgeText: {
+      fontSize: 10,
+      fontWeight: "800",
+      color: "#FFFFFF",
+      lineHeight: 12,
     },
   });

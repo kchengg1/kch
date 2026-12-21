@@ -233,6 +233,35 @@ const SharedOfferItem = React.memo(function SharedOfferItem({
   );
 });
 
+function daysInactive(
+  lastActiveAt: string | null | undefined,
+  now: Date = new Date(),
+): number | null {
+  if (!lastActiveAt) return null;
+  const at = new Date(lastActiveAt);
+  if (Number.isNaN(at.getTime())) return null;
+  return Math.floor((now.getTime() - at.getTime()) / (24 * 60 * 60 * 1000));
+}
+
+function pickNudgeContext(entry: { cards: MobilePersonCard[] | null } | undefined): {
+  benefitName?: string;
+  cardName?: string;
+  remainingCents?: number;
+} {
+  if (!entry?.cards) return {};
+  for (const card of entry.cards) {
+    const topUnused = card.credits.unused[0];
+    if (topUnused && topUnused.leftCents > 0) {
+      return {
+        benefitName: topUnused.name,
+        cardName: card.name,
+        remainingCents: topUnused.leftCents,
+      };
+    }
+  }
+  return {};
+}
+
 function buildShareMessage(invite: MobileInvite, testflightUrl: string | null): string {
   const first = invite.name.trim().split(/\s+/)[0] || "";
   const greeting = first ? `Hey ${first}, ` : "";
@@ -266,7 +295,38 @@ export const PeopleScreen = React.memo(function PeopleScreen({
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [localNudgedIds, setLocalNudgedIds] = useState<Record<string, boolean>>({});
   const year = data.today.slice(0, 4);
+
+  const nudgedTodaySet = useMemo(() => {
+    const set = new Set<string>(data.engagement.nudgedTodayUserIds);
+    for (const [id, flag] of Object.entries(localNudgedIds)) {
+      if (flag) set.add(id);
+    }
+    return set;
+  }, [data.engagement.nudgedTodayUserIds, localNudgedIds]);
+
+  const othersById = useMemo(() => new Map(others.map((o) => [o.id, o])), [others]);
+
+  async function handleNudgeFriend(userId: string) {
+    if (nudgedTodaySet.has(userId)) return;
+    const entry = othersById.get(userId);
+    const context = pickNudgeContext(entry);
+    try {
+      await onRunRawAction(
+        {
+          type: "people.nudge",
+          targetUserId: userId,
+          ...context,
+        },
+        `people.nudge:${userId}`,
+      );
+      setLocalNudgedIds((prev) => ({ ...prev, [userId]: true }));
+      successHaptic();
+    } catch {
+      // Error surfaced via banner
+    }
+  }
 
   const person = useMemo(
     () => others.find((x) => x.id === selectedPersonId) ?? others[0] ?? null,
@@ -392,37 +452,82 @@ export const PeopleScreen = React.memo(function PeopleScreen({
             <Text style={styles.sectionLabel}>Credits used in {year}</Text>
             <View style={styles.leaderList}>
               {leaderboard.map((row, idx) => {
-                const canSelect = !row.isMe && others.some((o) => o.id === row.userId);
+                const otherEntry = othersById.get(row.userId);
+                const canSelect = !row.isMe && Boolean(otherEntry);
+                const inactiveDays = daysInactive(otherEntry?.lastActiveAt);
+                const hasUnusedCredits = row.availableCents > row.capturedCents;
+                const nudgeEligible =
+                  !row.isMe && (hasUnusedCredits || (inactiveDays !== null && inactiveDays > 10));
+                const nudged = nudgedTodaySet.has(row.userId);
+                const nudging = busyKey === `people.nudge:${row.userId}`;
                 return (
-                  <Pressable
-                    key={row.userId}
-                    disabled={!canSelect}
-                    onPress={() => {
-                      tapHaptic();
-                      setSelectedPersonId(row.userId);
-                    }}
-                    style={styles.leaderRow}
-                  >
-                    <View style={styles.leaderTop}>
-                      <View style={styles.leaderNameRow}>
-                        <Text style={[styles.rankLabel, NUM_STYLE]}>{ordinal(idx + 1)}</Text>
-                        <Text style={[styles.leaderName, row.isMe && styles.leaderNameMe]}>
-                          {row.isMe ? "You" : row.firstName}
+                  <View key={row.userId} style={styles.leaderRow}>
+                    <Pressable
+                      disabled={!canSelect}
+                      onPress={() => {
+                        tapHaptic();
+                        setSelectedPersonId(row.userId);
+                      }}
+                      style={styles.leaderPressArea}
+                    >
+                      <View style={styles.leaderTop}>
+                        <View style={styles.leaderNameRow}>
+                          <Text style={[styles.rankLabel, NUM_STYLE]}>{ordinal(idx + 1)}</Text>
+                          <Text style={[styles.leaderName, row.isMe && styles.leaderNameMe]}>
+                            {row.isMe ? "You" : row.firstName}
+                          </Text>
+                          {row.monthlyStreak > 0 ? (
+                            <View style={styles.leaderStreakBadge}>
+                              <AppIcon name="flame.fill" size={11} color={colors.amberInk} />
+                              <Text style={[styles.leaderStreakText, NUM_STYLE]}>
+                                {row.monthlyStreak}mo
+                              </Text>
+                            </View>
+                          ) : null}
+                        </View>
+                        <Text style={[styles.leaderStats, NUM_STYLE]}>
+                          <Text style={styles.leaderAmount}>{formatCents(row.capturedCents)}</Text>
+                          {row.availableCents > 0
+                            ? ` of ${formatCents(row.availableCents)} · ${Math.round(row.share * 100)}%`
+                            : ""}
                         </Text>
                       </View>
-                      <Text style={[styles.leaderStats, NUM_STYLE]}>
-                        <Text style={styles.leaderAmount}>{formatCents(row.capturedCents)}</Text>
-                        {row.availableCents > 0
-                          ? ` of ${formatCents(row.availableCents)} · ${Math.round(row.share * 100)}%`
-                          : ""}
-                      </Text>
-                    </View>
-                    <Meter
-                      value={row.capturedCents}
-                      max={row.availableCents}
-                      tone={idx === 0 ? "green" : "dark"}
-                    />
-                  </Pressable>
+                      <Meter
+                        value={row.capturedCents}
+                        max={row.availableCents}
+                        tone={idx === 0 ? "green" : "dark"}
+                      />
+                    </Pressable>
+
+                    {nudgeEligible ? (
+                      <View style={styles.leaderNudgeRow}>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            nudged
+                              ? `Already nudged ${row.firstName} today`
+                              : `Nudge ${row.firstName}`
+                          }
+                          disabled={nudged || nudging}
+                          onPress={() => void handleNudgeFriend(row.userId)}
+                          style={({ pressed }) => [
+                            styles.nudgeBtn,
+                            nudged && styles.nudgeBtnDone,
+                            (pressed || nudging) && !nudged && { opacity: 0.7 },
+                          ]}
+                        >
+                          <AppIcon
+                            name={nudged ? "checkmark" : "hand.wave.fill"}
+                            size={12}
+                            color={nudged ? colors.greenInk : colors.primary}
+                          />
+                          <Text style={[styles.nudgeBtnText, nudged && styles.nudgeBtnTextDone]}>
+                            {nudged ? "Nudged ✓" : nudging ? "Nudging…" : "Nudge"}
+                          </Text>
+                        </Pressable>
+                      </View>
+                    ) : null}
+                  </View>
                 );
               })}
             </View>
@@ -469,9 +574,41 @@ export const PeopleScreen = React.memo(function PeopleScreen({
               </ScrollView>
             ) : null}
 
-            <Text style={styles.metaText}>
-              Last active: {formatLastActive(person.lastActiveAt)}
-            </Text>
+            <View style={styles.personMetaRow}>
+              <Text style={styles.metaText}>
+                Last active: {formatLastActive(person.lastActiveAt)}
+              </Text>
+              {(() => {
+                const pInactive = daysInactive(person.lastActiveAt);
+                const pHasUnused = Boolean(
+                  person.cards?.some((c) => c.availableCents > c.capturedCents),
+                );
+                if (!pHasUnused && (pInactive === null || pInactive <= 10)) return null;
+                const pNudged = nudgedTodaySet.has(person.id);
+                const pNudging = busyKey === `people.nudge:${person.id}`;
+                return (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={pNudged || pNudging}
+                    onPress={() => void handleNudgeFriend(person.id)}
+                    style={({ pressed }) => [
+                      styles.nudgeBtn,
+                      pNudged && styles.nudgeBtnDone,
+                      (pressed || pNudging) && !pNudged && { opacity: 0.7 },
+                    ]}
+                  >
+                    <AppIcon
+                      name={pNudged ? "checkmark" : "hand.wave.fill"}
+                      size={12}
+                      color={pNudged ? colors.greenInk : colors.primary}
+                    />
+                    <Text style={[styles.nudgeBtnText, pNudged && styles.nudgeBtnTextDone]}>
+                      {pNudged ? "Nudged ✓" : pNudging ? "Nudging…" : `Nudge ${person.firstName}`}
+                    </Text>
+                  </Pressable>
+                );
+              })()}
+            </View>
 
             <View style={styles.sectionBlock}>
               <Text style={styles.sectionHeading}>{person.firstName}’s cards</Text>
@@ -795,16 +932,69 @@ const makeStyles = (COLORS: ThemeColors) =>
     leaderRow: {
       gap: 6,
     },
+    leaderPressArea: {
+      gap: 6,
+    },
     leaderTop: {
       flexDirection: "row",
-      alignItems: "baseline",
+      alignItems: "center",
       justifyContent: "space-between",
       gap: 8,
     },
     leaderNameRow: {
       flexDirection: "row",
-      alignItems: "baseline",
-      gap: 8,
+      alignItems: "center",
+      gap: 6,
+      flexWrap: "wrap",
+      flex: 1,
+    },
+    leaderStreakBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 3,
+      paddingHorizontal: 7,
+      paddingVertical: 2,
+      borderRadius: 999,
+      backgroundColor: COLORS.amberBg,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: COLORS.amberBorder,
+    },
+    leaderStreakText: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: COLORS.amberInk,
+    },
+    leaderNudgeRow: {
+      flexDirection: "row",
+      justifyContent: "flex-end",
+      marginTop: 2,
+    },
+    personMetaRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 10,
+      flexWrap: "wrap",
+    },
+    nudgeBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      minHeight: 38,
+      paddingHorizontal: 12,
+      borderRadius: 999,
+      backgroundColor: COLORS.primarySoft,
+    },
+    nudgeBtnDone: {
+      backgroundColor: COLORS.greenBg,
+    },
+    nudgeBtnText: {
+      fontSize: 12.5,
+      fontWeight: "700",
+      color: COLORS.primary,
+    },
+    nudgeBtnTextDone: {
+      color: COLORS.greenInk,
     },
     rankLabel: {
       width: 28,

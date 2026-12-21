@@ -242,8 +242,27 @@ export type CatalogCardMatcher = {
 };
 
 const EXPIRED_TITLE_RE = /(\[|\()\s*(expired|dead)\s*(\]|\))/i;
+/**
+ * Doctor of Credit posts that are deals or promos rather than card news: gift
+ * card and merchant-offer deals, bank and brokerage bonuses, sign-up bonuses
+ * (covered by the Bonuses page), points sales, roundups and reposts. These are
+ * dropped even when they name a catalog card. No trailing `\b`, so plurals
+ * like "Giftcards" still match.
+ */
 const NOISE_TITLE_RE =
-  /\b(gift\s*card|egiftcard|fuel\s*points|xfinity\s*rewards|t-?mobile\s*tuesday|checking\s*bonus|savings\s*account|brokerage\s*bonus|bank\s*bonus|cash\s*app|venmo|paypal\s*promo|shopping\s*portal|amex\s*offers?|chase\s*offers?|citi\s*merchant\s*offers?)\b/i;
+  /(\bgift\s*cards?|\bgiftcards?|\be-?gift|\bfuel\s*points|\bxfinity\s*rewards|\bt-?mobile\s*tuesday|\bbank\s*accounts?|\bchecking|\bsavings|\bapy\b|\bbrokerage|\btransfer\s*match|\bcoinbase|\brobinhood|\bcrypto|\bbitcoin|\bcash\s*app|\bvenmo|\bpaypal|\bsamsung\s*wallet|\bgoogle\s*play|\bshopping\s*portal|\brakuten|\b(amex|chase|citi|capital\s*one|bofa|bank\s*of\s*america)\s*(merchant\s*)?offers?|\boffers?\s*:|\bsign[\s-]?up\s*bonus|\bpoints\s+offer\b|\bprepaid|\bphysical\s+(visa|mastercard)|\bwelcome\s*offer|\breferral|\bbest\s+(current|bank)|\(repost\)|\bbuy\s+[\d,]*\s*k?\s*points|\bpurchase\s+[\d,]*\s*k?\s*points|\bpoints\s*sale|\bdebit\s*card)/i;
+
+/** Ways a headline names a card's issuer; Bilt is its own card brand. */
+const ISSUER_ALIASES: Record<string, RegExp> = {
+  "American Express": /\b(amex|american express)\b/i,
+  Chase: /\bchase\b/i,
+  "Capital One": /\bcapital one\b/i,
+  Citibank: /\bciti(bank)?\b/i,
+  Discover: /\bdiscover\b/i,
+  "Bank of America": /\b(bank of america|bofa)\b/i,
+  "Wells Fargo": /\b(wells fargo|bilt)\b/i,
+};
+const CARD_WORD_RE = /\b(credit\s*)?cards?\b|\bvisa\b|\bmastercard\b/i;
 
 const ISSUER_FALLBACKS: readonly { pattern: RegExp; label: string }[] = [
   { pattern: /\b(american express|amex)\b/i, label: "American Express" },
@@ -322,22 +341,26 @@ function matchPostCard(
   post: DocNewsPostLike,
   catalog: readonly CatalogCardMatcher[],
 ): { cardKey: string | null; cardName: string; matchedCatalog: boolean } {
-  const titleLower = post.title.toLowerCase();
-  const bodyLower = `${post.title}\n${post.content.slice(0, 600)}`.toLowerCase();
-
-  // Prefer matching against title first so multi-card mentions pick the primary subject.
+  // Only the headline decides which card a post is about: post bodies mention
+  // other cards in passing, which tagged unrelated posts as "Your card" news.
+  // Catalog patterns spell American Express as "Amex".
+  const title = post.title.replace(/\bamerican express\b/gi, "Amex");
+  const titleLower = title.toLowerCase();
   for (const card of catalog) {
-    if (card.match.test(post.title) || titleLower.includes(card.name.toLowerCase())) {
+    if (titleLower.includes(card.name.toLowerCase())) {
       return { cardKey: card.key, cardName: card.name, matchedCatalog: true };
     }
-  }
-  for (const card of catalog) {
-    if (card.match.test(bodyLower) || bodyLower.includes(card.name.toLowerCase())) {
+    // Catalog `match` patterns are built for spreadsheet card names, so a bare
+    // brand ("IHG", "Costco", "Hyatt") also hits loyalty-program and store
+    // news. Require the issuer or the word "card" next to it.
+    const issuerAlias = ISSUER_ALIASES[card.issuer];
+    const hasCardContext = CARD_WORD_RE.test(title) || (issuerAlias?.test(title) ?? false);
+    if (card.match.test(title) && hasCardContext) {
       return { cardKey: card.key, cardName: card.name, matchedCatalog: true };
     }
   }
   for (const issuer of ISSUER_FALLBACKS) {
-    if (issuer.pattern.test(post.title) || issuer.pattern.test(bodyLower)) {
+    if (issuer.pattern.test(title)) {
       return { cardKey: null, cardName: issuer.label, matchedCatalog: false };
     }
   }
@@ -347,7 +370,8 @@ function matchPostCard(
 /**
  * Convert filtered Doctor of Credit RSS posts into a structured news release
  * (used automatically in zero-key digest mode or when no `catalog.ts` edit is needed).
- * Skips expired posts, non-card gift-card promos, and URLs already in the feed.
+ * Skips expired posts, deals and promos (see NOISE_TITLE_RE), posts whose
+ * headline names no card, issuer or program, and URLs already in the feed.
  */
 export function buildReleaseFromDocPosts(params: {
   date: string;
@@ -378,8 +402,12 @@ export function buildReleaseFromDocPosts(params: {
 
     if (existing.has(validUrl) || seenUrls.has(validUrl)) continue;
 
+    if (NOISE_TITLE_RE.test(title)) continue;
     const match = matchPostCard(post, params.catalog);
-    if (NOISE_TITLE_RE.test(title) && !match.matchedCatalog) continue;
+    // Keep only posts whose headline is about a card, an issuer or a program.
+    if (!match.matchedCatalog && match.cardName === "Credit Cards" && !CARD_WORD_RE.test(title)) {
+      continue;
+    }
 
     seenUrls.add(validUrl);
     const baseId = `${params.date}-doc-${slugify(match.cardKey ?? match.cardName)}-${slugify(title).slice(0, 24)}`;

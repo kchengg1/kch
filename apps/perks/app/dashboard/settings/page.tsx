@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import { Badge, Button, Card, CardDescription, CardTitle } from "@kch/ui";
 import { ActionForm } from "@/components/action-form";
+import { NotificationPrefsCard } from "@/components/notification-prefs-card";
 import { PushToggle } from "@/components/push-toggle";
 import { SignOutButton } from "@/components/sign-out-button";
 import { ThemeModeSelector } from "@/components/theme-toggle";
 import { getLastActiveAt } from "@kch/auth/server";
 import { formatLastActive } from "@/lib/last-active";
 import { vapidPublicKey } from "@/lib/push";
-import { getSettings } from "@/lib/perks";
+import { extractNotificationPrefs, getSettings, hasMobilePushToken } from "@/lib/perks";
 import { requireSession } from "@/lib/session";
 import { sendDigestNowAction, setDigestAction, setShareRankingsAction } from "../actions";
 
@@ -15,11 +16,14 @@ export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const { user } = await requireSession();
-  const [settings, publicKey, lastActiveAt] = await Promise.all([
+  const [settings, publicKey, lastActiveAt, mobilePushRegistered] = await Promise.all([
     getSettings(user.id),
     vapidPublicKey(),
     getLastActiveAt(user.id),
+    hasMobilePushToken(user.id),
   ]);
+  const notificationPrefs = extractNotificationPrefs(settings);
+
   return (
     <div className="max-w-2xl space-y-6">
       <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
@@ -34,12 +38,18 @@ export default async function SettingsPage() {
         </div>
       </Card>
 
+      <NotificationPrefsCard initialPrefs={notificationPrefs} />
+
       <Card>
-        <CardTitle>Phone notifications</CardTitle>
+        <CardTitle className="flex flex-wrap items-center gap-2">
+          Push notifications
+          {mobilePushRegistered && <Badge variant="success">Mobile app connected</Badge>}
+        </CardTitle>
         <CardDescription className="mt-1">
-          The same reminders as the email digest, as a notification on your phone. Turn it on once
-          on each phone or computer. On Android this works in Chrome; on iPhone, add Perks to your
-          home screen first. Turning off the email digest below turns these off too.
+          Get timely alerts for last-call credits, Day-1 resets, and friend nudges right on your
+          device — respecting your category toggles and quiet hours above. Turn on browser push once
+          per device (on iPhone web, add Perks to your Home Screen first, or enable notifications in
+          the native Perks iOS app).
         </CardDescription>
         <div className="mt-4">
           <PushToggle publicKey={publicKey} />

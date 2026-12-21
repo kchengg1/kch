@@ -1,6 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import { db, eq, perksCard, perksSettings, user } from "@kch/db";
-import { isDigestDay, sendDigest } from "@/lib/digest";
+import { runDailyEngagementCron } from "@/lib/notifications";
 import { today } from "@/lib/perks";
 
 export const dynamic = "force-dynamic";
@@ -14,37 +13,23 @@ function authorized(request: Request): boolean {
 }
 
 /**
- * Called once a day by the scheduler (see vercel.json). Emails each user who
- * has cards and has not switched the digest off, on digest days only.
- * Pass ?force=1 to send regardless of the day, for testing.
+ * Called once a day by the scheduler (see vercel.json).
+ * Runs the full Perks engagement & notification engine (Day-1 resets, Last-48h rescues,
+ * 5% rotating activations, 30-day annual fee scorecards, personalized card news, stale
+ * offers sync, MSR pace/milestones, Monthly Wrapped recap, Win-back) PLUS the
+ * Monday + 25th weekly email digest — honoring user preferences, quiet hours, deduping,
+ * and the max-1-automated-push/day cap.
+ *
+ * Pass ?force=1 to bypass day-of-week, dedupe, and quiet-hour gates for testing.
  */
 export async function GET(request: Request) {
   if (!authorized(request)) return new Response("Unauthorized", { status: 401 });
   const now = today();
   const force = new URL(request.url).searchParams.get("force") === "1";
-  if (!force && !isDigestDay(now)) return Response.json({ sent: 0, reason: "not a digest day" });
-
-  const owners = await db
-    .selectDistinct({ id: user.id, email: user.email, name: user.name })
-    .from(user)
-    .innerJoin(perksCard, eq(perksCard.userId, user.id));
-  const settings = new Map((await db.select().from(perksSettings)).map((s) => [s.userId, s]));
-
-  let sent = 0;
-  for (const owner of owners) {
-    const s = settings.get(owner.id);
-    if (s && (!s.digestEnabled || (!force && s.lastDigestOn === now))) continue;
-    // One person's failure must not stop everyone else's reminders.
-    const delivered = await sendDigest(owner, now).catch((err) => {
-      console.error("[cron] digest failed for", owner.id, err);
-      return false;
-    });
-    if (!delivered) continue;
-    sent++;
-    await db
-      .insert(perksSettings)
-      .values({ userId: owner.id, lastDigestOn: now })
-      .onConflictDoUpdate({ target: perksSettings.userId, set: { lastDigestOn: now } });
-  }
-  return Response.json({ sent });
+  const result = await runDailyEngagementCron({ today: now, force });
+  return Response.json({
+    ...result,
+    /** Legacy field preserved for existing cron monitors. */
+    sent: result.digestsSent + result.pushesSent,
+  });
 }

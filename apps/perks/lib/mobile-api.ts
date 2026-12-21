@@ -11,7 +11,9 @@ import type {
   MobileCard,
   MobileCardCatalogUpdates,
   MobileCardStanding,
+  MobileEngagementData,
   MobileInvite,
+  MobileNotificationsState,
   MobileOfferGroup,
   MobilePeopleData,
   MobilePersonCard,
@@ -21,6 +23,7 @@ import type {
   MobileUsageChip,
   MobileYearEnd,
   MsrStatus,
+  NotificationPrefs,
   OfferStatus,
   RedemptionCheck,
   RuleResult,
@@ -35,6 +38,13 @@ import { buildCatalogNews, type CatalogNewsReleaseRecord } from "./catalog-news"
 import { catalogUpdates, updateCount } from "./catalog-sync";
 import { buildCertificateList, type CertificateInput } from "./certificates";
 import { checkEligibility, fiveTwentyFour } from "./eligibility";
+import {
+  buildMonthlyRecap,
+  computeMonthlyStreak,
+  daysSinceLastActive,
+  DEFAULT_NOTIFICATION_PREFS,
+  isWinbackEligible,
+} from "./engagement";
 import { buildPortfolioPnl, buildRenewalScorecard, type PnlRetentionInput } from "./pnl";
 import { creditBreakdown, groupStandings } from "./group-standings";
 import { buildInviteUrl, normalizeInviteEmail, normalizeInviteName } from "./invites";
@@ -71,7 +81,9 @@ import {
   actionable,
   buildStatuses,
   compareUpcomingFees,
+  indexSkipped,
   indexUsage,
+  isSkippedIn,
   summarizeCards,
   usedIn,
 } from "./summary";
@@ -148,6 +160,7 @@ export type MobileUsageInput = {
   benefitId: string;
   periodKey: string;
   usedCents: number;
+  skipped?: boolean;
 };
 
 export type MobileOfferInput = {
@@ -263,7 +276,10 @@ export type MobileBootstrapInput = {
     lastActiveAt?: string | null;
     spendProfile?: Record<string, number>;
     rotatingActivations?: Record<string, boolean>;
+    notificationPrefs?: NotificationPrefs;
   };
+  notifications?: MobileNotificationsState;
+  nudgedTodayUserIds?: string[];
   spendTargets?: MobileSpendTargetInput[];
   referrals?: MobileReferralInput[];
   invites?: MobileInviteInput[];
@@ -314,6 +330,7 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
 
   const shareRankings = settings.shareRankings ?? true;
   const usageIndex = indexUsage(usage);
+  const skippedIndex = indexSkipped(usage);
   const summaries = summarizeCards(cards, benefits, usage, today);
   const summaryById = new Map(summaries.map((s) => [s.card.id, s]));
   const cardById = new Map(cards.map((c) => [c.id, c]));
@@ -362,8 +379,9 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
       const periods = periodsThisYear(cadence, today, card.openedOn);
       const chips: MobileUsageChip[] = periods.map((p) => {
         const loggedVal = usedIn(usageIndex, b.id, p.key);
+        const skipped = isSkippedIn(skippedIndex, b.id, p.key);
         const logged = loggedVal !== undefined;
-        const full = logged && loggedVal >= b.amountCents;
+        const full = logged && !skipped && loggedVal >= b.amountCents;
         const partial = !full && (loggedVal ?? 0) > 0;
         return {
           key: p.key,
@@ -375,6 +393,7 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
           usedCents: loggedVal ?? 0,
           full,
           partial,
+          ...(skipped ? { skipped: true } : {}),
           future: p.start > today,
           current: p.start <= today && p.end >= today,
         };
@@ -856,6 +875,27 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
       acceptedAt: inv.acceptedAt ? new Date(inv.acceptedAt).toISOString() : null,
     }));
 
+    const streak = computeMonthlyStreak(cards, benefits, usage, today);
+    const streakByUserId = new Map<string, number>([[user.id, streak.currentMonthlyStreak]]);
+    if (groupCardsInput) {
+      const groupCardsByUser = new Map<string, typeof groupCardsInput.cards>();
+      for (const gc of groupCardsInput.cards) {
+        const arr = groupCardsByUser.get(gc.userId) ?? [];
+        arr.push(gc);
+        groupCardsByUser.set(gc.userId, arr);
+      }
+      for (const [uid, uCards] of groupCardsByUser) {
+        const uCardIds = new Set(uCards.map((c) => c.id));
+        const uBenefits = groupCardsInput.benefits.filter((b) => uCardIds.has(b.cardId));
+        const uBenefitIds = new Set(uBenefits.map((b) => b.id));
+        const uUsage = groupCardsInput.usage.filter((u) => uBenefitIds.has(u.benefitId));
+        streakByUserId.set(
+          uid,
+          computeMonthlyStreak(uCards, uBenefits, uUsage, today).currentMonthlyStreak,
+        );
+      }
+    }
+
     return {
       leaderboard: leaderboard.map((s) => ({
         userId: s.userId,
@@ -864,6 +904,7 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
         capturedCents: s.capturedCents,
         availableCents: s.availableCents,
         share: s.share,
+        monthlyStreak: streakByUserId.get(s.userId) ?? 0,
       })),
       others,
       invites: mappedInvites,
@@ -871,6 +912,39 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
       testflightUrl,
     };
   })();
+
+  const streak = computeMonthlyStreak(cards, benefits, usage, today);
+  const myLeaderboardIdx = peopleData.leaderboard.findIndex((r) => r.userId === user.id);
+  const monthlyRecap = buildMonthlyRecap({
+    cards,
+    benefits,
+    usage,
+    today,
+    groupRank: myLeaderboardIdx >= 0 ? myLeaderboardIdx + 1 : null,
+    groupSize: peopleData.leaderboard.length,
+  });
+  const daysSinceActive = daysSinceLastActive(settings.lastActiveAt, today);
+  const engagement: MobileEngagementData = {
+    streak,
+    monthlyRecap,
+    winbackSuggested: isWinbackEligible(
+      settings.lastActiveAt,
+      today,
+      todo.length,
+      expiringOffers.length,
+    ),
+    daysSinceActive,
+    nudgedTodayUserIds: input.nudgedTodayUserIds ?? [],
+  };
+  const notificationsState: MobileNotificationsState = input.notifications ?? {
+    unreadCount: 0,
+    items: [],
+    mobilePushRegistered: false,
+  };
+  const notificationPrefs: NotificationPrefs = {
+    ...DEFAULT_NOTIFICATION_PREFS,
+    ...(settings.notificationPrefs ?? {}),
+  };
 
   // Year-end checklist & Jan 1 reset preview
   const yearEndRawExpiring = expiringAtYearEnd(rawStatuses, today);
@@ -1052,6 +1126,8 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
     },
     people: peopleData,
     yearEnd,
+    notifications: notificationsState,
+    engagement,
     settings: {
       digestEnabled: settings.digestEnabled,
       lastDigestOn: settings.lastDigestOn,
@@ -1059,6 +1135,7 @@ export function buildMobileBootstrap(input: MobileBootstrapInput): MobileBootstr
       lastActiveAt: settings.lastActiveAt ?? null,
       spendProfile: settings.spendProfile ?? {},
       rotatingActivations: settings.rotatingActivations ?? {},
+      notificationPrefs,
     },
   };
 }
@@ -1070,6 +1147,7 @@ export type MobileAction =
   | { type: "usage.clearUsed"; benefitId: string; periodKey: string }
   | { type: "usage.logAmount"; benefitId: string; periodKey: string; amountCents: number }
   | { type: "usage.markPastUsed"; benefitId: string }
+  | { type: "usage.skipPeriod"; benefitId: string; periodKey: string }
   | {
       type: "usage.saveStatementCredits";
       cardId: string;
@@ -1218,7 +1296,25 @@ export type MobileAction =
   | { type: "settings.setShareRankings"; enabled: boolean }
   | { type: "settings.saveSpendProfile"; spendProfile: Record<string, number> }
   | { type: "settings.toggleRotating"; key: string; active: boolean }
-  | { type: "settings.sendDigestNow" };
+  | { type: "settings.sendDigestNow" }
+  | { type: "settings.setNotificationPrefs"; prefs: Partial<NotificationPrefs> }
+  | { type: "notifications.markRead"; id: string | null; all: boolean }
+  | { type: "notifications.dismiss"; id: string }
+  | {
+      type: "notifications.registerPushToken";
+      token: string;
+      platform: "ios" | "android";
+      deviceName: string;
+    }
+  | { type: "notifications.unregisterPushToken"; token: string }
+  | { type: "notifications.sendTestPush" }
+  | {
+      type: "people.nudge";
+      targetUserId: string;
+      benefitName: string | null;
+      cardName: string | null;
+      remainingCents: number | null;
+    };
 
 /**
  * Compile-time bidirectional contract check: fails `pnpm check` if an action
@@ -1280,7 +1376,8 @@ export function parseMobileAction(raw: unknown): { action: MobileAction } | { er
 
   switch (type) {
     case "usage.markUsed":
-    case "usage.clearUsed": {
+    case "usage.clearUsed":
+    case "usage.skipPeriod": {
       const benefitId = str(body.benefitId);
       const periodKey = str(body.periodKey);
       if (!benefitId || !periodKey) return { error: "Benefit and period are required." };
@@ -1781,6 +1878,81 @@ export function parseMobileAction(raw: unknown): { action: MobileAction } | { er
     }
     case "settings.sendDigestNow":
       return { action: { type } };
+    case "settings.setNotificationPrefs": {
+      const raw = body.prefs;
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        return { error: "Notification preferences must be an object." };
+      }
+      const r = raw as Record<string, unknown>;
+      const prefs: Partial<NotificationPrefs> = {};
+      if (typeof r.notifyExpiring === "boolean") prefs.notifyExpiring = r.notifyExpiring;
+      if (typeof r.notifyResets === "boolean") prefs.notifyResets = r.notifyResets;
+      if (typeof r.notifyGroup === "boolean") prefs.notifyGroup = r.notifyGroup;
+      if (typeof r.notifyCardNews === "boolean") prefs.notifyCardNews = r.notifyCardNews;
+      const parseHour = (
+        val: unknown,
+        label: string,
+      ): { ok: true; value?: number } | { ok: false; error: string } => {
+        if (val === undefined) return { ok: true };
+        if (typeof val !== "number" || !Number.isInteger(val) || val < 0 || val > 23) {
+          return { ok: false, error: `${label} must be a whole hour from 0 to 23.` };
+        }
+        return { ok: true, value: val };
+      };
+      const notifyHour = parseHour(r.notifyHourEt, "Delivery hour");
+      if (!notifyHour.ok) return { error: notifyHour.error };
+      if (notifyHour.value !== undefined) prefs.notifyHourEt = notifyHour.value;
+      const quietStart = parseHour(r.quietStartHour, "Quiet hours start");
+      if (!quietStart.ok) return { error: quietStart.error };
+      if (quietStart.value !== undefined) prefs.quietStartHour = quietStart.value;
+      const quietEnd = parseHour(r.quietEndHour, "Quiet hours end");
+      if (!quietEnd.ok) return { error: quietEnd.error };
+      if (quietEnd.value !== undefined) prefs.quietEndHour = quietEnd.value;
+      if (Object.keys(prefs).length === 0) {
+        return { error: "Provide at least one notification preference to update." };
+      }
+      return { action: { type, prefs } };
+    }
+    case "notifications.markRead": {
+      const all = Boolean(body.all);
+      const id = str(body.id) || null;
+      if (!all && !id) return { error: "Notification id or all flag is required." };
+      return { action: { type, id, all } };
+    }
+    case "notifications.dismiss": {
+      const id = str(body.id);
+      if (!id) return { error: "Notification id is required." };
+      return { action: { type, id } };
+    }
+    case "notifications.registerPushToken": {
+      const token = str(body.token).slice(0, 300);
+      const platform = str(body.platform);
+      if (!token) return { error: "Push token is required." };
+      if (platform !== "ios" && platform !== "android") {
+        return { error: "Platform must be ios or android." };
+      }
+      return { action: { type, token, platform, deviceName: str(body.deviceName).slice(0, 120) } };
+    }
+    case "notifications.unregisterPushToken": {
+      const token = str(body.token).slice(0, 300);
+      if (!token) return { error: "Push token is required." };
+      return { action: { type, token } };
+    }
+    case "notifications.sendTestPush":
+      return { action: { type } };
+    case "people.nudge": {
+      const targetUserId = str(body.targetUserId);
+      if (!targetUserId) return { error: "Friend id is required." };
+      const benefitName = str(body.benefitName).slice(0, 80) || null;
+      const cardName = str(body.cardName).slice(0, 80) || null;
+      const remainingCents =
+        typeof body.remainingCents === "number" &&
+        Number.isInteger(body.remainingCents) &&
+        body.remainingCents >= 0
+          ? body.remainingCents
+          : null;
+      return { action: { type, targetUserId, benefitName, cardName, remainingCents } };
+    }
     default:
       return { error: `Unknown action type: ${type || "(empty)"}.` };
   }

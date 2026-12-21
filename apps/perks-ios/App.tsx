@@ -1,5 +1,13 @@
 import React, { startTransition, useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Platform, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  AppState,
+  Linking,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -40,12 +48,35 @@ import {
 } from "./src/lib/biometrics";
 import { successHaptic } from "./src/lib/haptics";
 import {
+  clearStoredPushToken,
+  configureNotificationPresentation,
+  extractQuickActionCredit,
+  getExistingExpoPushTokenIfGranted,
+  getPushPermissionStatus,
+  isWrappedCollapsed,
+  MARK_CREDIT_USED_ACTION_ID,
+  nextWrappedPref,
+  parseDeepLinkUrl,
+  requestAndGetExpoPushToken,
+  shouldShowPushOptInBanner,
+  subscribeToNotificationResponses,
+  syncAppBadgeCount,
+  type DeepLinkTarget,
+  type PushPermissionStatus,
+} from "./src/lib/notifications";
+import {
   getDefaultServerUrl,
+  getPushOptInDismissedAt,
+  getStoredExpoPushToken,
   getStoredServerUrl,
   getStoredToken,
+  getWrappedDismissedMonth,
+  setPushOptInDismissedAt,
   setStoredServerUrl,
   setStoredToken,
+  setWrappedDismissedMonth,
 } from "./src/lib/storage";
+import { syncWidgetSnapshot } from "./src/lib/widget-sync";
 import { AuthScreen } from "./src/screens/AuthScreen";
 import { BiometricLockScreen } from "./src/screens/BiometricLockScreen";
 import { CardDetailModal } from "./src/screens/CardDetailModal";
@@ -53,6 +84,7 @@ import { CardsScreen } from "./src/screens/CardsScreen";
 import { CatchUpModal } from "./src/screens/CatchUpModal";
 import { InsightsScreen } from "./src/screens/InsightsScreen";
 import { NewsModal } from "./src/screens/NewsModal";
+import { NotificationsModal } from "./src/screens/NotificationsModal";
 import { OverviewScreen } from "./src/screens/OverviewScreen";
 import { SettingsModal } from "./src/screens/SettingsModal";
 import { YearEndModal, type YearEndTab } from "./src/screens/YearEndModal";
@@ -139,9 +171,18 @@ function PerksShell() {
   const [yearEndOpen, setYearEndOpen] = useState(false);
   const [yearEndTab, setYearEndTab] = useState<YearEndTab>("expiring");
   const [newsOpen, setNewsOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [pushPermissionStatus, setPushPermissionStatus] =
+    useState<PushPermissionStatus>("undetermined");
+  const [pushOptInDismissedAt, setPushOptInDismissedAtState] = useState<string | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [wrappedDismissedMonth, setWrappedDismissedMonthState] = useState<string | null>(null);
 
   const tokenRef = useRef<string | null>(null);
   const serverRef = useRef<string>(serverUrl);
+  const bootstrapRef = useRef<MobileBootstrap | null>(null);
+  const pendingDeepLinkRef = useRef<DeepLinkTarget | null>(null);
+  const silentPushSyncedRef = useRef(false);
   const biometricMetaRef = useRef<BiometricCredentialsMeta | null>(null);
   const biometricLockEnabledRef = useRef(false);
   const appLockedRef = useRef(false);
@@ -149,6 +190,7 @@ function PerksShell() {
 
   tokenRef.current = token;
   serverRef.current = serverUrl;
+  bootstrapRef.current = bootstrap;
   biometricMetaRef.current = biometricMeta;
   biometricLockEnabledRef.current = biometricLockEnabled;
   appLockedRef.current = appLocked;
@@ -259,6 +301,98 @@ function PerksShell() {
     setSelectedCardId(id);
   }, []);
 
+  const handleOpenNotifications = useCallback(() => {
+    setNotificationsOpen(true);
+  }, []);
+
+  const handleCloseNotifications = useCallback(() => {
+    setNotificationsOpen(false);
+  }, []);
+
+  const applyDeepLinkTarget = useCallback(
+    (target: DeepLinkTarget) => {
+      setNotificationsOpen(false);
+      setSettingsOpen(false);
+      setNewsOpen(false);
+      setYearEndOpen(false);
+      setCatchUpOpen(false);
+      setSelectedCardId(null);
+
+      switch (target.kind) {
+        case "card": {
+          const cards = bootstrapRef.current?.cards ?? [];
+          if (cards.some((c) => c.id === target.cardId)) {
+            setSelectedCardId(target.cardId);
+          } else {
+            setCardsSubTab("cards");
+            handleTabChange("wallet");
+          }
+          break;
+        }
+        case "tab":
+          handleTabChange(target.tab);
+          break;
+        case "offers":
+          handleOpenOffers();
+          break;
+        case "points":
+          setPointsSubTab("balances");
+          setInsightsSubTab("points");
+          handleTabChange("insights");
+          break;
+        case "people":
+          setInsightsSubTab("people");
+          handleTabChange("insights");
+          break;
+        case "pick":
+          handleOpenWhichCard();
+          break;
+        case "referrals":
+          handleOpenReferrals();
+          break;
+        case "certificates":
+          handleOpenCertificates();
+          break;
+        case "catchUp":
+          handleOpenCatchUp(target.cardId);
+          break;
+        case "news":
+          setNewsOpen(true);
+          break;
+        case "settings":
+          setSettingsOpen(true);
+          break;
+        case "notifications":
+          setNotificationsOpen(true);
+          break;
+        case "yearEnd":
+          handleOpenYearEnd(target.tab ?? "expiring");
+          break;
+      }
+    },
+    [
+      handleOpenCatchUp,
+      handleOpenCertificates,
+      handleOpenReferrals,
+      handleOpenWhichCard,
+      handleOpenYearEnd,
+      handleTabChange,
+    ],
+  );
+
+  const handleNavigateDeepLink = useCallback(
+    (rawUrl: string | null | undefined) => {
+      const target = parseDeepLinkUrl(rawUrl);
+      if (!target) return;
+      if (!bootstrapRef.current || appLockedRef.current) {
+        pendingDeepLinkRef.current = target;
+        return;
+      }
+      applyDeepLinkTarget(target);
+    },
+    [applyDeepLinkTarget],
+  );
+
   const handleYearEndOpenReferrals = useCallback(() => {
     setYearEndOpen(false);
     handleOpenReferrals();
@@ -290,18 +424,33 @@ function PerksShell() {
     let active = true;
     void (async () => {
       try {
-        const [savedUrl, savedToken, savedMeta, savedLockEnabled] = await Promise.all([
+        const [
+          savedUrl,
+          savedToken,
+          savedMeta,
+          savedLockEnabled,
+          savedPushDismissed,
+          savedWrappedMonth,
+          permStatus,
+        ] = await Promise.all([
           getStoredServerUrl(),
           getStoredToken(),
           getBiometricMeta(),
           getBiometricLockEnabled(),
+          getPushOptInDismissedAt(),
+          getWrappedDismissedMonth(),
+          getPushPermissionStatus(),
         ]);
         if (!active) return;
+        void configureNotificationPresentation();
         const supported = isBiometricSupported();
         setServerUrl(savedUrl);
         setBiometricsSupported(supported);
         setBiometricMeta(savedMeta);
         setBiometricLockEnabled(savedLockEnabled);
+        setPushOptInDismissedAtState(savedPushDismissed);
+        setWrappedDismissedMonthState(savedWrappedMonth);
+        setPushPermissionStatus(permStatus);
 
         if (savedToken) {
           if (supported && savedLockEnabled) {
@@ -354,6 +503,7 @@ function PerksShell() {
       }
       if (state === "active") {
         setBiometricsSupported(supported);
+        void getPushPermissionStatus().then((status) => setPushPermissionStatus(status));
         if (tokenRef.current && !appLockedRef.current) {
           void loadSnapshot(serverRef.current, tokenRef.current).catch(() => undefined);
         }
@@ -514,6 +664,7 @@ function PerksShell() {
     const activeToken = tokenRef.current;
     const activeServerUrl = serverRef.current;
     setSettingsOpen(false);
+    setNotificationsOpen(false);
     setSelectedCardId(null);
     setCatchUpOpen(false);
     setYearEndOpen(false);
@@ -525,6 +676,16 @@ function PerksShell() {
     setInsightsSubTab("summary");
     setShareTemplateKey(null);
     setMountedTabs(INITIAL_MOUNTED_TABS);
+    silentPushSyncedRef.current = false;
+    const prevPushToken = await clearStoredPushToken();
+    if (activeToken && prevPushToken) {
+      await postMobileAction({
+        baseUrl: activeServerUrl,
+        token: activeToken,
+        payload: { type: "notifications.unregisterPushToken", token: prevPushToken },
+      }).catch(() => undefined);
+    }
+    void syncAppBadgeCount(0);
     await setStoredToken(null);
     setToken(null);
     setBootstrap(null);
@@ -532,6 +693,177 @@ function PerksShell() {
       await signOutSession({ baseUrl: activeServerUrl, token: activeToken });
     }
   }, []);
+
+  const handleEnablePushNotifications = useCallback(async (): Promise<{
+    ok: boolean;
+    message?: string;
+  }> => {
+    if (pushBusy) return { ok: false };
+    setPushBusy(true);
+    try {
+      const result = await requestAndGetExpoPushToken();
+      if (!result.ok) {
+        setPushPermissionStatus(result.status);
+        setBanner({ text: result.message, tone: "error" });
+        return { ok: false, message: result.message };
+      }
+      setPushPermissionStatus("granted");
+      await handleRunRawAction(
+        {
+          type: "notifications.registerPushToken",
+          token: result.token,
+          platform: result.platform,
+          deviceName: result.deviceName ?? undefined,
+        },
+        "notifications.registerPushToken",
+      );
+      await setPushOptInDismissedAt(null);
+      setPushOptInDismissedAtState(null);
+      return { ok: true, message: "Push notifications enabled on this device." };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Could not enable push notifications.";
+      return { ok: false, message };
+    } finally {
+      setPushBusy(false);
+    }
+  }, [handleRunRawAction, pushBusy]);
+
+  const handleDisablePushNotifications = useCallback(async (): Promise<{
+    ok: boolean;
+    message?: string;
+  }> => {
+    if (pushBusy) return { ok: false };
+    setPushBusy(true);
+    try {
+      const existing = await getStoredExpoPushToken();
+      const tokenToRemove = existing ?? (await getExistingExpoPushTokenIfGranted())?.token ?? null;
+      await clearStoredPushToken();
+      if (tokenToRemove) {
+        await handleRunRawAction(
+          { type: "notifications.unregisterPushToken", token: tokenToRemove },
+          "notifications.unregisterPushToken",
+        );
+      }
+      return { ok: true, message: "Push notifications disabled on this device." };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Could not disable push notifications.";
+      return { ok: false, message };
+    } finally {
+      setPushBusy(false);
+    }
+  }, [handleRunRawAction, pushBusy]);
+
+  const handleDismissPushOptIn = useCallback(() => {
+    const nowIso = new Date().toISOString();
+    setPushOptInDismissedAtState(nowIso);
+    void setPushOptInDismissedAt(nowIso);
+  }, []);
+
+  const handleToggleWrapped = useCallback(() => {
+    const snap = bootstrapRef.current;
+    const monthKey = snap?.engagement.monthlyRecap?.monthKey ?? null;
+    if (!snap || !monthKey) return;
+    setWrappedDismissedMonthState((curr) => {
+      const currentlyCollapsed = isWrappedCollapsed(snap.today, monthKey, curr);
+      const next = nextWrappedPref(monthKey, currentlyCollapsed);
+      void setWrappedDismissedMonth(next);
+      return next;
+    });
+  }, []);
+
+  // Sync app icon badge count & iOS WidgetKit snapshot whenever bootstrap updates
+  useEffect(() => {
+    if (!bootstrap) return;
+    void syncAppBadgeCount(bootstrap.notifications.unreadCount);
+    syncWidgetSnapshot(bootstrap);
+  }, [bootstrap]);
+
+  // Flush any queued deep link once bootstrap is loaded and app is unlocked
+  useEffect(() => {
+    if (!bootstrap || appLocked) return;
+    const pending = pendingDeepLinkRef.current;
+    if (pending) {
+      pendingDeepLinkRef.current = null;
+      applyDeepLinkTarget(pending);
+    }
+  }, [appLocked, applyDeepLinkTarget, bootstrap]);
+
+  // Silently sync Expo push token when OS permission is already granted (never prompt cold)
+  useEffect(() => {
+    if (!bootstrap || !token || appLocked || silentPushSyncedRef.current) return;
+    if (pushPermissionStatus !== "granted") return;
+    silentPushSyncedRef.current = true;
+    void getExistingExpoPushTokenIfGranted().then((existing) => {
+      if (!existing || !tokenRef.current) return;
+      if (bootstrapRef.current?.notifications.mobilePushRegistered) return;
+      void postMobileAction({
+        baseUrl: serverRef.current,
+        token: tokenRef.current,
+        payload: {
+          type: "notifications.registerPushToken",
+          token: existing.token,
+          platform: existing.platform,
+          deviceName: existing.deviceName ?? undefined,
+        },
+      })
+        .then((res) => {
+          if (res.bootstrap) setBootstrap(res.bootstrap);
+        })
+        .catch(() => undefined);
+    });
+  }, [appLocked, bootstrap, pushPermissionStatus, token]);
+
+  // Handle notification taps & Lock-Screen MARK_CREDIT_USED quick action
+  useEffect(() => {
+    return subscribeToNotificationResponses(({ actionIdentifier, data }) => {
+      if (actionIdentifier === MARK_CREDIT_USED_ACTION_ID) {
+        const credit = extractQuickActionCredit(data);
+        if (credit && tokenRef.current) {
+          void handleAction(
+            {
+              type: "usage.markUsed",
+              benefitId: credit.benefitId,
+              periodKey: credit.periodKey,
+            },
+            `push.markUsed:${credit.benefitId}:${credit.periodKey}`,
+          );
+        }
+        return;
+      }
+
+      const notifId = typeof data.notificationId === "string" ? data.notificationId : null;
+      if (notifId && tokenRef.current) {
+        void postMobileAction({
+          baseUrl: serverRef.current,
+          token: tokenRef.current,
+          payload: { type: "notifications.markRead", id: notifId },
+        })
+          .then((res) => {
+            if (res.bootstrap) setBootstrap(res.bootstrap);
+          })
+          .catch(() => undefined);
+      }
+
+      const url = typeof data.url === "string" ? data.url : null;
+      if (url) {
+        handleNavigateDeepLink(url);
+      }
+    });
+  }, [handleAction, handleNavigateDeepLink]);
+
+  // Handle incoming perks:// deep links (e.g. from iOS Home Screen / Lock Screen Widget)
+  useEffect(() => {
+    void Linking.getInitialURL()
+      .then((initialUrl) => {
+        if (initialUrl) handleNavigateDeepLink(initialUrl);
+      })
+      .catch(() => undefined);
+
+    const sub = Linking.addEventListener("url", (event) => {
+      if (event.url) handleNavigateDeepLink(event.url);
+    });
+    return () => sub.remove();
+  }, [handleNavigateDeepLink]);
 
   const handleBiometricSignIn = useCallback(async (): Promise<BiometricSignInOutcome> => {
     if (biometricPromptInFlightRef.current) {
@@ -801,6 +1133,20 @@ function PerksShell() {
     ? (bootstrap.cards.find((c) => c.id === selectedCardId) ?? null)
     : null;
   const tabBarClearance = getTabBarBottomOffset(insets.bottom) + 70;
+  const openCardCount = bootstrap.cards.filter((c) => !c.closed).length;
+  const showPushOptIn = shouldShowPushOptInBanner({
+    openCardCount,
+    hasRegisteredDevice: bootstrap.notifications.mobilePushRegistered,
+    permissionStatus: pushPermissionStatus,
+    dismissedAtIso: pushOptInDismissedAt,
+  });
+  const wrappedCollapsed = bootstrap.engagement.monthlyRecap
+    ? isWrappedCollapsed(
+        bootstrap.today,
+        bootstrap.engagement.monthlyRecap.monthKey,
+        wrappedDismissedMonth,
+      )
+    : false;
 
   return (
     <TabBarClearanceProvider value={tabBarClearance}>
@@ -818,6 +1164,7 @@ function PerksShell() {
               onAction={handleAction}
               onOpenCard={handleOpenCard}
               onOpenCatchUp={handleOpenCatchUp}
+              onOpenNotifications={handleOpenNotifications}
               onOpenSettings={handleOpenSettings}
               onOpenYearEnd={handleOpenYearEnd}
               onOpenNews={handleOpenNews}
@@ -826,6 +1173,12 @@ function PerksShell() {
               onOpenOffers={handleOpenOffers}
               onOpenCertificates={handleOpenCertificates}
               onNavigateTab={handleTabChange}
+              showPushOptIn={showPushOptIn}
+              pushOptInBusy={pushBusy}
+              onEnablePush={() => void handleEnablePushNotifications()}
+              onDismissPush={handleDismissPushOptIn}
+              wrappedCollapsed={wrappedCollapsed}
+              onToggleWrapped={handleToggleWrapped}
             />
           </TabPane>
 
@@ -916,6 +1269,18 @@ function PerksShell() {
           />
         ) : null}
 
+        {notificationsOpen ? (
+          <NotificationsModal
+            visible
+            data={bootstrap}
+            busyKey={busyKey}
+            onClose={handleCloseNotifications}
+            onAction={handleAction}
+            onNavigateUrl={handleNavigateDeepLink}
+            onOpenSettings={handleOpenSettings}
+          />
+        ) : null}
+
         {settingsOpen ? (
           <SettingsModal
             visible
@@ -925,6 +1290,10 @@ function PerksShell() {
             biometricsSupported={biometricsSupported}
             biometricMeta={biometricMeta}
             biometricLockEnabled={biometricLockEnabled}
+            pushPermissionStatus={pushPermissionStatus}
+            pushBusy={pushBusy}
+            onEnablePush={handleEnablePushNotifications}
+            onDisablePush={handleDisablePushNotifications}
             onClose={handleCloseSettings}
             onRunRawAction={handleRunRawAction}
             onEnableBiometricSignIn={handleEnableBiometricSignIn}

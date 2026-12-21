@@ -583,6 +583,72 @@ describe("buildMobileBootstrap", () => {
     expect(latestPlatItem!.userCardId).toBe("plat");
     expect(latestPlatItem!.hasPendingSync).toBe(true);
   });
+
+  it("includes notifications, engagement streak/recap/winback, notificationPrefs, and skipped chips", () => {
+    const snap = buildMobileBootstrap(
+      baseInput({
+        today: "2026-11-28",
+        usage: [
+          { benefitId: "uber", periodKey: "2026-10", usedCents: 1000 },
+          { benefitId: "dining", periodKey: "2026-10", usedCents: 1000 },
+          { benefitId: "uber", periodKey: "2026-11", usedCents: 0, skipped: true },
+        ],
+        notifications: {
+          unreadCount: 1,
+          mobilePushRegistered: true,
+          items: [
+            {
+              id: "n1",
+              kind: "nudge",
+              title: "Alex nudged you!",
+              body: "Don't forget your $10 Dining credit.",
+              url: "/dashboard",
+              actorFirstName: "Alex",
+              readAt: null,
+              createdAt: "2026-11-28T14:00:00.000Z",
+            },
+          ],
+        },
+        nudgedTodayUserIds: ["u2"],
+        settings: {
+          digestEnabled: true,
+          lastDigestOn: null,
+          shareRankings: true,
+          lastActiveAt: "2026-11-01T12:00:00.000Z",
+          notificationPrefs: {
+            notifyExpiring: true,
+            notifyResets: false,
+            notifyGroup: true,
+            notifyCardNews: true,
+            notifyHourEt: 10,
+            quietStartHour: 22,
+            quietEndHour: 7,
+          },
+        },
+      }),
+    );
+
+    expect(snap.notifications.unreadCount).toBe(1);
+    expect(snap.notifications.mobilePushRegistered).toBe(true);
+    expect(snap.notifications.items[0]?.id).toBe("n1");
+    expect(snap.settings.notificationPrefs.notifyResets).toBe(false);
+    expect(snap.settings.notificationPrefs.notifyHourEt).toBe(10);
+    expect(snap.engagement.streak.currentMonthlyStreak).toBe(1);
+    expect(snap.engagement.streak.inCloseoutWindow).toBe(true);
+    expect(snap.engagement.streak.thisMonthCapturedCount).toBe(1);
+    expect(snap.engagement.streak.closeoutCredits.map((c) => c.benefitId)).toEqual(["dining"]);
+    expect(snap.engagement.monthlyRecap?.monthKey).toBe("2026-10");
+    expect(snap.engagement.monthlyRecap?.capturedCents).toBe(2000);
+    expect(snap.engagement.winbackSuggested).toBe(true);
+    expect(snap.engagement.nudgedTodayUserIds).toEqual(["u2"]);
+
+    const uberChip = snap.cards[0]!.benefits.find((b) => b.id === "uber")!.periods.find(
+      (p) => p.key === "2026-11",
+    )!;
+    expect(uberChip.skipped).toBe(true);
+    expect(uberChip.full).toBe(false);
+    expect(uberChip.logged).toBe(true);
+  });
 });
 
 describe("parseMobileAction", () => {
@@ -892,6 +958,96 @@ describe("parseMobileAction", () => {
     });
     expect(parseMobileAction({ type: "offers.syncStructured", offers: [] })).toEqual({
       error: "No offers found to sync.",
+    });
+    expect(
+      parseMobileAction({ type: "usage.skipPeriod", benefitId: "uber", periodKey: "2026-11" }),
+    ).toEqual({
+      action: { type: "usage.skipPeriod", benefitId: "uber", periodKey: "2026-11" },
+    });
+    expect(parseMobileAction({ type: "notifications.markRead", id: "n1" })).toEqual({
+      action: { type: "notifications.markRead", id: "n1", all: false },
+    });
+    expect(parseMobileAction({ type: "notifications.markRead", all: true })).toEqual({
+      action: { type: "notifications.markRead", id: null, all: true },
+    });
+    expect(parseMobileAction({ type: "notifications.markRead" })).toEqual({
+      error: "Notification id or all flag is required.",
+    });
+    expect(parseMobileAction({ type: "notifications.dismiss", id: "n1" })).toEqual({
+      action: { type: "notifications.dismiss", id: "n1" },
+    });
+    expect(
+      parseMobileAction({
+        type: "notifications.registerPushToken",
+        token: "ExponentPushToken[abc123]",
+        platform: "ios",
+        deviceName: "Kevin's iPhone",
+      }),
+    ).toEqual({
+      action: {
+        type: "notifications.registerPushToken",
+        token: "ExponentPushToken[abc123]",
+        platform: "ios",
+        deviceName: "Kevin's iPhone",
+      },
+    });
+    expect(
+      parseMobileAction({
+        type: "notifications.registerPushToken",
+        token: "ExponentPushToken[abc123]",
+        platform: "web",
+      }),
+    ).toEqual({ error: "Platform must be ios or android." });
+    expect(
+      parseMobileAction({
+        type: "notifications.unregisterPushToken",
+        token: "ExponentPushToken[abc123]",
+      }),
+    ).toEqual({
+      action: {
+        type: "notifications.unregisterPushToken",
+        token: "ExponentPushToken[abc123]",
+      },
+    });
+    expect(parseMobileAction({ type: "notifications.sendTestPush" })).toEqual({
+      action: { type: "notifications.sendTestPush" },
+    });
+    expect(
+      parseMobileAction({
+        type: "settings.setNotificationPrefs",
+        prefs: { notifyGroup: false, notifyHourEt: 8, quietStartHour: 22, quietEndHour: 7 },
+      }),
+    ).toEqual({
+      action: {
+        type: "settings.setNotificationPrefs",
+        prefs: { notifyGroup: false, notifyHourEt: 8, quietStartHour: 22, quietEndHour: 7 },
+      },
+    });
+    expect(
+      parseMobileAction({
+        type: "settings.setNotificationPrefs",
+        prefs: { notifyHourEt: 25 },
+      }),
+    ).toEqual({ error: "Delivery hour must be a whole hour from 0 to 23." });
+    expect(
+      parseMobileAction({
+        type: "people.nudge",
+        targetUserId: "u2",
+        benefitName: "Uber Cash",
+        cardName: "Amex Gold",
+        remainingCents: 1000,
+      }),
+    ).toEqual({
+      action: {
+        type: "people.nudge",
+        targetUserId: "u2",
+        benefitName: "Uber Cash",
+        cardName: "Amex Gold",
+        remainingCents: 1000,
+      },
+    });
+    expect(parseMobileAction({ type: "people.nudge", targetUserId: "" })).toEqual({
+      error: "Friend id is required.",
     });
     expect(parseMobileAction({ type: "unknown.op" })).toEqual({
       error: "Unknown action type: unknown.op.",

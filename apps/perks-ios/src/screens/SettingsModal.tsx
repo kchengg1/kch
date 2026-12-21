@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -12,10 +13,13 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Clipboard from "expo-clipboard";
 import {
+  AppIcon,
+  Badge,
   Button,
   FaceIdIcon,
   FieldInput,
   ModalSheetHeader,
+  NUM_STYLE,
   SectionCard,
   SegmentedBar,
   useTheme,
@@ -32,6 +36,7 @@ import {
 import { formatDate } from "../lib/format";
 import { tapHaptic } from "../lib/haptics";
 import { formatLastActive } from "../lib/last-active";
+import { formatHourLabel, type PushPermissionStatus } from "../lib/notifications";
 import {
   checkAndFetchOtaUpdate,
   formatOtaBundleLabel,
@@ -40,7 +45,12 @@ import {
   getOtaSnapshot,
   reloadForOtaUpdate,
 } from "../lib/ota-info";
-import type { MobileActionPayload, MobileActionResponse, MobileBootstrap } from "../types";
+import type {
+  MobileActionPayload,
+  MobileActionResponse,
+  MobileBootstrap,
+  NotificationPrefs,
+} from "../types";
 
 const APPEARANCE_OPTIONS: { key: ThemeMode; label: string }[] = [
   { key: "system", label: "System" },
@@ -56,6 +66,10 @@ export const SettingsModal = React.memo(function SettingsModal({
   biometricsSupported,
   biometricMeta,
   biometricLockEnabled,
+  pushPermissionStatus,
+  pushBusy,
+  onEnablePush,
+  onDisablePush,
   onClose,
   onRunRawAction,
   onEnableBiometricSignIn,
@@ -70,6 +84,10 @@ export const SettingsModal = React.memo(function SettingsModal({
   biometricsSupported: boolean;
   biometricMeta: BiometricCredentialsMeta | null;
   biometricLockEnabled: boolean;
+  pushPermissionStatus: PushPermissionStatus;
+  pushBusy: boolean;
+  onEnablePush: () => Promise<{ ok: boolean; message?: string }>;
+  onDisablePush: () => Promise<{ ok: boolean; message?: string }>;
   onClose: () => void;
   onRunRawAction: (payload: MobileActionPayload, key: string) => Promise<MobileActionResponse>;
   onEnableBiometricSignIn: (password: string) => Promise<void>;
@@ -78,12 +96,16 @@ export const SettingsModal = React.memo(function SettingsModal({
   onSignOut: () => Promise<void>;
 }) {
   const insets = useSafeAreaInsets();
-  const { colors, mode, setMode } = useTheme();
+  const { colors, mode, setMode, holidayEffects, setHolidayEffects } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const biometricLabel = getBiometricLabel();
   const keychainLabel = getKeychainLabel();
   const deviceLabel = Platform.OS === "ios" ? "iPhone" : "device";
   const [digestFeedback, setDigestFeedback] = useState<string | null>(null);
+  const [pushFeedback, setPushFeedback] = useState<{
+    text: string;
+    tone: "info" | "error";
+  } | null>(null);
   const [showPasswordSetup, setShowPasswordSetup] = useState(false);
   const [setupPassword, setSetupPassword] = useState("");
   const [biometricBusy, setBiometricBusy] = useState(false);
@@ -133,8 +155,30 @@ export const SettingsModal = React.memo(function SettingsModal({
       setShowPasswordSetup(false);
       setSetupPassword("");
       setBiometricFeedback(null);
+      setPushFeedback(null);
     }
   }, [visible]);
+
+  const notifPrefs = data.settings.notificationPrefs;
+  const pushActive = data.notifications.mobilePushRegistered && pushPermissionStatus === "granted";
+
+  function updateNotifPref(prefs: Partial<NotificationPrefs>, key: string) {
+    void onRunRawAction({ type: "settings.setNotificationPrefs", prefs }, key).catch(
+      () => undefined,
+    );
+  }
+
+  function stepHour(current: number, delta: number): number {
+    return (current + delta + 24) % 24;
+  }
+
+  async function handlePushToggle(next: boolean) {
+    setPushFeedback(null);
+    const res = next ? await onEnablePush() : await onDisablePush();
+    if (res.message) {
+      setPushFeedback({ text: res.message, tone: res.ok ? "info" : "error" });
+    }
+  }
 
   const signInEnabledForUser = isBiometricMetaForEmail(biometricMeta, data.user.email);
 
@@ -222,6 +266,19 @@ export const SettingsModal = React.memo(function SettingsModal({
               automatically.
             </Text>
             <SegmentedBar options={APPEARANCE_OPTIONS} value={mode} onChange={setMode} />
+            <View style={styles.switchRow}>
+              <View style={styles.switchTextCol}>
+                <Text style={styles.switchLabel}>Holiday effects</Text>
+                <Text style={styles.metaText}>
+                  Light snowfall at Christmas and sparkles for the New Year on Overview.
+                </Text>
+              </View>
+              <Switch
+                value={holidayEffects}
+                onValueChange={setHolidayEffects}
+                accessibilityLabel="Holiday effects"
+              />
+            </View>
           </SectionCard>
 
           <SectionCard style={styles.cardGap}>
@@ -316,6 +373,299 @@ export const SettingsModal = React.memo(function SettingsModal({
                 {deviceLabel} Settings to sign in and unlock Perks with {biometricLabel}.
               </Text>
             )}
+          </SectionCard>
+
+          <SectionCard style={styles.cardGap}>
+            <View style={styles.sectionHeaderRow}>
+              <View style={styles.faceIdBadge}>
+                <AppIcon name="bell.badge.fill" size={16} color={colors.primary} />
+              </View>
+              <Text style={[styles.sectionTitle, styles.flexOne]}>Push notifications</Text>
+              <Badge
+                label={
+                  pushActive
+                    ? "On"
+                    : pushPermissionStatus === "denied"
+                      ? "Blocked"
+                      : pushPermissionStatus === "unavailable"
+                        ? "Device only"
+                        : "Off"
+                }
+                tone={pushActive ? "green" : pushPermissionStatus === "denied" ? "red" : "neutral"}
+              />
+            </View>
+
+            <Text style={styles.noteText}>
+              Get timely alerts before monthly credits expire, when new credits reset, and when
+              friends nudge you.
+            </Text>
+
+            <View style={styles.switchRow}>
+              <View style={styles.switchTextCol}>
+                <Text style={styles.switchLabel}>Enable on this {deviceLabel}</Text>
+                <Text style={styles.metaText}>
+                  {pushActive
+                    ? "Registered to receive Expo push alerts."
+                    : "Automated alerts are batched to at most 1 push per day."}
+                </Text>
+              </View>
+              <Switch
+                value={pushActive}
+                disabled={pushBusy || pushPermissionStatus === "unavailable"}
+                onValueChange={(next) => void handlePushToggle(next)}
+              />
+            </View>
+
+            {pushPermissionStatus === "denied" ? (
+              <View style={styles.recoveryBox}>
+                <Text style={styles.metaText}>
+                  Notifications are turned off in {deviceLabel} Settings. Open Settings → Perks →
+                  Notifications to allow alerts, then return here.
+                </Text>
+                <Button
+                  label="Open device Settings"
+                  size="sm"
+                  variant="secondary"
+                  onPress={() => {
+                    tapHaptic();
+                    void Linking.openSettings();
+                  }}
+                />
+              </View>
+            ) : null}
+
+            {pushActive ? (
+              <View style={styles.setupActions}>
+                <Button
+                  label="Send test push"
+                  size="sm"
+                  variant="secondary"
+                  icon="paperplane.fill"
+                  loading={busyKey === "notifications.sendTestPush"}
+                  onPress={() => {
+                    setPushFeedback(null);
+                    void onRunRawAction(
+                      { type: "notifications.sendTestPush" },
+                      "notifications.sendTestPush",
+                    )
+                      .then((res) => {
+                        setPushFeedback({
+                          text: res.message ?? "Test push sent!",
+                          tone: "info",
+                        });
+                      })
+                      .catch(() => undefined);
+                  }}
+                />
+              </View>
+            ) : null}
+
+            {pushFeedback ? (
+              <Text style={pushFeedback.tone === "error" ? styles.errorText : styles.feedbackText}>
+                {pushFeedback.text}
+              </Text>
+            ) : null}
+          </SectionCard>
+
+          <SectionCard style={styles.cardGap}>
+            <Text style={styles.sectionTitle}>Notification preferences</Text>
+            <Text style={styles.noteText}>
+              Choose which alerts appear in your Notification Center and push notifications.
+            </Text>
+
+            <View style={styles.switchRow}>
+              <View style={styles.switchTextCol}>
+                <Text style={styles.switchLabel}>Expiring &amp; last-call</Text>
+                <Text style={styles.metaText}>
+                  48-hour credit rescue, expiring offers, and MSR pace checks.
+                </Text>
+              </View>
+              <Switch
+                value={notifPrefs.notifyExpiring}
+                onValueChange={(notifyExpiring) =>
+                  updateNotifPref({ notifyExpiring }, "notifPrefs.expiring")
+                }
+              />
+            </View>
+
+            <View style={styles.divider} />
+
+            <View style={styles.switchRow}>
+              <View style={styles.switchTextCol}>
+                <Text style={styles.switchLabel}>Monthly resets &amp; recaps</Text>
+                <Text style={styles.metaText}>
+                  1st-of-month fresh credits, 5% category activations, and Monthly Wrapped.
+                </Text>
+              </View>
+              <Switch
+                value={notifPrefs.notifyResets}
+                onValueChange={(notifyResets) =>
+                  updateNotifPref({ notifyResets }, "notifPrefs.resets")
+                }
+              />
+            </View>
+
+            <View style={styles.divider} />
+
+            <View style={styles.switchRow}>
+              <View style={styles.switchTextCol}>
+                <Text style={styles.switchLabel}>Group activity &amp; nudges</Text>
+                <Text style={styles.metaText}>
+                  Friend nudges, leaderboard rank overtakes, and shared offers.
+                </Text>
+              </View>
+              <Switch
+                value={notifPrefs.notifyGroup}
+                onValueChange={(notifyGroup) =>
+                  updateNotifPref({ notifyGroup }, "notifPrefs.group")
+                }
+              />
+            </View>
+
+            <View style={styles.divider} />
+
+            <View style={styles.switchRow}>
+              <View style={styles.switchTextCol}>
+                <Text style={styles.switchLabel}>Card news &amp; annual fees</Text>
+                <Text style={styles.metaText}>
+                  Issuer changes for cards you hold and 30-day renewal scorecards.
+                </Text>
+              </View>
+              <Switch
+                value={notifPrefs.notifyCardNews}
+                onValueChange={(notifyCardNews) =>
+                  updateNotifPref({ notifyCardNews }, "notifPrefs.cardNews")
+                }
+              />
+            </View>
+
+            <View style={styles.divider} />
+
+            <View style={styles.scheduleRow}>
+              <View style={styles.switchTextCol}>
+                <Text style={styles.switchLabel}>Preferred delivery time</Text>
+                <Text style={[styles.metaText, NUM_STYLE]}>
+                  Daily reminders around {formatHourLabel(notifPrefs.notifyHourEt)} ET
+                </Text>
+              </View>
+              <View style={styles.stepperRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Earlier delivery hour"
+                  onPress={() => {
+                    tapHaptic();
+                    updateNotifPref(
+                      { notifyHourEt: stepHour(notifPrefs.notifyHourEt, -1) },
+                      "notifPrefs.hour",
+                    );
+                  }}
+                  style={styles.stepperBtn}
+                >
+                  <Text style={styles.stepperBtnText}>−</Text>
+                </Pressable>
+                <Text style={[styles.stepperValue, NUM_STYLE]}>
+                  {formatHourLabel(notifPrefs.notifyHourEt)}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Later delivery hour"
+                  onPress={() => {
+                    tapHaptic();
+                    updateNotifPref(
+                      { notifyHourEt: stepHour(notifPrefs.notifyHourEt, 1) },
+                      "notifPrefs.hour",
+                    );
+                  }}
+                  style={styles.stepperBtn}
+                >
+                  <Text style={styles.stepperBtnText}>+</Text>
+                </Pressable>
+              </View>
+            </View>
+
+            <View style={styles.scheduleRow}>
+              <View style={styles.switchTextCol}>
+                <Text style={styles.switchLabel}>Quiet hours start</Text>
+                <Text style={[styles.metaText, NUM_STYLE]}>
+                  Pause push alerts starting {formatHourLabel(notifPrefs.quietStartHour)} ET
+                </Text>
+              </View>
+              <View style={styles.stepperRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Earlier quiet hours start"
+                  onPress={() => {
+                    tapHaptic();
+                    updateNotifPref(
+                      { quietStartHour: stepHour(notifPrefs.quietStartHour, -1) },
+                      "notifPrefs.quietStart",
+                    );
+                  }}
+                  style={styles.stepperBtn}
+                >
+                  <Text style={styles.stepperBtnText}>−</Text>
+                </Pressable>
+                <Text style={[styles.stepperValue, NUM_STYLE]}>
+                  {formatHourLabel(notifPrefs.quietStartHour)}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Later quiet hours start"
+                  onPress={() => {
+                    tapHaptic();
+                    updateNotifPref(
+                      { quietStartHour: stepHour(notifPrefs.quietStartHour, 1) },
+                      "notifPrefs.quietStart",
+                    );
+                  }}
+                  style={styles.stepperBtn}
+                >
+                  <Text style={styles.stepperBtnText}>+</Text>
+                </Pressable>
+              </View>
+            </View>
+
+            <View style={styles.scheduleRow}>
+              <View style={styles.switchTextCol}>
+                <Text style={styles.switchLabel}>Quiet hours end</Text>
+                <Text style={[styles.metaText, NUM_STYLE]}>
+                  Resume push alerts at {formatHourLabel(notifPrefs.quietEndHour)} ET
+                </Text>
+              </View>
+              <View style={styles.stepperRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Earlier quiet hours end"
+                  onPress={() => {
+                    tapHaptic();
+                    updateNotifPref(
+                      { quietEndHour: stepHour(notifPrefs.quietEndHour, -1) },
+                      "notifPrefs.quietEnd",
+                    );
+                  }}
+                  style={styles.stepperBtn}
+                >
+                  <Text style={styles.stepperBtnText}>−</Text>
+                </Pressable>
+                <Text style={[styles.stepperValue, NUM_STYLE]}>
+                  {formatHourLabel(notifPrefs.quietEndHour)}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Later quiet hours end"
+                  onPress={() => {
+                    tapHaptic();
+                    updateNotifPref(
+                      { quietEndHour: stepHour(notifPrefs.quietEndHour, 1) },
+                      "notifPrefs.quietEnd",
+                    );
+                  }}
+                  style={styles.stepperBtn}
+                >
+                  <Text style={styles.stepperBtnText}>+</Text>
+                </Pressable>
+              </View>
+            </View>
           </SectionCard>
 
           <SectionCard style={styles.cardGap}>
@@ -609,5 +959,48 @@ const makeStyles = (COLORS: ThemeColors) =>
       fontSize: 11.5,
       color: COLORS.faint,
       textAlign: "center",
+    },
+    flexOne: {
+      flex: 1,
+    },
+    recoveryBox: {
+      backgroundColor: COLORS.redBg,
+      borderRadius: 12,
+      padding: 12,
+      gap: 10,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: COLORS.redBorder,
+    },
+    scheduleRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 10,
+      minHeight: 44,
+    },
+    stepperRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
+    stepperBtn: {
+      width: 38,
+      height: 38,
+      borderRadius: 10,
+      backgroundColor: COLORS.subtle,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    stepperBtnText: {
+      fontSize: 18,
+      fontWeight: "600",
+      color: COLORS.ink,
+    },
+    stepperValue: {
+      minWidth: 70,
+      textAlign: "center",
+      fontSize: 12.5,
+      fontWeight: "600",
+      color: COLORS.ink,
     },
   });
