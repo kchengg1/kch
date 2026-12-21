@@ -56,9 +56,9 @@ export function useTabBarClearance(): number {
   return useContext(TabBarClearanceContext);
 }
 
-/** Bottom offset for the floating tab bar: sits cleanly above Android's nav bar and tucks neatly over iOS's home indicator. */
+/** Bottom offset for the tab bar: iOS floats as a 270x64 pill; Android uses a full-width 80px bottom bar. */
 export function getTabBarBottomOffset(bottomInset: number): number {
-  return Platform.OS === "android" ? Math.max(bottomInset + 8, 14) : Math.max(bottomInset - 12, 12);
+  return Platform.OS === "android" ? Math.max(bottomInset, 10) : Math.max(bottomInset - 6, 14);
 }
 
 let cachedLiquidGlassSupport: boolean | null = null;
@@ -981,13 +981,20 @@ export function FaceIdIcon({ size = 26, color }: { size?: number; color: string 
   return <AppIcon name="faceid" size={size} color={color} weight="medium" fallback="◉" />;
 }
 
-/** Floating Liquid Glass pill toast banner that animates from the top without shifting layout. */
+export type ToastBanner = {
+  text: string;
+  tone: "info" | "error";
+  actionLabel?: string;
+  onAction?: () => void;
+};
+
+/** Floating toast pill with optional Undo action that animates smoothly without shifting layout. */
 export function FloatingToast({
   banner,
   topOffset,
   onDismiss,
 }: {
-  banner: { text: string; tone: "info" | "error" } | null;
+  banner: ToastBanner | null;
   topOffset: number;
   onDismiss: () => void;
 }) {
@@ -1024,8 +1031,13 @@ export function FloatingToast({
       pointerEvents="box-none"
       style={[styles.toastWrap, { top: topOffset + 8, opacity, transform: [{ translateY }] }]}
     >
-      <Pressable onPress={onDismiss} accessibilityRole="button" accessibilityLabel="Dismiss notice">
-        <GlassSurface style={styles.toastCapsule} interactive>
+      <View style={styles.toastCapsuleSolid}>
+        <Pressable
+          onPress={onDismiss}
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss notice"
+          style={styles.toastMainPress}
+        >
           <AppIcon
             name={isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"}
             size={16}
@@ -1036,9 +1048,37 @@ export function FloatingToast({
           <Text style={[styles.toastText, isError && { color: colors.redInk }]} numberOfLines={2}>
             {banner.text}
           </Text>
-          <AppIcon name="xmark" size={11} color={colors.muted} weight="bold" fallback="✕" />
-        </GlassSurface>
-      </Pressable>
+        </Pressable>
+        {banner.actionLabel && banner.onAction ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={banner.actionLabel}
+            hitSlop={8}
+            onPress={() => {
+              tapHaptic();
+              banner.onAction?.();
+            }}
+            style={({ pressed }) => [styles.toastActionBtn, pressed && { opacity: 0.7 }]}
+          >
+            <Text style={styles.toastActionText}>{banner.actionLabel}</Text>
+          </Pressable>
+        ) : (
+          <Pressable
+            onPress={onDismiss}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+          >
+            <AppIcon
+              name="xmark"
+              size={11}
+              color={colors.isDark ? colors.ink : "#C5CBD6"}
+              weight="bold"
+              fallback="✕"
+            />
+          </Pressable>
+        )}
+      </View>
     </Animated.View>
   );
 }
@@ -1051,43 +1091,33 @@ const TABS: {
   fallback: string;
 }[] = [
   {
-    key: "overview",
-    label: "Overview",
-    icon: "house",
-    activeIcon: "house.fill",
-    fallback: "⌂",
+    key: "today",
+    label: "Today",
+    icon: "sun.max",
+    activeIcon: "sun.max.fill",
+    fallback: "☀",
   },
   {
-    key: "cards",
-    label: "Cards",
+    key: "wallet",
+    label: "Wallet",
     icon: "creditcard",
     activeIcon: "creditcard.fill",
     fallback: "▭",
   },
   {
-    key: "offers",
-    label: "Offers",
-    icon: "tag",
-    activeIcon: "tag.fill",
-    fallback: "◆",
-  },
-  {
-    key: "points",
-    label: "Points",
-    icon: "sparkles",
-    activeIcon: "sparkles",
-    fallback: "✦",
-  },
-  {
-    key: "people",
-    label: "People",
-    icon: "person.2",
-    activeIcon: "person.2.fill",
-    fallback: "◎",
+    key: "insights",
+    label: "Insights",
+    icon: "chart.xyaxis.line",
+    activeIcon: "chart.line.uptrend.xyaxis",
+    fallback: "↗",
   },
 ];
 
-/** Floating Liquid Glass capsule tab bar with native SF Symbols and spring sliding indicator. */
+/**
+ * Perks 3-Tab Navigation:
+ * - iOS: Floating 270x64 translucent pill bar with a dark #101828 active tab capsule.
+ * - Android: Full-width 80px bottom bar with Material 3 64x32 dark active pill indicator.
+ */
 export const TabBar = React.memo(function TabBar({
   active,
   onChange,
@@ -1112,10 +1142,10 @@ export const TabBar = React.memo(function TabBar({
   const pillX = useRef(new Animated.Value(0)).current;
   const initializedRef = useRef(false);
 
-  const itemWidth = barWidth > 10 ? (barWidth - 10) / TABS.length : 0;
+  const itemWidth = barWidth > 12 ? (barWidth - 12) / TABS.length : 0;
 
   useEffect(() => {
-    if (itemWidth <= 0) return;
+    if (Platform.OS === "android" || itemWidth <= 0) return;
     const target = activeIdx * itemWidth;
     if (!initializedRef.current) {
       initializedRef.current = true;
@@ -1126,7 +1156,7 @@ export const TabBar = React.memo(function TabBar({
       toValue: target,
       useNativeDriver: true,
       speed: 30,
-      bounciness: 6,
+      bounciness: 5,
     }).start();
   }, [activeIdx, itemWidth, pillX]);
 
@@ -1137,13 +1167,58 @@ export const TabBar = React.memo(function TabBar({
     }
   };
 
+  const activePillFg = colors.isDark ? "#101828" : "#FFFFFF";
+
+  if (Platform.OS === "android") {
+    return (
+      <View style={[styles.androidBar, { paddingBottom: Math.max(bottomInset, 10) }]}>
+        {TABS.map((t) => {
+          const selected = t.key === optimisticActive;
+          const activate = () => {
+            if (!selected) {
+              tapHaptic();
+              setOptimisticActive(t.key);
+              onChange(t.key);
+            }
+          };
+          return (
+            <Pressable
+              key={t.key}
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+              android_ripple={{ color: colors.subtle, borderless: true }}
+              onPress={activate}
+              style={styles.androidTabItem}
+            >
+              <View style={[styles.androidPillInd, selected && styles.androidPillIndActive]}>
+                <AppIcon
+                  name={selected ? t.activeIcon : t.icon}
+                  size={20}
+                  color={selected ? activePillFg : colors.muted}
+                  weight={selected ? "semibold" : "medium"}
+                  fallback={t.fallback}
+                />
+              </View>
+              <Text
+                style={[styles.androidTabLabel, selected && styles.androidTabLabelSelected]}
+                numberOfLines={1}
+              >
+                {t.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    );
+  }
+
   return (
     <View
       pointerEvents="box-none"
       style={[styles.tabBarFloatingWrap, { bottom: getTabBarBottomOffset(bottomInset) }]}
     >
       <View style={styles.tabBarShadow}>
-        <GlassSurface style={styles.tabBarGlass} interactive>
+        <GlassSurface style={styles.tabBarGlass} interactive intensity={86}>
           <View style={styles.tabBarInner} onLayout={handleLayout}>
             {itemWidth > 0 ? (
               <Animated.View
@@ -1159,7 +1234,7 @@ export const TabBar = React.memo(function TabBar({
             ) : null}
             {TABS.map((t) => {
               const selected = t.key === optimisticActive;
-              const color = selected ? colors.primary : colors.muted;
+              const color = selected ? activePillFg : colors.muted;
               const activate = () => {
                 if (!selected) {
                   tapHaptic();
@@ -1177,13 +1252,16 @@ export const TabBar = React.memo(function TabBar({
                 >
                   <AppIcon
                     name={selected ? t.activeIcon : t.icon}
-                    size={20}
+                    size={19}
                     color={color}
                     weight={selected ? "semibold" : "medium"}
                     fallback={t.fallback}
                   />
                   <Text
-                    style={[styles.tabLabel, selected && styles.tabLabelSelected]}
+                    style={[
+                      styles.tabLabel,
+                      selected && { color: activePillFg, fontWeight: "700" },
+                    ]}
                     numberOfLines={1}
                   >
                     {t.label}
@@ -1490,17 +1568,27 @@ const makeStyles = (COLORS: ThemeColors) =>
     },
     sectionCard: {
       backgroundColor: COLORS.card,
-      borderRadius: 16,
-      padding: 16,
+      borderRadius: 24,
+      padding: 18,
+      shadowColor: COLORS.shadow,
+      shadowOpacity: COLORS.isDark ? 0.3 : 0.055,
+      shadowRadius: 16,
+      shadowOffset: { width: 0, height: 6 },
+      elevation: 2,
     },
     groupedCard: {
       backgroundColor: COLORS.card,
-      borderRadius: 16,
+      borderRadius: 24,
       overflow: "hidden",
+      shadowColor: COLORS.shadow,
+      shadowOpacity: COLORS.isDark ? 0.3 : 0.055,
+      shadowRadius: 16,
+      shadowOffset: { width: 0, height: 6 },
+      elevation: 2,
     },
     largeHeaderWrap: {
       flexDirection: "row",
-      alignItems: "flex-end",
+      alignItems: "center",
       justifyContent: "space-between",
       gap: 12,
       paddingTop: 4,
@@ -1511,23 +1599,22 @@ const makeStyles = (COLORS: ThemeColors) =>
       gap: 2,
     },
     largeHeaderEyebrow: {
-      fontSize: 12,
+      fontSize: 12.5,
       fontWeight: "600",
-      letterSpacing: 0.6,
+      letterSpacing: 0.2,
       color: COLORS.muted,
     },
     largeHeaderTitle: {
-      fontSize: 34,
-      fontWeight: "700",
+      fontSize: 28,
+      fontWeight: "800",
       letterSpacing: -0.6,
       color: COLORS.ink,
-      lineHeight: 40,
+      lineHeight: 33,
     },
     largeHeaderRight: {
       flexDirection: "row",
       alignItems: "center",
       gap: 8,
-      paddingBottom: 4,
     },
     sectionHeaderWrap: {
       flexDirection: "row",
@@ -1705,75 +1792,134 @@ const makeStyles = (COLORS: ThemeColors) =>
       zIndex: 50,
       alignItems: "center",
     },
-    toastCapsule: {
+    toastCapsuleSolid: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 9,
-      borderRadius: 999,
+      justifyContent: "space-between",
+      gap: 10,
+      borderRadius: 18,
       paddingHorizontal: 15,
       paddingVertical: 11,
       maxWidth: "100%",
+      minWidth: 220,
+      backgroundColor: COLORS.isDark ? "#F4F6FA" : "#101828",
       shadowColor: "#000000",
-      shadowOpacity: 0.16,
-      shadowRadius: 16,
-      shadowOffset: { width: 0, height: 6 },
-      elevation: 8,
+      shadowOpacity: 0.22,
+      shadowRadius: 18,
+      shadowOffset: { width: 0, height: 8 },
+      elevation: 10,
+    },
+    toastMainPress: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 9,
+      flexShrink: 1,
     },
     toastText: {
       fontSize: 13.5,
       fontWeight: "600",
-      color: COLORS.ink,
+      color: COLORS.isDark ? "#101828" : "#FFFFFF",
       flexShrink: 1,
+    },
+    toastActionBtn: {
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 8,
+    },
+    toastActionText: {
+      fontSize: 13.5,
+      fontWeight: "800",
+      color: COLORS.isDark ? "#257de0" : "#60A5FA",
     },
     tabBarFloatingWrap: {
       position: "absolute",
-      left: 14,
-      right: 14,
+      left: 0,
+      right: 0,
+      alignItems: "center",
       zIndex: 30,
     },
     tabBarShadow: {
-      borderRadius: 28,
+      width: 274,
+      borderRadius: 32,
       shadowColor: COLORS.shadow,
-      shadowOpacity: COLORS.isDark ? 0.45 : 0.14,
-      shadowRadius: 22,
+      shadowOpacity: COLORS.isDark ? 0.52 : 0.16,
+      shadowRadius: 24,
       shadowOffset: { width: 0, height: 10 },
       elevation: 10,
     },
     tabBarGlass: {
-      borderRadius: 28,
+      borderRadius: 32,
       overflow: "hidden",
     },
     tabBarInner: {
       position: "relative",
       flexDirection: "row",
-      padding: 5,
+      padding: 6,
+      height: 64,
+      alignItems: "center",
     },
     tabActivePill: {
       position: "absolute",
-      top: 5,
-      bottom: 5,
-      left: 5,
-      borderRadius: 22,
-      backgroundColor: COLORS.primarySoft,
+      top: 6,
+      bottom: 6,
+      left: 6,
+      borderRadius: 26,
+      backgroundColor: COLORS.isDark ? "#F4F6FA" : "#101828",
     },
     tabItem: {
       flex: 1,
-      minHeight: 50,
-      borderRadius: 22,
+      height: 52,
+      borderRadius: 26,
       alignItems: "center",
       justifyContent: "center",
-      gap: 2.5,
-      paddingVertical: 5,
+      gap: 2,
       zIndex: 1,
     },
     tabLabel: {
-      fontSize: 10.5,
-      fontWeight: "600",
+      fontSize: 11.5,
+      fontWeight: "700",
       color: COLORS.muted,
       letterSpacing: -0.1,
     },
-    tabLabelSelected: {
-      color: COLORS.primary,
+    androidBar: {
+      position: "absolute",
+      left: 0,
+      right: 0,
+      bottom: 0,
+      minHeight: 80,
+      paddingTop: 8,
+      paddingHorizontal: 12,
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: COLORS.card,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: COLORS.border,
+      elevation: 8,
+      zIndex: 30,
+    },
+    androidTabItem: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 4,
+    },
+    androidPillInd: {
+      width: 64,
+      height: 32,
+      borderRadius: 16,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    androidPillIndActive: {
+      backgroundColor: COLORS.isDark ? "#F4F6FA" : "#101828",
+    },
+    androidTabLabel: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: COLORS.muted,
+    },
+    androidTabLabelSelected: {
+      color: COLORS.ink,
       fontWeight: "700",
     },
   });

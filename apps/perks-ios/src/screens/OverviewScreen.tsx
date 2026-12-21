@@ -31,7 +31,13 @@ import {
   type SFSymbol,
   type ThemeColors,
 } from "../components/ui";
+import {
+  CircularProgressRing,
+  CumulativeAreaChart,
+  MiniSparkline,
+} from "../components/PerksCharts";
 import { SwipeableCreditRow } from "../components/SwipeableCreditRow";
+import { buildMonthlyCaptureSeries } from "../lib/insights";
 import {
   centsToInputDollars,
   dueLabel,
@@ -39,7 +45,7 @@ import {
   formatDate,
   formatSignedCents,
 } from "../lib/format";
-import { tapHaptic } from "../lib/haptics";
+import { successHaptic, tapHaptic } from "../lib/haptics";
 import type { MobileActionPayload, MobileBootstrap, TabKey } from "../types";
 
 function AlertBannerRow({
@@ -68,7 +74,7 @@ function AlertBannerRow({
       style={({ pressed }) => [styles.alertRow, pressed && styles.rowPressed]}
     >
       <View style={[styles.alertIconBox, { backgroundColor: iconBg }]}>
-        <AppIcon name={icon} size={15} color="#FFFFFF" weight="semibold" />
+        <AppIcon name={icon} size={14} color="#FFFFFF" weight="semibold" />
       </View>
       <View style={styles.flexShrink}>
         <Text style={styles.rowTitle} numberOfLines={1}>
@@ -96,6 +102,7 @@ export const OverviewScreen = React.memo(function OverviewScreen({
   onOpenNews,
   onOpenReferrals,
   onOpenWhichCard,
+  onOpenOffers,
   onOpenCertificates,
   onNavigateTab,
 }: {
@@ -111,6 +118,7 @@ export const OverviewScreen = React.memo(function OverviewScreen({
   onOpenNews: () => void;
   onOpenReferrals: (templateKey?: string) => void;
   onOpenWhichCard: () => void;
+  onOpenOffers: () => void;
   onOpenCertificates: () => void;
   onNavigateTab: (tab: TabKey) => void;
 }) {
@@ -118,6 +126,8 @@ export const OverviewScreen = React.memo(function OverviewScreen({
   const styles = useThemedStyles(makeStyles);
   const tabBarClearance = useTabBarClearance();
 
+  const [heroExpanded, setHeroExpanded] = useState(false);
+  const [dueFilter, setDueFilter] = useState<"open" | "used">("open");
   const [creditSwiping, setCreditSwiping] = useState(false);
   const [spentDrafts, setSpentDrafts] = useState<Record<string, string>>({});
   const [editingBonusCardId, setEditingBonusCardId] = useState<string | null>(null);
@@ -127,15 +137,74 @@ export const OverviewScreen = React.memo(function OverviewScreen({
 
   const year = data.today.slice(0, 4);
   const openCards = useMemo(() => data.cards.filter((c) => !c.closed), [data.cards]);
-  const fees = data.overview.annualFeesCents;
-  const captured = data.overview.capturedCents;
-  const breakEven = data.overview.breakEven;
+  const pnl = data.overview.pnl;
+  const fees = pnl.annualFeesCents || data.overview.annualFeesCents;
+  const captured = Math.max(pnl.totalValueCents, data.overview.capturedCents);
+  const netCents = fees > 0 ? captured - fees : captured;
+  const returnPct = fees > 0 ? Math.round((netCents / fees) * 100) : null;
 
+  const monthlySeries = useMemo(() => buildMonthlyCaptureSeries(data), [data]);
+  const sparkValues = useMemo(() => {
+    const end = monthlySeries.currentMonthIndex + 1;
+    const start = Math.max(0, end - 6);
+    const slice = monthlySeries.points.slice(start, end).map((p) => p.valueCents);
+    return slice.length >= 2 ? slice : [0, captured];
+  }, [monthlySeries, captured]);
+
+  const soonRemainingCents = useMemo(
+    () => data.overview.soon.reduce((sum, s) => sum + Math.max(0, s.remainingCents), 0),
+    [data.overview.soon],
+  );
+  const goalDenom = Math.max(
+    data.overview.availableCents,
+    data.overview.capturedCents + soonRemainingCents,
+  );
+  const goalPct =
+    goalDenom > 0
+      ? Math.min(100, Math.round((data.overview.capturedCents / goalDenom) * 100))
+      : data.overview.soon.length === 0
+        ? 100
+        : 0;
+  const allDueDone = data.overview.soon.length === 0;
+
+  // Current-period used credits for the inline "Used" tab
+  const usedCurrentCredits = useMemo(() => {
+    const list: {
+      benefitId: string;
+      periodKey: string;
+      benefitName: string;
+      cardId: string;
+      cardName: string;
+      cardStyle: (typeof data.cards)[number]["style"];
+      usedCents: number;
+    }[] = [];
+    for (const card of openCards) {
+      for (const benefit of card.benefits) {
+        for (const p of benefit.periods) {
+          if (p.current && p.usedCents > 0) {
+            list.push({
+              benefitId: benefit.id,
+              periodKey: p.key,
+              benefitName: benefit.name,
+              cardId: card.id,
+              cardName: card.name,
+              cardStyle: card.style,
+              usedCents: p.usedCents,
+            });
+          }
+        }
+      }
+    }
+    return list;
+  }, [openCards]);
+
+  const topBonus = data.overview.activeBonuses[0] ?? null;
+  const nextFee = data.overview.feesDue[0] ?? null;
+  const nextCert = data.overview.expiringCertificates[0] ?? null;
   const latestNews = data.news?.releases[0] ?? null;
   const hasReferralsPrompt =
     data.referrals.mine.length === 0 && data.referrals.shareableCards.length > 0;
 
-  // Compact unified iOS notice stack (Year-end, Catalog Updates, Card News, Referrals)
   const alertRows: React.ReactNode[] = [];
   if (data.yearEnd.inWindow) {
     alertRows.push(
@@ -160,7 +229,7 @@ export const OverviewScreen = React.memo(function OverviewScreen({
           icon="sparkles"
           iconBg={colors.greenFill}
           title={`Preview Jan 1, ${jan1.nextYear} reset`}
-          subtitle={`${formatCents(jan1.totalUnlockingCents)} unlocking · ${jan1.credits.length} credit${jan1.credits.length === 1 ? "" : "s"} in ${jan1.daysUntilReset}d`}
+          subtitle={`${formatCents(jan1.totalUnlockingCents)} unlocking · ${jan1.credits.length} credits in ${jan1.daysUntilReset}d`}
           onPress={() => onOpenYearEnd("jan1")}
         />,
       );
@@ -232,7 +301,7 @@ export const OverviewScreen = React.memo(function OverviewScreen({
       showsVerticalScrollIndicator={false}
     >
       <LargeTitleHeader
-        title="Overview"
+        title="Today"
         eyebrow={formatDate(data.today)}
         right={
           <>
@@ -241,177 +310,192 @@ export const OverviewScreen = React.memo(function OverviewScreen({
                 icon="magnifyingglass"
                 label="Which card should I use?"
                 onPress={onOpenWhichCard}
+                size={40}
               />
             ) : null}
             <IconButton
               icon="tray.and.arrow.down"
               label="Import statement"
               onPress={onOpenCatchUp}
+              size={40}
             />
-            <IconButton icon="gearshape" label="Settings" onPress={onOpenSettings} />
+            <IconButton icon="gearshape" label="Settings" onPress={onOpenSettings} size={40} />
           </>
         }
       />
 
-      {/* Apple Wallet / Copilot-style KPI summary widgets */}
-      <View style={styles.widgetStack}>
-        <SectionCard style={styles.capturedTile}>
-          <View style={styles.widgetTopRow}>
-            <Text style={styles.widgetEyebrow}>{year} CREDITS CAPTURED</Text>
-            {breakEven ? (
-              <Badge
-                label={
-                  breakEven.state === "covered"
-                    ? "Fees covered"
-                    : breakEven.state === "on-pace"
-                      ? `${breakEven.pct}% · On pace`
-                      : `${breakEven.pct}% · Behind`
-                }
-                tone={
-                  breakEven.state === "covered"
-                    ? "green"
-                    : breakEven.state === "behind"
-                      ? "amber"
-                      : "neutral"
-                }
+      {/* Concept B Asymmetric Bento Hero (Crisp White Expandable Net Value + Goal Ring) */}
+      {heroExpanded ? (
+        <SectionCard style={styles.expandedHeroCard}>
+          <View style={styles.heroHeaderRow}>
+            <View style={styles.flexShrink}>
+              <Text style={styles.bentoEyebrow}>{year} net value</Text>
+              <Text style={[styles.heroAmountLg, NUM_STYLE]}>{formatSignedCents(netCents)}</Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Collapse chart"
+              onPress={() => {
+                tapHaptic();
+                setHeroExpanded(false);
+              }}
+              style={({ pressed }) => [styles.collapsePill, pressed && styles.rowPressed]}
+            >
+              <AppIcon
+                name="arrow.down.right.and.arrow.up.left"
+                size={12}
+                color={colors.ink}
+                weight="semibold"
               />
-            ) : null}
+              <Text style={styles.collapsePillText}>Compact</Text>
+            </Pressable>
           </View>
 
-          <View style={styles.heroAmountRow}>
-            <Text style={[styles.heroAmount, NUM_STYLE]}>{formatCents(captured)}</Text>
-            {data.overview.availableCents > 0 ? (
-              <Text style={[styles.heroOf, NUM_STYLE]}>
-                of {formatCents(data.overview.availableCents)}
-              </Text>
-            ) : null}
-          </View>
-
-          {data.overview.availableCents > 0 ? (
-            <Meter
-              value={captured}
-              max={data.overview.availableCents}
-              marker={fees > 0 ? fees : undefined}
-              tone={breakEven?.state === "covered" ? "green" : "dark"}
-            />
-          ) : null}
-
-          <Text style={[styles.widgetFoot, NUM_STYLE]}>
-            {fees > 0
-              ? captured >= fees
-                ? `+${formatCents(captured - fees)} ahead of ${formatCents(fees)} annual fees`
-                : `${formatCents(fees - captured)} left to cover ${formatCents(fees)} annual fees`
-              : `${openCards.length} open cards`}
-          </Text>
-
-          {data.overview.pnl.totalValueCents > 0 || data.overview.pnl.annualFeesCents > 0 ? (
-            <View style={styles.pnlStrip}>
-              <View style={styles.pnlTopRow}>
-                <Text style={styles.pnlLabel}>{year} Net P&amp;L</Text>
+          <View style={styles.heroMetaRow}>
+            {returnPct !== null ? (
+              <View
+                style={[
+                  styles.statusPill,
+                  { backgroundColor: netCents >= 0 ? colors.greenBg : colors.amberBg },
+                ]}
+              >
+                <AppIcon
+                  name="arrow.up.right"
+                  size={12}
+                  color={netCents >= 0 ? colors.greenInk : colors.amberInk}
+                  weight="bold"
+                />
                 <Text
                   style={[
-                    styles.pnlNet,
+                    styles.statusPillText,
                     NUM_STYLE,
+                    { color: netCents >= 0 ? colors.greenInk : colors.amberInk },
+                  ]}
+                >
+                  {returnPct >= 0 ? `${returnPct}% return` : `${returnPct}% vs fees`}
+                </Text>
+              </View>
+            ) : null}
+            <Text style={[styles.heroSubText, NUM_STYLE]} numberOfLines={1}>
+              {formatCents(captured)} captured{fees > 0 ? ` · ${formatCents(fees)} fees` : ""}
+            </Text>
+          </View>
+
+          <CumulativeAreaChart points={monthlySeries.points} feesCents={fees} height={148} />
+
+          <View style={styles.expandedFooter}>
+            <CircularProgressRing pct={goalPct} size={38} stroke={4} done={allDueDone} />
+            <View style={styles.flexShrink}>
+              <Text style={[styles.expandedFootTitle, NUM_STYLE]} numberOfLines={1}>
+                {allDueDone
+                  ? "All upcoming credits captured"
+                  : `${formatCents(soonRemainingCents)} left in ${data.overview.soon.length} upcoming credits`}
+              </Text>
+              <Text style={styles.expandedFootSub} numberOfLines={1}>
+                {monthlySeries.breakEvenMonth
+                  ? `Crossed annual fees in ${monthlySeries.breakEvenMonth} · Tap chart to inspect`
+                  : "Tap any month on the chart to inspect"}
+              </Text>
+            </View>
+          </View>
+        </SectionCard>
+      ) : (
+        <View style={styles.bentoRow}>
+          {/* Left 1.24fr: Crisp White Net Value Tile (tap to expand 12-month chart) */}
+          <ScalePressable
+            haptic
+            scaleTo={0.985}
+            onPress={() => setHeroExpanded(true)}
+            accessibilityLabel="2026 net value. Tap to expand 12-month chart."
+            style={[styles.bentoTile, styles.bentoLeft]}
+          >
+            <View style={styles.bentoTop}>
+              <View style={styles.bentoLabelRow}>
+                <Text style={styles.bentoEyebrow} numberOfLines={1}>
+                  {year} net value
+                </Text>
+                <View style={styles.expandChip}>
+                  <AppIcon
+                    name="arrow.up.left.and.arrow.down.right"
+                    size={11}
+                    color={colors.muted}
+                    weight="semibold"
+                  />
+                </View>
+              </View>
+              <Text style={[styles.heroAmount, NUM_STYLE]} numberOfLines={1} adjustsFontSizeToFit>
+                {formatSignedCents(netCents)}
+              </Text>
+              {returnPct !== null ? (
+                <View
+                  style={[
+                    styles.statusPill,
                     {
-                      color:
-                        data.overview.pnl.netProfitCents >= 0 ? colors.greenInk : colors.redInk,
+                      marginTop: 6,
+                      backgroundColor: netCents >= 0 ? colors.greenBg : colors.amberBg,
                     },
                   ]}
                 >
-                  {formatSignedCents(data.overview.pnl.netProfitCents)}
-                  {data.overview.pnl.roiPct !== null
-                    ? ` (${data.overview.pnl.roiPct >= 0 ? "+" : ""}${data.overview.pnl.roiPct}%)`
-                    : ""}
-                </Text>
-              </View>
-              <Text style={[styles.pnlSub, NUM_STYLE]} numberOfLines={2}>
-                {[
-                  `Credits ${formatCents(data.overview.pnl.creditsCents)}`,
-                  data.overview.pnl.offersCents > 0
-                    ? `Offers ${formatCents(data.overview.pnl.offersCents)}`
-                    : null,
-                  data.overview.pnl.certificatesCents > 0
-                    ? `Certs ${formatCents(data.overview.pnl.certificatesCents)}`
-                    : null,
-                  data.overview.pnl.bonusesCents + data.overview.pnl.retentionCents > 0
-                    ? `SUBs/Ret ${formatCents(data.overview.pnl.bonusesCents + data.overview.pnl.retentionCents)}`
-                    : null,
-                  data.overview.pnl.annualFeesCents > 0
-                    ? `− Fees ${formatCents(data.overview.pnl.annualFeesCents)}`
-                    : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </Text>
+                  <AppIcon
+                    name="arrow.up.right"
+                    size={11}
+                    color={netCents >= 0 ? colors.greenInk : colors.amberInk}
+                    weight="bold"
+                  />
+                  <Text
+                    style={[
+                      styles.statusPillText,
+                      NUM_STYLE,
+                      { color: netCents >= 0 ? colors.greenInk : colors.amberInk },
+                    ]}
+                  >
+                    {returnPct}% return
+                  </Text>
+                </View>
+              ) : null}
             </View>
-          ) : null}
-        </SectionCard>
 
-        <View style={styles.twoUpRow}>
-          <View style={styles.halfCol}>
-            <SectionCard style={styles.halfTile}>
-              <View style={styles.tileIconHeader}>
-                <AppIcon
-                  name="clock.badge.exclamationmark"
-                  size={16}
-                  color={
-                    data.overview.expiringThisMonthCount > 0 ? colors.amberFill : colors.greenFill
-                  }
-                />
-                <Text style={styles.halfLabel} numberOfLines={1}>
-                  Expiring soon
+            <View style={styles.sparkWrap}>
+              <MiniSparkline values={sparkValues} height={34} />
+              <View style={styles.sparkFootRow}>
+                <Text style={[styles.bentoFootMuted, NUM_STYLE]} numberOfLines={1}>
+                  {formatCents(captured)} captured
                 </Text>
+                <Text style={styles.bentoChartLink}>Chart</Text>
               </View>
+            </View>
+          </ScalePressable>
+
+          {/* Right 0.76fr: Year-End Goal Ring Tile */}
+          <ScalePressable
+            haptic
+            scaleTo={0.985}
+            onPress={() => onNavigateTab("insights")}
+            accessibilityLabel={`Goal progress ${goalPct} percent. Open Insights.`}
+            style={[styles.bentoTile, styles.bentoRight]}
+          >
+            <Text style={styles.bentoEyebrow} numberOfLines={1}>
+              {data.yearEnd.inWindow ? "Year-end goal" : `${year} capture`}
+            </Text>
+            <View style={styles.ringCenter}>
+              <CircularProgressRing pct={goalPct} size={66} stroke={6} done={allDueDone} />
+            </View>
+            <View>
               <Text
-                style={[
-                  styles.halfValue,
-                  NUM_STYLE,
-                  data.overview.expiringThisMonthCount > 0 && { color: colors.amberInk },
-                ]}
+                style={[styles.ringValue, NUM_STYLE, allDueDone && { color: colors.greenInk }]}
                 numberOfLines={1}
               >
-                {formatCents(data.overview.expiringThisMonthCents)}
+                {allDueDone ? "All clear" : `${formatCents(soonRemainingCents)} left`}
               </Text>
-              <Text style={styles.halfSub} numberOfLines={1}>
-                {data.overview.expiringThisMonthCount === 0
-                  ? "All clear"
-                  : `${data.overview.expiringThisMonthCount} due this month`}
+              <Text style={[styles.bentoFootMuted, NUM_STYLE]} numberOfLines={1}>
+                {allDueDone
+                  ? `${usedCurrentCredits.length} used`
+                  : `${data.overview.soon.length} due soon`}
               </Text>
-            </SectionCard>
-          </View>
-
-          <View style={styles.halfCol}>
-            <ScalePressable
-              haptic
-              scaleTo={0.975}
-              onPress={() => onNavigateTab(data.points.totalValueCents > 0 ? "points" : "cards")}
-              style={styles.halfTilePressable}
-            >
-              <View style={styles.tileIconHeader}>
-                <AppIcon
-                  name={data.points.totalValueCents > 0 ? "sparkles" : "creditcard.fill"}
-                  size={16}
-                  color={colors.primary}
-                />
-                <Text style={styles.halfLabel} numberOfLines={1}>
-                  {data.points.totalValueCents > 0 ? "Points stash" : "Open cards"}
-                </Text>
-                <DisclosureChevron />
-              </View>
-              <Text style={[styles.halfValue, NUM_STYLE]} numberOfLines={1}>
-                {data.points.totalValueCents > 0
-                  ? formatCents(data.points.totalValueCents)
-                  : String(openCards.length)}
-              </Text>
-              <Text style={styles.halfSub} numberOfLines={1}>
-                {data.points.totalValueCents > 0
-                  ? `${data.points.balances.length} programs`
-                  : `${formatCents(fees)}/yr fees`}
-              </Text>
-            </ScalePressable>
-          </View>
+            </View>
+          </ScalePressable>
         </View>
-      </View>
+      )}
 
       {openCards.length === 0 ? (
         <SectionCard style={styles.emptyCard}>
@@ -419,12 +503,324 @@ export const OverviewScreen = React.memo(function OverviewScreen({
           <Button
             label="Open Wallet"
             icon="creditcard.fill"
-            onPress={() => onNavigateTab("cards")}
+            onPress={() => onNavigateTab("wallet")}
           />
         </SectionCard>
       ) : null}
 
-      {/* Slim iOS notices group */}
+      {/* Slim, High-Signal Due Soon Checklist Card with inline Open / Used pills */}
+      {openCards.length > 0 ? (
+        <SectionCard style={styles.checklistCard}>
+          <View style={styles.checklistHeader}>
+            <View style={styles.checklistTitleCluster}>
+              <Text style={styles.cardHeading} numberOfLines={1}>
+                {data.yearEnd.inWindow ? "Due Dec 31" : "Up next"}
+              </Text>
+              <View
+                style={[
+                  styles.statusPill,
+                  {
+                    height: 24,
+                    paddingHorizontal: 8,
+                    backgroundColor: allDueDone ? colors.greenBg : colors.amberBg,
+                  },
+                ]}
+              >
+                <AppIcon
+                  name={allDueDone ? "checkmark" : "clock"}
+                  size={11}
+                  color={allDueDone ? colors.greenInk : colors.amberInk}
+                  weight="bold"
+                />
+                <Text
+                  style={[
+                    styles.statusPillText,
+                    NUM_STYLE,
+                    { color: allDueDone ? colors.greenInk : colors.amberInk },
+                  ]}
+                >
+                  {allDueDone ? "Done" : formatCents(soonRemainingCents)}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.inlineFilterTrack}>
+              <Pressable
+                accessibilityRole="tab"
+                accessibilityState={{ selected: dueFilter === "open" }}
+                onPress={() => {
+                  tapHaptic();
+                  setDueFilter("open");
+                }}
+                style={[
+                  styles.inlineFilterBtn,
+                  dueFilter === "open" && styles.inlineFilterBtnActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.inlineFilterText,
+                    NUM_STYLE,
+                    dueFilter === "open" && styles.inlineFilterTextActive,
+                  ]}
+                >
+                  Open {data.overview.soon.length}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="tab"
+                accessibilityState={{ selected: dueFilter === "used" }}
+                onPress={() => {
+                  tapHaptic();
+                  setDueFilter("used");
+                }}
+                style={[
+                  styles.inlineFilterBtn,
+                  dueFilter === "used" && styles.inlineFilterBtnActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.inlineFilterText,
+                    NUM_STYLE,
+                    dueFilter === "used" && styles.inlineFilterTextActive,
+                  ]}
+                >
+                  Used {usedCurrentCredits.length}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+
+          {dueFilter === "open" ? (
+            allDueDone ? (
+              <View style={styles.celebrationBox}>
+                <View style={[styles.celebrationIcon, { backgroundColor: colors.greenFill }]}>
+                  <AppIcon
+                    name="checkmark.shield.fill"
+                    size={18}
+                    color="#FFFFFF"
+                    weight="semibold"
+                  />
+                </View>
+                <Text style={[styles.celebrationTitle, { color: colors.greenInk }]}>
+                  All upcoming credits captured
+                </Text>
+                <Text style={[styles.celebrationSub, NUM_STYLE, { color: colors.greenInk }]}>
+                  {formatCents(captured)} captured in {year}
+                  {returnPct !== null ? ` (${returnPct}% return)` : ""}
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.checklistRows}>
+                {data.overview.soon.map((item, idx) => {
+                  const isCritical = item.daysLeft !== null && item.daysLeft <= 3;
+                  const prevCritical =
+                    idx > 0 &&
+                    data.overview.soon[idx - 1]?.daysLeft !== null &&
+                    (data.overview.soon[idx - 1]?.daysLeft ?? 99) <= 3;
+                  return (
+                    <React.Fragment key={`${item.benefit.id}:${item.period?.key ?? idx}`}>
+                      {idx > 0 && !isCritical && !prevCritical ? (
+                        <HairlineDivider inset={48} />
+                      ) : null}
+                      <SwipeableCreditRow
+                        item={item}
+                        busyKey={busyKey}
+                        onAction={onAction}
+                        onOpenCard={onOpenCard}
+                        onSwipeActiveChange={setCreditSwiping}
+                      />
+                    </React.Fragment>
+                  );
+                })}
+              </View>
+            )
+          ) : usedCurrentCredits.length === 0 ? (
+            <View style={styles.emptyUsedBox}>
+              <Text style={styles.emptyUsedTitle}>Nothing marked used yet</Text>
+              <Text style={styles.emptyUsedSub}>Tap any circle in Open to log a credit</Text>
+            </View>
+          ) : (
+            <View style={styles.checklistRows}>
+              {usedCurrentCredits.map((u, idx) => {
+                const key = `clear:${u.benefitId}:${u.periodKey}`;
+                return (
+                  <React.Fragment key={`${u.benefitId}:${u.periodKey}`}>
+                    {idx > 0 ? <HairlineDivider inset={48} /> : null}
+                    <View style={styles.usedRow}>
+                      <CardSwatch style={u.cardStyle} />
+                      <Pressable
+                        style={styles.flexShrink}
+                        onPress={() => {
+                          tapHaptic();
+                          onOpenCard(u.cardId);
+                        }}
+                      >
+                        <Text style={styles.usedTitle} numberOfLines={1}>
+                          {u.benefitName}
+                        </Text>
+                        <Text style={styles.usedSub} numberOfLines={1}>
+                          {u.cardName} · Used
+                        </Text>
+                      </Pressable>
+                      <Text style={[styles.usedAmt, NUM_STYLE]}>{formatCents(u.usedCents)}</Text>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Undo ${u.benefitName}`}
+                        hitSlop={8}
+                        onPress={() => {
+                          successHaptic();
+                          void onAction(
+                            {
+                              type: "usage.clearUsed",
+                              benefitId: u.benefitId,
+                              periodKey: u.periodKey,
+                            },
+                            key,
+                          );
+                        }}
+                        style={styles.usedCheckDone}
+                      >
+                        <AppIcon name="checkmark" size={13} color="#FFFFFF" weight="bold" />
+                      </Pressable>
+                    </View>
+                  </React.Fragment>
+                );
+              })}
+            </View>
+          )}
+        </SectionCard>
+      ) : null}
+
+      {/* Bottom 2-Col Coming Up Bento Row (Bonus / Offers + Renewal / Certs) */}
+      {topBonus || nextFee || nextCert || data.overview.expiringOffers.length > 0 ? (
+        <View style={styles.bentoRow}>
+          {topBonus ? (
+            <ScalePressable
+              haptic
+              scaleTo={0.98}
+              onPress={() => onOpenCard(topBonus.cardId)}
+              style={[styles.bentoTile, styles.comingUpTile]}
+            >
+              <View style={styles.comingUpTop}>
+                <CardSwatch style={topBonus.cardStyle} />
+                <Text style={[styles.comingUpPct, NUM_STYLE]}>
+                  {topBonus.msr.requiredCents > 0
+                    ? `${Math.min(100, Math.round((topBonus.msr.spentCents / topBonus.msr.requiredCents) * 100))}%`
+                    : "Active"}
+                </Text>
+              </View>
+              <Text style={styles.comingUpTitle} numberOfLines={1}>
+                {topBonus.cardName}
+              </Text>
+              <Text style={[styles.bentoFootMuted, NUM_STYLE]} numberOfLines={1}>
+                {topBonus.msr.state === "met"
+                  ? "Bonus met"
+                  : `${formatCents(topBonus.msr.leftCents)} left${topBonus.msr.daysLeft !== null ? ` · ${dueLabel(topBonus.msr.daysLeft)}` : ""}`}
+              </Text>
+              <View style={styles.comingUpMeter}>
+                <Meter
+                  value={topBonus.msr.spentCents}
+                  max={topBonus.msr.requiredCents}
+                  tone={topBonus.msr.state === "met" ? "green" : "dark"}
+                />
+              </View>
+            </ScalePressable>
+          ) : data.overview.expiringOffers.length > 0 ? (
+            <ScalePressable
+              haptic
+              scaleTo={0.98}
+              onPress={onOpenOffers}
+              style={[styles.bentoTile, styles.comingUpTile]}
+            >
+              <View style={styles.comingUpTop}>
+                <View style={[styles.miniIconBadge, { backgroundColor: colors.amberBg }]}>
+                  <AppIcon name="tag.fill" size={13} color={colors.amberInk} />
+                </View>
+                <Text style={[styles.comingUpPct, { color: colors.amberInk }, NUM_STYLE]}>
+                  {data.overview.expiringOffers.length}
+                </Text>
+              </View>
+              <Text style={styles.comingUpTitle} numberOfLines={1}>
+                Expiring offers
+              </Text>
+              <Text style={styles.bentoFootMuted} numberOfLines={1}>
+                {data.overview.expiringOffers[0]?.merchant} ·{" "}
+                {dueLabel(data.overview.expiringOffers[0]?.daysLeft ?? null)}
+              </Text>
+            </ScalePressable>
+          ) : null}
+
+          {nextFee ? (
+            <ScalePressable
+              haptic
+              scaleTo={0.98}
+              onPress={() => onOpenCard(nextFee.cardId)}
+              style={[styles.bentoTile, styles.comingUpTile]}
+            >
+              <View style={styles.comingUpTop}>
+                <CardSwatch style={nextFee.cardStyle} />
+                <Badge
+                  label={
+                    nextFee.verdict === "keep"
+                      ? "Keep"
+                      : nextFee.verdict === "retention"
+                        ? "Check"
+                        : "Review"
+                  }
+                  tone={
+                    nextFee.verdict === "keep"
+                      ? "green"
+                      : nextFee.verdict === "retention"
+                        ? "amber"
+                        : "red"
+                  }
+                />
+              </View>
+              <Text style={styles.comingUpTitle} numberOfLines={1}>
+                {nextFee.cardName}
+              </Text>
+              <Text style={[styles.bentoFootMuted, NUM_STYLE]} numberOfLines={1}>
+                {nextFee.nextFeeOn ? formatDate(nextFee.nextFeeOn, data.today) : "Renewal"} ·{" "}
+                {formatSignedCents(nextFee.netCents)}
+              </Text>
+              {nextCert ? (
+                <Text style={styles.comingUpExtra} numberOfLines={1}>
+                  Cert: {nextCert.title} ({dueLabel(nextCert.daysLeft)})
+                </Text>
+              ) : null}
+            </ScalePressable>
+          ) : nextCert ? (
+            <ScalePressable
+              haptic
+              scaleTo={0.98}
+              onPress={onOpenCertificates}
+              style={[styles.bentoTile, styles.comingUpTile]}
+            >
+              <View style={styles.comingUpTop}>
+                {nextCert.cardStyle ? (
+                  <CardSwatch style={nextCert.cardStyle} />
+                ) : (
+                  <View style={[styles.miniIconBadge, { backgroundColor: colors.amberBg }]}>
+                    <AppIcon name="ticket.fill" size={13} color={colors.amberInk} />
+                  </View>
+                )}
+                <Badge label={dueLabel(nextCert.daysLeft) || "Soon"} tone="amber" />
+              </View>
+              <Text style={styles.comingUpTitle} numberOfLines={1}>
+                {nextCert.title}
+              </Text>
+              <Text style={[styles.bentoFootMuted, NUM_STYLE]} numberOfLines={1}>
+                {nextCert.cardName || "Certificate"}
+                {nextCert.valueCents > 0 ? ` · ~${formatCents(nextCert.valueCents)}` : ""}
+              </Text>
+            </ScalePressable>
+          ) : null}
+        </View>
+      ) : null}
+
+      {/* Compact Actionable Notices (Year-end, Catalog Updates, Card News, Referrals) */}
       {alertRows.length > 0 ? (
         <GroupedCard>
           {alertRows.map((row, idx) => (
@@ -436,126 +832,29 @@ export const OverviewScreen = React.memo(function OverviewScreen({
         </GroupedCard>
       ) : null}
 
-      {/* Reminders-style swipeable "Up next" credits */}
-      <View style={styles.sectionBlock}>
-        <SectionHeader
-          title="Up next"
-          trailing={
-            data.overview.soon.length > 0 ? `${data.overview.soon.length} credits` : undefined
-          }
-        />
-        {data.overview.soon.length === 0 ? (
-          <SectionCard>
-            <Text style={styles.rowSub}>All caught up for the next 45 days.</Text>
-          </SectionCard>
-        ) : (
-          <GroupedCard>
-            {data.overview.soon.map((item, idx) => (
-              <React.Fragment key={`${item.benefit.id}:${item.period?.key ?? idx}`}>
-                {idx > 0 ? <HairlineDivider inset={52} /> : null}
-                <SwipeableCreditRow
-                  item={item}
-                  busyKey={busyKey}
-                  onAction={onAction}
-                  onOpenCard={onOpenCard}
-                  onSwipeActiveChange={setCreditSwiping}
-                />
-              </React.Fragment>
-            ))}
-          </GroupedCard>
-        )}
-
-        {data.overview.later.length > 0 ? (
-          <View style={styles.laterWrap}>
-            <CollapsibleSection
-              title="Later this year"
-              countLabel={`${data.overview.later.length}`}
-            >
-              {() => (
-                <View style={styles.laterInner}>
-                  {data.overview.later.map((item, idx) => (
-                    <React.Fragment key={`${item.benefit.id}:${item.period?.key ?? idx}`}>
-                      {idx > 0 ? <HairlineDivider inset={52} /> : null}
-                      <SwipeableCreditRow
-                        item={item}
-                        busyKey={busyKey}
-                        onAction={onAction}
-                        onOpenCard={onOpenCard}
-                        onSwipeActiveChange={setCreditSwiping}
-                      />
-                    </React.Fragment>
-                  ))}
-                </View>
-              )}
-            </CollapsibleSection>
-          </View>
-        ) : null}
-      </View>
-
-      {/* Expiring Certificates & Vouchers */}
-      {data.overview.expiringCertificates.length > 0 ? (
-        <View style={styles.sectionBlock}>
-          <SectionHeader
-            title="Certificates expiring soon"
-            trailing="See all"
-            onTrailingPress={onOpenCertificates}
-          />
-          <GroupedCard>
-            {data.overview.expiringCertificates.map((c, idx) => {
-              const due = dueLabel(c.daysLeft);
-              return (
-                <React.Fragment key={c.id}>
-                  {idx > 0 ? <HairlineDivider inset={56} /> : null}
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => {
-                      tapHaptic();
-                      onOpenCertificates();
-                    }}
-                    style={({ pressed }) => [styles.simpleRow, pressed && styles.rowPressed]}
-                  >
-                    {c.cardStyle ? (
-                      <CardSwatch style={c.cardStyle} />
-                    ) : (
-                      <View style={[styles.alertIconBox, { backgroundColor: colors.amberFill }]}>
-                        <AppIcon name="ticket.fill" size={14} color="#FFFFFF" />
-                      </View>
-                    )}
-                    <View style={styles.flexShrink}>
-                      <Text style={styles.rowTitle} numberOfLines={1}>
-                        {c.title}
-                      </Text>
-                      <Text style={[styles.rowSub, NUM_STYLE]} numberOfLines={1}>
-                        {[
-                          due,
-                          c.valueCents > 0 ? `~${formatCents(c.valueCents)}` : null,
-                          c.cardName,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </Text>
-                    </View>
-                    <Button
-                      label="Used"
-                      size="sm"
-                      variant="secondary"
-                      loading={busyKey === `cert.used:${c.id}`}
-                      onPress={() =>
-                        void onAction(
-                          { type: "certificate.toggleUsed", id: c.id, used: true },
-                          `cert.used:${c.id}`,
-                        )
-                      }
-                    />
-                  </Pressable>
+      {/* Later This Year Credits (Collapsible) */}
+      {data.overview.later.length > 0 ? (
+        <CollapsibleSection title="Later this year" countLabel={`${data.overview.later.length}`}>
+          {() => (
+            <View style={styles.laterInner}>
+              {data.overview.later.map((item, idx) => (
+                <React.Fragment key={`${item.benefit.id}:${item.period?.key ?? idx}`}>
+                  {idx > 0 ? <HairlineDivider inset={48} /> : null}
+                  <SwipeableCreditRow
+                    item={item}
+                    busyKey={busyKey}
+                    onAction={onAction}
+                    onOpenCard={onOpenCard}
+                    onSwipeActiveChange={setCreditSwiping}
+                  />
                 </React.Fragment>
-              );
-            })}
-          </GroupedCard>
-        </View>
+              ))}
+            </View>
+          )}
+        </CollapsibleSection>
       ) : null}
 
-      {/* Active Sign-up Bonuses */}
+      {/* Active Sign-up Bonuses (Inline Spend Logging) */}
       {data.overview.activeBonuses.length > 0 ? (
         <View style={styles.sectionBlock}>
           <SectionHeader title="Sign-up bonuses" />
@@ -813,7 +1112,7 @@ export const OverviewScreen = React.memo(function OverviewScreen({
           <SectionHeader
             title="Offers expiring soon"
             trailing="See all"
-            onTrailingPress={() => onNavigateTab("offers")}
+            onTrailingPress={onOpenOffers}
           />
           <GroupedCard>
             {data.overview.expiringOffers.map((offer, idx) => (
@@ -822,7 +1121,7 @@ export const OverviewScreen = React.memo(function OverviewScreen({
                 <Pressable
                   onPress={() => {
                     tapHaptic();
-                    onNavigateTab("offers");
+                    onOpenOffers();
                   }}
                   style={({ pressed }) => [styles.simpleRow, pressed && styles.rowPressed]}
                 >
@@ -845,18 +1144,13 @@ export const OverviewScreen = React.memo(function OverviewScreen({
         </View>
       ) : null}
 
-      {/* Annual Fees */}
-      {data.overview.feesDue.length > 0
+      {/* Upcoming Annual Fees */}
+      {data.overview.feesDue.length > 1
         ? (() => {
-            const soonFeeCount = data.overview.feesDue.filter(
-              (f) => f.daysUntilFee !== null && f.daysUntilFee <= 60,
-            ).length;
-            const initialFeeCount =
-              soonFeeCount === 1 ? 1 : Math.min(2, data.overview.feesDue.length);
             const visibleFees = showAllFees
               ? data.overview.feesDue
-              : data.overview.feesDue.slice(0, initialFeeCount);
-            const hiddenFeeCount = Math.max(0, data.overview.feesDue.length - initialFeeCount);
+              : data.overview.feesDue.slice(0, 2);
+            const hiddenFeeCount = Math.max(0, data.overview.feesDue.length - 2);
 
             return (
               <View style={styles.sectionBlock}>
@@ -892,9 +1186,6 @@ export const OverviewScreen = React.memo(function OverviewScreen({
                             {fee.nextFeeOn
                               ? `${formatCents(fee.annualFeeCents)} · ${formatDate(fee.nextFeeOn, data.today)}`
                               : `${formatCents(fee.annualFeeCents)}/yr`}
-                            {fee.inRenewalWindow && fee.daysUntilFee !== null
-                              ? ` (${fee.daysUntilFee === 0 ? "today" : `${fee.daysUntilFee}d`})`
-                              : ""}
                           </Text>
                         </View>
                         <View style={styles.feeRightCol}>
@@ -942,130 +1233,338 @@ const makeStyles = (COLORS: ThemeColors) =>
     content: {
       paddingHorizontal: 16,
       paddingTop: 6,
-      gap: 18,
+      gap: 14,
     },
     flexShrink: {
       flex: 1,
+      minWidth: 0,
     },
     rowPressed: {
       opacity: 0.65,
     },
-    widgetStack: {
-      gap: 10,
+    bentoRow: {
+      flexDirection: "row",
+      gap: 12,
     },
-    capturedTile: {
-      gap: 10,
+    bentoTile: {
+      backgroundColor: COLORS.card,
+      borderRadius: 20,
+      padding: 15,
+      shadowColor: COLORS.shadow,
+      shadowOpacity: COLORS.isDark ? 0.28 : 0.055,
+      shadowRadius: 14,
+      shadowOffset: { width: 0, height: 5 },
+      elevation: 2,
     },
-    widgetTopRow: {
+    bentoLeft: {
+      flex: 1.24,
+      justifyContent: "space-between",
+      minHeight: 170,
+    },
+    bentoRight: {
+      flex: 0.76,
+      justifyContent: "space-between",
+      minHeight: 170,
+    },
+    bentoTop: {
+      gap: 2,
+    },
+    bentoLabelRow: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      gap: 8,
+      gap: 6,
     },
-    widgetEyebrow: {
+    bentoEyebrow: {
       fontSize: 12,
-      fontWeight: "600",
-      letterSpacing: 0.5,
+      fontWeight: "700",
       color: COLORS.muted,
     },
-    heroAmountRow: {
-      flexDirection: "row",
-      alignItems: "baseline",
-      gap: 8,
+    expandChip: {
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      backgroundColor: COLORS.subtle,
+      alignItems: "center",
+      justifyContent: "center",
     },
     heroAmount: {
-      fontSize: 34,
+      fontSize: 33,
+      fontWeight: "800",
+      color: COLORS.ink,
+      letterSpacing: -1,
+      lineHeight: 37,
+      marginTop: 2,
+    },
+    heroAmountLg: {
+      fontSize: 38,
+      fontWeight: "800",
+      color: COLORS.ink,
+      letterSpacing: -1.1,
+      lineHeight: 42,
+      marginTop: 3,
+    },
+    statusPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      alignSelf: "flex-start",
+      gap: 4,
+      height: 26,
+      paddingHorizontal: 9,
+      borderRadius: 999,
+    },
+    statusPillText: {
+      fontSize: 12,
+      fontWeight: "700",
+    },
+    sparkWrap: {
+      marginTop: 10,
+      gap: 4,
+    },
+    sparkFootRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 6,
+    },
+    bentoFootMuted: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: COLORS.muted,
+    },
+    bentoChartLink: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: COLORS.primary,
+    },
+    ringCenter: {
+      alignItems: "center",
+      justifyContent: "center",
+      marginVertical: 6,
+    },
+    ringValue: {
+      fontSize: 15,
+      fontWeight: "800",
+      color: COLORS.ink,
+      letterSpacing: -0.2,
+    },
+    expandedHeroCard: {
+      gap: 10,
+    },
+    heroHeaderRow: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      justifyContent: "space-between",
+      gap: 10,
+    },
+    collapsePill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      height: 34,
+      paddingHorizontal: 11,
+      borderRadius: 999,
+      backgroundColor: COLORS.subtle,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: COLORS.border,
+    },
+    collapsePillText: {
+      fontSize: 12,
       fontWeight: "700",
       color: COLORS.ink,
-      letterSpacing: -0.9,
     },
-    heroOf: {
-      fontSize: 15,
+    heroMetaRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      flexWrap: "wrap",
+      gap: 8,
+    },
+    heroSubText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: COLORS.muted,
+    },
+    expandedFooter: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      paddingTop: 10,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: COLORS.hairline,
+    },
+    expandedFootTitle: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: COLORS.ink,
+    },
+    expandedFootSub: {
+      fontSize: 12,
       fontWeight: "500",
       color: COLORS.muted,
+      marginTop: 1,
     },
-    widgetFoot: {
-      fontSize: 13,
-      color: COLORS.muted,
+    checklistCard: {
+      paddingHorizontal: 14,
+      paddingVertical: 14,
+      gap: 8,
     },
-    pnlStrip: {
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: COLORS.border,
-      paddingTop: 10,
-      gap: 3,
-    },
-    pnlTopRow: {
+    checklistHeader: {
       flexDirection: "row",
-      alignItems: "baseline",
+      alignItems: "center",
       justifyContent: "space-between",
       gap: 8,
     },
-    pnlLabel: {
-      fontSize: 12.5,
-      fontWeight: "600",
-      color: COLORS.muted,
-    },
-    pnlNet: {
-      fontSize: 15,
-      fontWeight: "700",
-      letterSpacing: -0.2,
-    },
-    pnlSub: {
-      fontSize: 12,
-      color: COLORS.muted,
-    },
-    feeRightCol: {
-      alignItems: "flex-end",
-      gap: 3,
-    },
-    feeNetSmall: {
-      fontSize: 12,
-      fontWeight: "600",
-    },
-    twoUpRow: {
-      flexDirection: "row",
-      gap: 10,
-    },
-    halfCol: {
-      flex: 1,
-      minWidth: 0,
-    },
-    halfTile: {
-      flex: 1,
-      width: "100%",
-      gap: 4,
-      padding: 14,
-    },
-    halfTilePressable: {
-      flex: 1,
-      width: "100%",
-      backgroundColor: COLORS.card,
-      borderRadius: 16,
-      gap: 4,
-      padding: 14,
-    },
-    tileIconHeader: {
+    checklistTitleCluster: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 6,
-      marginBottom: 4,
+      gap: 7,
+      flexShrink: 1,
     },
-    halfLabel: {
-      fontSize: 13,
-      fontWeight: "600",
+    cardHeading: {
+      fontSize: 17,
+      fontWeight: "800",
+      color: COLORS.ink,
+      letterSpacing: -0.25,
+    },
+    inlineFilterTrack: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: COLORS.subtle,
+      padding: 2,
+      borderRadius: 999,
+      gap: 2,
+    },
+    inlineFilterBtn: {
+      height: 27,
+      paddingHorizontal: 10,
+      borderRadius: 999,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    inlineFilterBtnActive: {
+      backgroundColor: COLORS.ink,
+    },
+    inlineFilterText: {
+      fontSize: 12,
+      fontWeight: "700",
       color: COLORS.muted,
-      flex: 1,
-      minWidth: 0,
     },
-    halfValue: {
-      fontSize: 22,
+    inlineFilterTextActive: {
+      color: COLORS.card,
+    },
+    checklistRows: {
+      marginHorizontal: -4,
+    },
+    celebrationBox: {
+      backgroundColor: COLORS.greenBg,
+      borderRadius: 16,
+      padding: 16,
+      alignItems: "center",
+      gap: 5,
+      marginTop: 4,
+    },
+    celebrationIcon: {
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      alignItems: "center",
+      justifyContent: "center",
+      marginBottom: 2,
+    },
+    celebrationTitle: {
+      fontSize: 15,
+      fontWeight: "800",
+    },
+    celebrationSub: {
+      fontSize: 12.5,
+      fontWeight: "600",
+    },
+    emptyUsedBox: {
+      paddingVertical: 18,
+      alignItems: "center",
+      gap: 3,
+    },
+    emptyUsedTitle: {
+      fontSize: 14,
       fontWeight: "700",
       color: COLORS.ink,
-      letterSpacing: -0.4,
     },
-    halfSub: {
+    emptyUsedSub: {
       fontSize: 12.5,
       color: COLORS.muted,
+    },
+    usedRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      paddingHorizontal: 10,
+      paddingVertical: 7,
+      minHeight: 48,
+      opacity: 0.72,
+    },
+    usedTitle: {
+      fontSize: 14.5,
+      fontWeight: "700",
+      color: COLORS.ink,
+      textDecorationLine: "line-through",
+    },
+    usedSub: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: COLORS.greenInk,
+    },
+    usedAmt: {
+      fontSize: 14.5,
+      fontWeight: "800",
+      color: COLORS.ink,
+    },
+    usedCheckDone: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: COLORS.greenFill,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    comingUpTile: {
+      flex: 1,
+      gap: 4,
+    },
+    comingUpTop: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: 4,
+    },
+    comingUpPct: {
+      fontSize: 13,
+      fontWeight: "800",
+      color: COLORS.primary,
+    },
+    comingUpTitle: {
+      fontSize: 14,
+      fontWeight: "800",
+      color: COLORS.ink,
+      letterSpacing: -0.2,
+    },
+    comingUpMeter: {
+      marginTop: 6,
+    },
+    comingUpExtra: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: COLORS.muted,
+      marginTop: 6,
+      paddingTop: 6,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: COLORS.hairline,
+    },
+    miniIconBadge: {
+      width: 28,
+      height: 28,
+      borderRadius: 9,
+      alignItems: "center",
+      justifyContent: "center",
     },
     alertRow: {
       flexDirection: "row",
@@ -1077,7 +1576,7 @@ const makeStyles = (COLORS: ThemeColors) =>
     alertIconBox: {
       width: 30,
       height: 30,
-      borderRadius: 8,
+      borderRadius: 9,
       alignItems: "center",
       justifyContent: "center",
       flexShrink: 0,
@@ -1096,34 +1595,42 @@ const makeStyles = (COLORS: ThemeColors) =>
       flexDirection: "row",
       alignItems: "center",
       paddingHorizontal: 14,
-      paddingVertical: 12,
+      paddingVertical: 11,
       gap: 12,
-      minHeight: 54,
+      minHeight: 52,
     },
     rowTitle: {
-      fontSize: 16,
-      fontWeight: "600",
+      fontSize: 15,
+      fontWeight: "700",
       color: COLORS.ink,
-      letterSpacing: -0.25,
+      letterSpacing: -0.2,
     },
     rowSub: {
-      fontSize: 13,
+      fontSize: 12.5,
       color: COLORS.muted,
       marginTop: 1,
     },
     rightAmount: {
-      fontSize: 15,
-      fontWeight: "600",
+      fontSize: 14.5,
+      fontWeight: "700",
       color: COLORS.ink,
     },
     dueSmall: {
       fontSize: 13,
-      fontWeight: "600",
+      fontWeight: "700",
+    },
+    feeRightCol: {
+      alignItems: "flex-end",
+      gap: 3,
+    },
+    feeNetSmall: {
+      fontSize: 12,
+      fontWeight: "700",
     },
     progressRow: {
       paddingHorizontal: 14,
       paddingVertical: 13,
-      gap: 9,
+      gap: 8,
     },
     progressTop: {
       flexDirection: "row",
@@ -1142,8 +1649,8 @@ const makeStyles = (COLORS: ThemeColors) =>
       gap: 14,
     },
     linkText: {
-      fontSize: 14,
-      fontWeight: "600",
+      fontSize: 13.5,
+      fontWeight: "700",
       color: COLORS.primary,
     },
     inlineEditor: {
@@ -1166,7 +1673,7 @@ const makeStyles = (COLORS: ThemeColors) =>
     },
     emptyTitle: {
       fontSize: 17,
-      fontWeight: "600",
+      fontWeight: "700",
       color: COLORS.ink,
     },
   });

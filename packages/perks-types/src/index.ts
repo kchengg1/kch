@@ -29,9 +29,11 @@ export type OfferCategory =
 
 export type OfferSortKey = "return" | "value" | "expiry" | "category";
 
-export type TabKey = "overview" | "cards" | "offers" | "points" | "people";
+export type TabKey = "today" | "wallet" | "insights";
 
-export type CardsSubTabKey = "cards" | "pick" | "bonuses";
+export type CardsSubTabKey = "cards" | "offers" | "pick" | "bonuses";
+
+export type InsightsSubTabKey = "summary" | "points" | "people";
 
 export type CardStyle = {
   from: string;

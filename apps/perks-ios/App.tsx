@@ -11,6 +11,7 @@ import {
   useTheme,
   useThemedStyles,
   type ThemeColors,
+  type ToastBanner,
 } from "./src/components/ui";
 import { ThemeProvider } from "./src/lib/theme";
 import {
@@ -50,15 +51,14 @@ import { BiometricLockScreen } from "./src/screens/BiometricLockScreen";
 import { CardDetailModal } from "./src/screens/CardDetailModal";
 import { CardsScreen } from "./src/screens/CardsScreen";
 import { CatchUpModal } from "./src/screens/CatchUpModal";
+import { InsightsScreen } from "./src/screens/InsightsScreen";
 import { NewsModal } from "./src/screens/NewsModal";
-import { OffersScreen } from "./src/screens/OffersScreen";
 import { OverviewScreen } from "./src/screens/OverviewScreen";
-import { PeopleScreen } from "./src/screens/PeopleScreen";
-import { PointsScreen } from "./src/screens/PointsScreen";
 import { SettingsModal } from "./src/screens/SettingsModal";
 import { YearEndModal, type YearEndTab } from "./src/screens/YearEndModal";
 import type {
   CardsSubTabKey,
+  InsightsSubTabKey,
   MobileActionPayload,
   MobileActionResponse,
   MobileBootstrap,
@@ -66,11 +66,9 @@ import type {
 } from "./src/types";
 
 const INITIAL_MOUNTED_TABS: Record<TabKey, boolean> = {
-  overview: true,
-  cards: false,
-  offers: false,
-  points: false,
-  people: false,
+  today: true,
+  wallet: false,
+  insights: false,
 };
 
 const TabPane = React.memo(
@@ -117,7 +115,7 @@ function PerksShell() {
   const [bootError, setBootError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
-  const [banner, setBanner] = useState<{ text: string; tone: "info" | "error" } | null>(null);
+  const [banner, setBanner] = useState<ToastBanner | null>(null);
 
   const [biometricsSupported, setBiometricsSupported] = useState<boolean>(() =>
     isBiometricSupported(),
@@ -128,8 +126,9 @@ function PerksShell() {
   const [autoPromptBiometrics, setAutoPromptBiometrics] = useState(false);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<TabKey>("overview");
+  const [activeTab, setActiveTab] = useState<TabKey>("today");
   const [cardsSubTab, setCardsSubTab] = useState<CardsSubTabKey>("cards");
+  const [insightsSubTab, setInsightsSubTab] = useState<InsightsSubTabKey>("summary");
   const [pointsSubTab, setPointsSubTab] = useState<"balances" | "certificates">("balances");
   const [shareTemplateKey, setShareTemplateKey] = useState<string | null>(null);
   const [mountedTabs, setMountedTabs] = useState<Record<TabKey, boolean>>(INITIAL_MOUNTED_TABS);
@@ -170,6 +169,12 @@ function PerksShell() {
     });
   }, []);
 
+  const handleInsightsSubTabChange = useCallback((nextSubTab: InsightsSubTabKey) => {
+    startTransition(() => {
+      setInsightsSubTab(nextSubTab);
+    });
+  }, []);
+
   const handlePointsSubTabChange = useCallback((nextSubTab: "balances" | "certificates") => {
     startTransition(() => {
       setPointsSubTab(nextSubTab);
@@ -180,19 +185,25 @@ function PerksShell() {
     (templateKey?: string) => {
       setShareTemplateKey(templateKey ?? null);
       setCardsSubTab("bonuses");
-      handleTabChange("cards");
+      handleTabChange("wallet");
     },
     [handleTabChange],
   );
 
   const handleOpenWhichCard = useCallback(() => {
     setCardsSubTab("pick");
-    handleTabChange("cards");
+    handleTabChange("wallet");
+  }, [handleTabChange]);
+
+  const handleOpenOffers = useCallback(() => {
+    setCardsSubTab("offers");
+    handleTabChange("wallet");
   }, [handleTabChange]);
 
   const handleOpenCertificates = useCallback(() => {
     setPointsSubTab("certificates");
-    handleTabChange("points");
+    setInsightsSubTab("points");
+    handleTabChange("insights");
   }, [handleTabChange]);
 
   const handleOpenCard = useCallback((cardId: string) => {
@@ -351,13 +362,13 @@ function PerksShell() {
     return () => sub.remove();
   }, [loadSnapshot]);
 
-  // Pre-mount remaining tabs in gentle staggered slices on iOS after Overview finishes painting.
+  // Pre-mount remaining tabs in gentle staggered slices on iOS after Today finishes painting.
   // On Android, lazy-mounting on first tap avoids startup JS stalls and keeps hidden view trees lean.
   const hasBootstrap = bootstrap !== null && !appLocked;
   useEffect(() => {
     if (!hasBootstrap || Platform.OS === "android") return;
     let cancelled = false;
-    const queue: TabKey[] = ["cards", "offers", "points", "people"];
+    const queue: TabKey[] = ["wallet", "insights"];
     const timers: ReturnType<typeof setTimeout>[] = [];
     const rafId = requestAnimationFrame(() => {
       if (cancelled) return;
@@ -383,7 +394,8 @@ function PerksShell() {
 
   useEffect(() => {
     if (!banner || banner.tone !== "info") return;
-    const timer = setTimeout(() => setBanner(null), 3200);
+    const ms = banner.actionLabel ? 4600 : 3200;
+    const timer = setTimeout(() => setBanner(null), ms);
     return () => clearTimeout(timer);
   }, [banner]);
 
@@ -428,7 +440,32 @@ function PerksShell() {
         if (res.bootstrap) {
           setBootstrap(res.bootstrap);
         }
-        if (res.message) {
+        if (payload.type === "usage.markUsed") {
+          setBanner({
+            text: res.message || "Marked credit used",
+            tone: "info",
+            actionLabel: "Undo",
+            onAction: () => {
+              setBanner(null);
+              void postMobileAction({
+                baseUrl: serverRef.current,
+                token: activeToken,
+                payload: {
+                  type: "usage.clearUsed",
+                  benefitId: payload.benefitId,
+                  periodKey: payload.periodKey,
+                },
+              })
+                .then((undoRes) => {
+                  if (undoRes.bootstrap) setBootstrap(undoRes.bootstrap);
+                  setBanner({ text: "Undid credit check-off", tone: "info" });
+                })
+                .catch(() => {
+                  setBanner({ text: "Could not undo change.", tone: "error" });
+                });
+            },
+          });
+        } else if (res.message) {
           setBanner({ text: res.message, tone: "info" });
         }
         successHaptic();
@@ -483,8 +520,9 @@ function PerksShell() {
     setAppLocked(false);
     setAutoPromptBiometrics(false);
     setSessionNotice(null);
-    setActiveTab("overview");
+    setActiveTab("today");
     setCardsSubTab("cards");
+    setInsightsSubTab("summary");
     setShareTemplateKey(null);
     setMountedTabs(INITIAL_MOUNTED_TABS);
     await setStoredToken(null);
@@ -771,11 +809,11 @@ function PerksShell() {
         <FloatingToast banner={banner} topOffset={insets.top} onDismiss={() => setBanner(null)} />
 
         <View style={styles.tabHost}>
-          <TabPane active={activeTab === "overview"} mounted={mountedTabs.overview}>
+          <TabPane active={activeTab === "today"} mounted={mountedTabs.today}>
             <OverviewScreen
               data={bootstrap}
-              refreshing={activeTab === "overview" && refreshing}
-              busyKey={activeTab === "overview" ? busyKey : null}
+              refreshing={activeTab === "today" && refreshing}
+              busyKey={activeTab === "today" ? busyKey : null}
               onRefresh={triggerRefresh}
               onAction={handleAction}
               onOpenCard={handleOpenCard}
@@ -785,16 +823,17 @@ function PerksShell() {
               onOpenNews={handleOpenNews}
               onOpenReferrals={handleOpenReferrals}
               onOpenWhichCard={handleOpenWhichCard}
+              onOpenOffers={handleOpenOffers}
               onOpenCertificates={handleOpenCertificates}
               onNavigateTab={handleTabChange}
             />
           </TabPane>
 
-          <TabPane active={activeTab === "cards"} mounted={mountedTabs.cards}>
+          <TabPane active={activeTab === "wallet"} mounted={mountedTabs.wallet}>
             <CardsScreen
               data={bootstrap}
-              refreshing={activeTab === "cards" && refreshing}
-              busyKey={activeTab === "cards" ? busyKey : null}
+              refreshing={activeTab === "wallet" && refreshing}
+              busyKey={activeTab === "wallet" ? busyKey : null}
               subTab={cardsSubTab}
               onSubTabChange={handleCardsSubTabChange}
               shareTemplateKey={shareTemplateKey}
@@ -803,39 +842,24 @@ function PerksShell() {
               onVoidAction={handleAction}
               onOpenCard={handleOpenCard}
               onOpenCatchUp={handleOpenCatchUp}
-              onNavigateTab={handleTabChange}
             />
           </TabPane>
 
-          <TabPane active={activeTab === "offers"} mounted={mountedTabs.offers}>
-            <OffersScreen
+          <TabPane active={activeTab === "insights"} mounted={mountedTabs.insights}>
+            <InsightsScreen
               data={bootstrap}
-              refreshing={activeTab === "offers" && refreshing}
-              busyKey={activeTab === "offers" ? busyKey : null}
+              refreshing={activeTab === "insights" && refreshing}
+              busyKey={activeTab === "insights" ? busyKey : null}
+              subTab={insightsSubTab}
+              onSubTabChange={handleInsightsSubTabChange}
+              pointsSubTab={pointsSubTab}
+              onPointsSubTabChange={handlePointsSubTabChange}
               onRefresh={triggerRefresh}
               onAction={handleAction}
-            />
-          </TabPane>
-
-          <TabPane active={activeTab === "points"} mounted={mountedTabs.points}>
-            <PointsScreen
-              data={bootstrap}
-              refreshing={activeTab === "points" && refreshing}
-              busyKey={activeTab === "points" ? busyKey : null}
-              subTab={pointsSubTab}
-              onSubTabChange={handlePointsSubTabChange}
-              onRefresh={triggerRefresh}
-              onAction={handleAction}
-            />
-          </TabPane>
-
-          <TabPane active={activeTab === "people"} mounted={mountedTabs.people}>
-            <PeopleScreen
-              data={bootstrap}
-              refreshing={activeTab === "people" && refreshing}
-              busyKey={activeTab === "people" ? busyKey : null}
-              onRefresh={triggerRefresh}
               onRunRawAction={handleRunRawAction}
+              onOpenCard={handleOpenCard}
+              onOpenWhichCard={handleOpenWhichCard}
+              onOpenSettings={handleOpenSettings}
             />
           </TabPane>
         </View>

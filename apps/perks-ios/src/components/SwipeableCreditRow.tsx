@@ -46,6 +46,7 @@ export const SwipeableCreditRow = React.memo(function SwipeableCreditRow({
   const periodKey = item.period?.key ?? "";
   const actionKey = `${item.benefit.id}:${periodKey}`;
   const isBusy = busyKey === actionKey;
+  const isCritical = item.daysLeft !== null && item.daysLeft <= 3;
   const isUrgent = item.daysLeft !== null && item.daysLeft <= 7;
   const isSoon = !isUrgent && item.daysLeft !== null && item.daysLeft <= 14;
   const due = dueLabel(item.daysLeft);
@@ -195,10 +196,16 @@ export const SwipeableCreditRow = React.memo(function SwipeableCreditRow({
     [translateX],
   );
 
-  const dueColor = isUrgent ? colors.redInk : isSoon ? colors.amberInk : colors.muted;
+  const dueColor = isCritical
+    ? colors.amberInk
+    : isUrgent
+      ? colors.redInk
+      : isSoon
+        ? colors.amberInk
+        : colors.muted;
 
   return (
-    <View style={styles.wrap} onLayout={handleLayout}>
+    <View style={[styles.wrap, isCritical && styles.criticalWrap]} onLayout={handleLayout}>
       {canMarkUsed && backdropVisible ? (
         <Animated.View
           pointerEvents="none"
@@ -214,9 +221,53 @@ export const SwipeableCreditRow = React.memo(function SwipeableCreditRow({
 
       <Animated.View
         {...panResponder.panHandlers}
-        style={[styles.foreground, { transform: [{ translateX }] }]}
+        style={[
+          styles.foreground,
+          isCritical && styles.criticalForeground,
+          { transform: [{ translateX }] },
+        ]}
       >
         <View style={styles.rowMain}>
+          <CardSwatch style={item.cardStyle} />
+
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              tapHaptic();
+              setExpanded((v) => !v);
+            }}
+            style={styles.bodyPress}
+          >
+            <View style={styles.titleBlock}>
+              <View style={styles.titleLine}>
+                <Text style={styles.title} numberOfLines={1}>
+                  {item.benefit.name}
+                </Text>
+                {isCritical && due ? (
+                  <View style={styles.criticalPill}>
+                    <AppIcon name="clock" size={10} color={colors.amberInk} weight="semibold" />
+                    <Text style={[styles.criticalPillText, NUM_STYLE]}>{due}</Text>
+                  </View>
+                ) : null}
+              </View>
+              <Text style={styles.metaText} numberOfLines={1}>
+                {item.card.name}
+                {!isCritical && due ? (
+                  <Text style={[styles.dueText, { color: dueColor }]}> · {due}</Text>
+                ) : null}
+                {item.usedCents > 0 ? ` · ${formatCents(item.usedCents)} logged` : ""}
+              </Text>
+            </View>
+
+            <View style={styles.rightCluster}>
+              {item.benefit.amountCents > 0 ? (
+                <Text style={[styles.amount, NUM_STYLE]} numberOfLines={1}>
+                  {formatCents(item.remainingCents)}
+                </Text>
+              ) : null}
+            </View>
+          </Pressable>
+
           {canMarkUsed ? (
             <Pressable
               accessibilityRole="button"
@@ -232,60 +283,18 @@ export const SwipeableCreditRow = React.memo(function SwipeableCreditRow({
               }}
               style={({ pressed }) => [
                 styles.checkCircle,
-                isUrgent && { borderColor: colors.redFill },
+                isCritical && { borderColor: colors.amberInk },
+                !isCritical && isUrgent && { borderColor: colors.redFill },
                 pressed && { opacity: 0.6 },
               ]}
             >
               {isBusy ? (
                 <ActivityIndicator size="small" color={colors.primary} />
               ) : (
-                <AppIcon name="checkmark" size={11} color={colors.faint} weight="bold" />
+                <AppIcon name="checkmark" size={12} color={colors.faint} weight="bold" />
               )}
             </Pressable>
-          ) : (
-            <CardSwatch style={item.cardStyle} />
-          )}
-
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              tapHaptic();
-              setExpanded((v) => !v);
-            }}
-            style={styles.bodyPress}
-          >
-            <View style={styles.titleBlock}>
-              <Text style={styles.title} numberOfLines={1}>
-                {item.benefit.name}
-              </Text>
-              <View style={styles.metaLine}>
-                <CardSwatch style={item.cardStyle} />
-                <Text style={styles.metaText} numberOfLines={1}>
-                  {item.card.name}
-                  {due ? <Text style={[styles.dueText, { color: dueColor }]}> · {due}</Text> : null}
-                  {item.usedCents > 0 ? ` · ${formatCents(item.usedCents)} logged` : ""}
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.rightCluster}>
-              {item.benefit.amountCents > 0 ? (
-                <Text
-                  style={[styles.amount, isUrgent && { color: colors.redInk }, NUM_STYLE]}
-                  numberOfLines={1}
-                >
-                  {formatCents(item.remainingCents)}
-                </Text>
-              ) : null}
-              <AppIcon
-                name={expanded ? "chevron.down" : "chevron.right"}
-                size={12}
-                color={colors.faint}
-                weight="semibold"
-                fallback={expanded ? "⌄" : "›"}
-              />
-            </View>
-          </Pressable>
+          ) : null}
         </View>
 
         {expanded ? (
@@ -349,6 +358,12 @@ const makeStyles = (COLORS: ThemeColors) =>
       position: "relative",
       overflow: "hidden",
     },
+    criticalWrap: {
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: COLORS.amberBorder,
+      marginVertical: 4,
+    },
     swipeBackdrop: {
       position: "absolute",
       top: 0,
@@ -362,26 +377,30 @@ const makeStyles = (COLORS: ThemeColors) =>
     },
     swipeLabel: {
       color: "#FFFFFF",
-      fontSize: 15,
-      fontWeight: "600",
+      fontSize: 14,
+      fontWeight: "700",
     },
     foreground: {
       backgroundColor: COLORS.card,
     },
+    criticalForeground: {
+      backgroundColor: COLORS.amberBg,
+    },
     rowMain: {
       flexDirection: "row",
       alignItems: "center",
-      paddingHorizontal: 14,
-      paddingVertical: 12,
-      gap: 12,
-      minHeight: 58,
+      paddingHorizontal: 10,
+      paddingVertical: 7,
+      gap: 10,
+      minHeight: 48,
     },
     checkCircle: {
-      width: 26,
-      height: 26,
-      borderRadius: 13,
-      borderWidth: 1.75,
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      borderWidth: 1.8,
       borderColor: COLORS.borderStrong,
+      backgroundColor: COLORS.card,
       alignItems: "center",
       justifyContent: "center",
       flexShrink: 0,
@@ -391,27 +410,42 @@ const makeStyles = (COLORS: ThemeColors) =>
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      gap: 10,
+      gap: 8,
     },
     titleBlock: {
       flex: 1,
-      gap: 4,
+      gap: 1.5,
     },
-    title: {
-      fontSize: 16,
-      fontWeight: "600",
-      color: COLORS.ink,
-      letterSpacing: -0.25,
-    },
-    metaLine: {
+    titleLine: {
       flexDirection: "row",
       alignItems: "center",
       gap: 6,
     },
+    title: {
+      fontSize: 14.5,
+      fontWeight: "700",
+      color: COLORS.ink,
+      letterSpacing: -0.2,
+      flexShrink: 1,
+    },
+    criticalPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 3,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: 999,
+      backgroundColor: COLORS.card,
+    },
+    criticalPillText: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: COLORS.amberInk,
+    },
     metaText: {
-      fontSize: 13,
+      fontSize: 12.5,
+      fontWeight: "500",
       color: COLORS.muted,
-      flex: 1,
     },
     dueText: {
       fontWeight: "600",
@@ -419,20 +453,20 @@ const makeStyles = (COLORS: ThemeColors) =>
     rightCluster: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 6,
+      gap: 4,
       flexShrink: 0,
     },
     amount: {
-      fontSize: 16,
-      fontWeight: "700",
+      fontSize: 15,
+      fontWeight: "800",
       color: COLORS.ink,
       letterSpacing: -0.2,
     },
     expandedTray: {
       paddingLeft: 52,
-      paddingRight: 14,
-      paddingBottom: 13,
-      gap: 10,
+      paddingRight: 12,
+      paddingBottom: 11,
+      gap: 9,
     },
     enrollRow: {
       flexDirection: "row",
