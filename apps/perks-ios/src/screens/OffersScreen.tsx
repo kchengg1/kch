@@ -219,16 +219,18 @@ const OfferGroupCard = React.memo(function OfferGroupCard({
               pressed && styles.rowPressed,
             ]}
           >
-            <View style={styles.swatchStack}>
-              {group.items.slice(0, 4).map((item, idx) => (
-                <View
-                  key={item.id}
-                  style={[styles.swatchStackItem, idx > 0 && styles.swatchStackOverlap]}
-                >
-                  <CardSwatch style={item.cardStyle} />
-                </View>
-              ))}
-            </View>
+            {!cardsExpanded ? (
+              <View style={styles.swatchStack}>
+                {group.items.slice(0, 4).map((item, idx) => (
+                  <View
+                    key={item.id}
+                    style={[styles.swatchStackItem, idx > 0 && styles.swatchStackOverlap]}
+                  >
+                    <CardSwatch style={item.cardStyle} />
+                  </View>
+                ))}
+              </View>
+            ) : null}
             <Text
               style={[styles.cardStackLabel, addedCount > 0 && styles.cardChipLabelAdded]}
               numberOfLines={1}

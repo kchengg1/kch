@@ -45,35 +45,35 @@ const FallingParticle = React.memo(function FallingParticle({
   width,
   height,
   still,
+  transient,
 }: {
   spec: ParticleSpec;
   width: number;
   height: number;
   still: boolean;
+  transient: boolean;
 }) {
   const progress = useRef(new Animated.Value(still ? spec.delay / 6000 : 0)).current;
 
   useEffect(() => {
     if (still) return;
     progress.setValue(0);
-    const anim = Animated.sequence([
-      Animated.delay(spec.delay),
-      Animated.loop(
-        Animated.timing(progress, {
-          toValue: 1,
-          duration: spec.duration,
-          easing: Easing.linear,
-          useNativeDriver: true,
-        }),
-      ),
-    ]);
+    const delay = transient ? Math.round(spec.delay * 0.32) : spec.delay;
+    const duration = transient ? Math.round(spec.duration * 0.65) : spec.duration;
+    const fall = Animated.timing(progress, {
+      toValue: 1,
+      duration,
+      easing: Easing.linear,
+      useNativeDriver: true,
+    });
+    const anim = Animated.sequence([Animated.delay(delay), transient ? fall : Animated.loop(fall)]);
     anim.start();
     return () => anim.stop();
-  }, [progress, spec.delay, spec.duration, still]);
+  }, [progress, spec.delay, spec.duration, still, transient]);
 
   const translateY = progress.interpolate({
     inputRange: [0, 1],
-    outputRange: [-spec.size - 4, height + 4],
+    outputRange: [-spec.size - 8, height + 8],
   });
   const translateX = progress.interpolate({
     inputRange: [0, 0.25, 0.5, 0.75, 1],
@@ -82,7 +82,7 @@ const FallingParticle = React.memo(function FallingParticle({
   const opacity = still
     ? spec.opacity
     : progress.interpolate({
-        inputRange: [0, 0.08, 0.85, 1],
+        inputRange: [0, 0.1, 0.82, 1],
         outputRange: [0, spec.opacity, spec.opacity, 0],
       });
 
@@ -107,21 +107,49 @@ const FallingParticle = React.memo(function FallingParticle({
 
 /**
  * Gentle snowfall (Christmas) or drifting sparkles (New Year) clipped to its parent.
- * Purely decorative: ignores touches, hidden from VoiceOver, and stays still with Reduce Motion.
+ * When `durationMs` is provided, plays briefly on screen entry then smoothly fades out and stops.
+ * Purely decorative: ignores touches, hidden from VoiceOver, and respects Reduce Motion.
  */
 export const SeasonalParticles = React.memo(function SeasonalParticles({
   theme,
   count = 12,
   borderRadius = 16,
+  durationMs,
 }: {
   theme: SeasonalTheme;
   count?: number;
   borderRadius?: number;
+  /** Optional total duration in ms before fading out and unmounting (e.g. 5500 for a brief flurry). */
+  durationMs?: number;
 }) {
   const { isDark } = useTheme();
   const reduceMotion = useReduceMotion();
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  const [finished, setFinished] = useState(false);
+  const containerOpacity = useRef(new Animated.Value(1)).current;
   const specs = useMemo(() => buildParticles(theme, count, isDark), [theme, count, isDark]);
+
+  useEffect(() => {
+    if (!durationMs || reduceMotion) return;
+    setFinished(false);
+    containerOpacity.setValue(1);
+    const fadeMs = Math.min(1200, Math.round(durationMs * 0.25));
+    const holdMs = Math.max(400, durationMs - fadeMs);
+    const timer = setTimeout(() => {
+      Animated.timing(containerOpacity, {
+        toValue: 0,
+        duration: fadeMs,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }).start(({ finished: done }) => {
+        if (done) setFinished(true);
+      });
+    }, holdMs);
+    return () => {
+      clearTimeout(timer);
+      containerOpacity.stopAnimation();
+    };
+  }, [containerOpacity, durationMs, reduceMotion, theme.kind]);
 
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
@@ -130,13 +158,19 @@ export const SeasonalParticles = React.memo(function SeasonalParticles({
     );
   };
 
+  if (finished || (durationMs && reduceMotion)) return null;
+
   return (
-    <View
+    <Animated.View
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       onLayout={onLayout}
-      style={[StyleSheet.absoluteFill, styles.clip, { borderRadius }]}
+      style={[
+        StyleSheet.absoluteFill,
+        styles.clip,
+        { borderRadius, opacity: containerOpacity, zIndex: 20 },
+      ]}
     >
       {size
         ? specs.map((spec, i) => (
@@ -146,10 +180,11 @@ export const SeasonalParticles = React.memo(function SeasonalParticles({
               width={size.width}
               height={size.height}
               still={reduceMotion}
+              transient={Boolean(durationMs)}
             />
           ))
         : null}
-    </View>
+    </Animated.View>
   );
 });
 
