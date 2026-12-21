@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { db, eq, strideRawSegment, strideWorkout } from "@kch/db";
+import { and, db, eq, gte, lte, ne, strideRawSegment, strideWorkout } from "@kch/db";
 import { decodeBase64Bytes, isStrideAuthorized } from "@/lib/stride/auth";
+import {
+  areOverlappingDuplicateRuns,
+  pickCanonicalWorkout,
+  type DeduplicableWorkout,
+} from "@/lib/stride/dedup";
 import { storeFitBinary } from "@/lib/stride/gdrive";
 import { uploadFitToIntervals } from "@/lib/stride/intervals";
 
@@ -105,14 +110,15 @@ export async function POST(request: Request) {
     }
   }
 
-  // If this segment is already absorbed into a stitched canonical workout, update only the raw segment!
+  // If this segment is already absorbed into a stitched or deduplicated canonical workout,
+  // update only the raw segment so re-syncing never recreates a duplicate canonical row.
   if (existingSeg?.canonicalWorkoutId) {
     const [canonical] = await db
       .select()
       .from(strideWorkout)
       .where(eq(strideWorkout.id, existingSeg.canonicalWorkoutId));
 
-    if (canonical?.isStitched) {
+    if (canonical && (canonical.isStitched || canonical.id !== defaultWorkoutId)) {
       await db
         .update(strideRawSegment)
         .set({
@@ -125,7 +131,8 @@ export async function POST(request: Request) {
         ok: true,
         segmentId: existingSeg.id,
         workoutId: canonical.id,
-        isStitched: true,
+        isStitched: canonical.isStitched,
+        deduplicated: canonical.id !== defaultWorkoutId,
         intervalsActivityId: canonical.intervalsActivityId,
         stravaActivityId: canonical.stravaActivityId,
         stravaPublishStatus: canonical.stravaPublishStatus,
@@ -139,9 +146,164 @@ export async function POST(request: Request) {
     .from(strideWorkout)
     .where(eq(strideWorkout.id, canonicalId));
 
+  // Guard against overlapping duplicate runs (e.g., Strava/RunGap/HealthFit writing a
+  // duplicate HKWorkout back into Apple Health for an already-ingested or stitched run).
+  let displacedDuplicate: typeof strideWorkout.$inferSelect | null = null;
+  if (body.sport === "run") {
+    const windowStart = new Date(startAt.getTime() - 3 * 3_600_000);
+    const windowEnd = new Date(endAt.getTime() + 3 * 3_600_000);
+    const nearbyRuns = await db
+      .select()
+      .from(strideWorkout)
+      .where(
+        and(
+          eq(strideWorkout.sport, "run"),
+          ne(strideWorkout.id, canonicalId),
+          gte(strideWorkout.endAt, windowStart),
+          lte(strideWorkout.startAt, windowEnd),
+        ),
+      );
+
+    const incomingCandidate: DeduplicableWorkout = {
+      id: canonicalId,
+      sport: body.sport,
+      startAt,
+      endAt,
+      movingSec: body.movingSec,
+      distanceM: body.distanceM,
+      isStitched: existingWorkout?.isStitched ?? false,
+      avgHr: body.avgHr ?? existingWorkout?.avgHr ?? null,
+      avgPowerW: body.avgPowerW ?? existingWorkout?.avgPowerW ?? null,
+      gctMs: body.gctMs ?? existingWorkout?.gctMs ?? null,
+      verticalOscCm: body.verticalOscCm ?? existingWorkout?.verticalOscCm ?? null,
+      strideLengthIn: body.strideLengthIn ?? existingWorkout?.strideLengthIn ?? null,
+      weatherTempC: body.weatherTempC ?? existingWorkout?.weatherTempC ?? null,
+      rpe: body.rpe ?? existingWorkout?.rpe ?? null,
+      feel: body.feel ?? existingWorkout?.feel ?? null,
+      pain: body.pain ?? existingWorkout?.pain ?? null,
+      notes: body.notes ?? existingWorkout?.notes ?? null,
+      stravaActivityId: existingWorkout?.stravaActivityId ?? null,
+      intervalsActivityId: body.intervalsActivityId ?? existingWorkout?.intervalsActivityId ?? null,
+      hasFit: Boolean(fitRef.fitDriveFileId || fitRef.fitGzipBase64),
+      createdAt: existingWorkout?.createdAt ?? new Date(),
+    };
+
+    const overlapping = nearbyRuns.filter((row) =>
+      areOverlappingDuplicateRuns(
+        {
+          id: row.id,
+          sport: row.sport,
+          startAt: row.startAt,
+          endAt: row.endAt,
+          movingSec: row.movingSec,
+          distanceM: row.distanceM,
+          isStitched: row.isStitched,
+        },
+        incomingCandidate,
+      ),
+    );
+
+    if (overlapping.length > 0) {
+      let bestExisting = overlapping[0]!;
+      for (let i = 1; i < overlapping.length; i++) {
+        bestExisting = pickCanonicalWorkout(
+          {
+            ...bestExisting,
+            hasFit: Boolean(bestExisting.fitDriveFileId || bestExisting.fitGzipBase64),
+          },
+          {
+            ...overlapping[i]!,
+            hasFit: Boolean(overlapping[i]!.fitDriveFileId || overlapping[i]!.fitGzipBase64),
+          },
+        ).winner;
+      }
+
+      const bestExistingWrapped: DeduplicableWorkout = {
+        ...bestExisting,
+        hasFit: Boolean(bestExisting.fitDriveFileId || bestExisting.fitGzipBase64),
+      };
+      const { winner } = pickCanonicalWorkout(bestExistingWrapped, incomingCandidate);
+
+      if (winner.id === bestExisting.id) {
+        // Keep the existing canonical workout and absorb this raw HealthKit UUID cleanly
+        await db
+          .insert(strideRawSegment)
+          .values({
+            id: segId,
+            healthkitUuid: body.healthkitUuid,
+            canonicalWorkoutId: bestExisting.id,
+            sport: body.sport,
+            title: body.title,
+            startAt,
+            endAt,
+            durationSec: body.movingSec,
+            distanceM: body.distanceM,
+            fitDriveFileId: fitRef.fitDriveFileId,
+            fitGzipBase64: fitRef.fitGzipBase64,
+            rawMetricsJson: {
+              avgHr: body.avgHr,
+              maxHr: body.maxHr,
+              avgPowerW: body.avgPowerW,
+              avgCadenceSpm: body.avgCadenceSpm,
+              gctMs: body.gctMs,
+              verticalOscCm: body.verticalOscCm,
+              strideLengthIn: body.strideLengthIn,
+              activeKcal: body.activeKcal,
+            },
+          })
+          .onConflictDoUpdate({
+            target: strideRawSegment.healthkitUuid,
+            set: {
+              canonicalWorkoutId: bestExisting.id,
+              fitDriveFileId: fitRef.fitDriveFileId,
+              fitGzipBase64: fitRef.fitGzipBase64,
+            },
+          });
+
+        // Preserve any missing metadata (e.g., Intervals.icu ID or check-in fields) on the canonical winner
+        const metadataPatch: Partial<typeof strideWorkout.$inferInsert> = {};
+        if (!bestExisting.intervalsActivityId && body.intervalsActivityId) {
+          metadataPatch.intervalsActivityId = body.intervalsActivityId;
+        }
+        if (bestExisting.rpe == null && body.rpe != null) metadataPatch.rpe = body.rpe;
+        if (bestExisting.feel == null && body.feel != null) metadataPatch.feel = body.feel;
+        if (bestExisting.pain == null && body.pain != null) metadataPatch.pain = body.pain;
+        if (!bestExisting.notes && body.notes) metadataPatch.notes = body.notes;
+        if (!bestExisting.shoeName && body.shoeName) metadataPatch.shoeName = body.shoeName;
+        if (Object.keys(metadataPatch).length > 0) {
+          metadataPatch.updatedAt = new Date();
+          await db
+            .update(strideWorkout)
+            .set(metadataPatch)
+            .where(eq(strideWorkout.id, bestExisting.id));
+        }
+
+        return NextResponse.json({
+          ok: true,
+          segmentId: segId,
+          workoutId: bestExisting.id,
+          isStitched: bestExisting.isStitched,
+          deduplicated: true,
+          fitStoredInDrive: Boolean(fitRef.fitDriveFileId),
+          intervalsActivityId:
+            metadataPatch.intervalsActivityId ?? bestExisting.intervalsActivityId,
+          stravaActivityId: bestExisting.stravaActivityId,
+          stravaPublishStatus: bestExisting.stravaPublishStatus,
+        });
+      }
+
+      // Incoming Watch run is richer than the earlier duplicate (e.g., Strava writeback arrived first)
+      displacedDuplicate = bestExisting;
+    }
+  }
+
   let intervalsActivityId =
-    body.intervalsActivityId ?? existingWorkout?.intervalsActivityId ?? null;
-  let intervalsSyncedAt = existingWorkout?.intervalsSyncedAt ?? null;
+    body.intervalsActivityId ??
+    existingWorkout?.intervalsActivityId ??
+    displacedDuplicate?.intervalsActivityId ??
+    null;
+  let intervalsSyncedAt =
+    existingWorkout?.intervalsSyncedAt ?? displacedDuplicate?.intervalsSyncedAt ?? null;
   let intervalsWarning: string | null = null;
 
   // Auto-upload full .fit to Intervals.icu when not yet linked (replaces HealthFit!)
@@ -201,12 +363,12 @@ export async function POST(request: Request) {
       trainingLoad: body.trainingLoad ?? null,
       efGap: body.efGap ?? null,
       efPower: body.efPower ?? null,
-      shoeName: body.shoeName ?? null,
-      rpe: body.rpe ?? null,
-      feel: body.feel ?? null,
-      pain: body.pain ?? null,
-      painNotes: body.painNotes ?? null,
-      notes: body.notes ?? null,
+      shoeName: body.shoeName ?? displacedDuplicate?.shoeName ?? null,
+      rpe: body.rpe ?? displacedDuplicate?.rpe ?? null,
+      feel: body.feel ?? displacedDuplicate?.feel ?? null,
+      pain: body.pain ?? displacedDuplicate?.pain ?? null,
+      painNotes: body.painNotes ?? displacedDuplicate?.painNotes ?? null,
+      notes: body.notes ?? displacedDuplicate?.notes ?? null,
       treadmillDistanceM: body.treadmillDistanceM ?? null,
       treadmillInclinePct: body.treadmillInclinePct ?? null,
       isStitched: false,
@@ -215,7 +377,10 @@ export async function POST(request: Request) {
       fitGzipBase64: fitRef.fitGzipBase64,
       intervalsActivityId,
       intervalsSyncedAt,
-      stravaPublishStatus: existingWorkout?.stravaPublishStatus ?? "draft",
+      stravaActivityId:
+        existingWorkout?.stravaActivityId ?? displacedDuplicate?.stravaActivityId ?? null,
+      stravaPublishStatus:
+        existingWorkout?.stravaPublishStatus ?? displacedDuplicate?.stravaPublishStatus ?? "draft",
       source: "stridecoach",
       updatedAt: now,
     })
@@ -304,15 +469,26 @@ export async function POST(request: Request) {
       },
     });
 
+  if (displacedDuplicate) {
+    await db
+      .update(strideRawSegment)
+      .set({ canonicalWorkoutId: canonicalId })
+      .where(eq(strideRawSegment.canonicalWorkoutId, displacedDuplicate.id));
+    await db.delete(strideWorkout).where(eq(strideWorkout.id, displacedDuplicate.id));
+  }
+
   return NextResponse.json({
     ok: true,
     segmentId: segId,
     workoutId: canonicalId,
     isStitched: false,
+    deduplicated: Boolean(displacedDuplicate),
     fitStoredInDrive: Boolean(fitRef.fitDriveFileId),
     intervalsActivityId,
     intervalsWarning,
-    stravaActivityId: existingWorkout?.stravaActivityId ?? null,
-    stravaPublishStatus: existingWorkout?.stravaPublishStatus ?? "draft",
+    stravaActivityId:
+      existingWorkout?.stravaActivityId ?? displacedDuplicate?.stravaActivityId ?? null,
+    stravaPublishStatus:
+      existingWorkout?.stravaPublishStatus ?? displacedDuplicate?.stravaPublishStatus ?? "draft",
   });
 }
