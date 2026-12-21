@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
-import * as Device from "expo-device";
-import * as Notifications from "expo-notifications";
+import { requireOptionalNativeModule } from "expo";
+import type * as DeviceModule from "expo-device";
+import type * as NotificationsModule from "expo-notifications";
 import appConfig from "../../app.json";
 import { CREDIT_EXPIRING_CATEGORY_ID, MARK_CREDIT_USED_ACTION_ID } from "./notifications-helpers";
 import { getStoredExpoPushToken, setStoredExpoPushToken } from "./storage";
@@ -22,6 +23,59 @@ export type PushTokenRegistrationResult =
       message: string;
     };
 
+let cachedDevice: typeof DeviceModule | null | undefined;
+let cachedNotifications: typeof NotificationsModule | null | undefined;
+
+/**
+ * Safely loads `expo-device` only when the native `ExpoDevice` module is compiled into
+ * the running binary. Prevents OTA launch crashes on older TestFlight binaries built
+ * before `expo-device` was added.
+ */
+function getDeviceModule(): typeof DeviceModule | null {
+  if (cachedDevice !== undefined) return cachedDevice;
+  if (Platform.OS === "web") {
+    cachedDevice = null;
+    return null;
+  }
+  try {
+    if (!requireOptionalNativeModule("ExpoDevice")) {
+      cachedDevice = null;
+      return null;
+    }
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    cachedDevice = require("expo-device") as typeof DeviceModule;
+  } catch {
+    cachedDevice = null;
+  }
+  return cachedDevice;
+}
+
+/**
+ * Safely loads `expo-notifications` only when the required native notification modules
+ * are compiled into the running binary. Prevents OTA launch crashes and rollbacks on
+ * older TestFlight binaries built before `expo-notifications` was added.
+ */
+function getNotificationsModule(): typeof NotificationsModule | null {
+  if (cachedNotifications !== undefined) return cachedNotifications;
+  if (Platform.OS === "web") {
+    cachedNotifications = null;
+    return null;
+  }
+  try {
+    const hasEmitter = Boolean(requireOptionalNativeModule("ExpoNotificationsEmitter"));
+    const hasPerms = Boolean(requireOptionalNativeModule("ExpoNotificationPermissionsModule"));
+    if (!hasEmitter || !hasPerms) {
+      cachedNotifications = null;
+      return null;
+    }
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    cachedNotifications = require("expo-notifications") as typeof NotificationsModule;
+  } catch {
+    cachedNotifications = null;
+  }
+  return cachedNotifications;
+}
+
 let notificationPresentationConfigured = false;
 
 /**
@@ -30,16 +84,23 @@ let notificationPresentationConfigured = false;
  */
 export async function configureNotificationPresentation(): Promise<void> {
   if (Platform.OS === "web") return;
+  const Notifications = getNotificationsModule();
+  if (!Notifications) return;
+
   if (!notificationPresentationConfigured) {
     notificationPresentationConfigured = true;
-    Notifications.setNotificationHandler({
-      handleNotification: async () => ({
-        shouldShowBanner: true,
-        shouldShowList: true,
-        shouldPlaySound: true,
-        shouldSetBadge: true,
-      }),
-    });
+    try {
+      Notifications.setNotificationHandler({
+        handleNotification: async () => ({
+          shouldShowBanner: true,
+          shouldShowList: true,
+          shouldPlaySound: true,
+          shouldSetBadge: true,
+        }),
+      });
+    } catch {
+      // Non-fatal in unsupported runtimes
+    }
   }
 
   try {
@@ -48,7 +109,7 @@ export async function configureNotificationPresentation(): Promise<void> {
         name: "Perks Alerts",
         importance: Notifications.AndroidImportance.DEFAULT,
         vibrationPattern: [0, 200, 150, 200],
-        lightColor: "#007AFF",
+        lightColor: "#257de0",
       });
     }
 
@@ -68,6 +129,8 @@ export async function configureNotificationPresentation(): Promise<void> {
 
 export async function getPushPermissionStatus(): Promise<PushPermissionStatus> {
   if (Platform.OS === "web") return "unavailable";
+  const Notifications = getNotificationsModule();
+  if (!Notifications) return "unavailable";
   try {
     const perms = await Notifications.getPermissionsAsync();
     if (perms.status === "granted") return "granted";
@@ -86,7 +149,8 @@ function getEasProjectId(): string | undefined {
 }
 
 function getCurrentDeviceName(): string | null {
-  const parts = [Device.deviceName, Device.modelName].filter(
+  const Device = getDeviceModule();
+  const parts = [Device?.deviceName, Device?.modelName].filter(
     (s): s is string => typeof s === "string" && s.trim().length > 0,
   );
   if (parts.length === 0) return Platform.OS === "ios" ? "iPhone" : "Android";
@@ -103,6 +167,16 @@ export async function requestAndGetExpoPushToken(): Promise<PushTokenRegistratio
       ok: false,
       status: "unavailable",
       message: "Push notifications are only available on iPhone and Android devices.",
+    };
+  }
+
+  const Notifications = getNotificationsModule();
+  const Device = getDeviceModule();
+  if (!Notifications || !Device) {
+    return {
+      ok: false,
+      status: "unavailable",
+      message: "Push notifications require updating to the latest TestFlight build.",
     };
   }
 
@@ -181,7 +255,10 @@ export async function getExistingExpoPushTokenIfGranted(): Promise<{
   deviceName: string | null;
 } | null> {
   if (Platform.OS !== "ios" && Platform.OS !== "android") return null;
-  if (!Device.isDevice) return null;
+  const Notifications = getNotificationsModule();
+  const Device = getDeviceModule();
+  if (!Notifications || !Device || !Device.isDevice) return null;
+
   try {
     const perms = await Notifications.getPermissionsAsync();
     if (perms.status !== "granted") return null;
@@ -211,6 +288,8 @@ export async function clearStoredPushToken(): Promise<string | null> {
 
 export async function syncAppBadgeCount(unreadCount: number): Promise<void> {
   if (Platform.OS === "web") return;
+  const Notifications = getNotificationsModule();
+  if (!Notifications) return;
   try {
     const safeCount = Number.isFinite(unreadCount) ? Math.max(0, Math.round(unreadCount)) : 0;
     await Notifications.setBadgeCountAsync(safeCount);
@@ -232,11 +311,13 @@ export function subscribeToNotificationResponses(
   handler: (payload: NotificationResponsePayload) => void,
 ): () => void {
   if (Platform.OS === "web") return () => undefined;
+  const Notifications = getNotificationsModule();
+  if (!Notifications) return () => undefined;
 
   let active = true;
   const handledIds = new Set<string>();
 
-  const dispatch = (response: Notifications.NotificationResponse | null | undefined) => {
+  const dispatch = (response: NotificationsModule.NotificationResponse | null | undefined) => {
     if (!active || !response) return;
     const reqId = response.notification?.request?.identifier ?? "";
     const dedupeKey = `${reqId}:${response.actionIdentifier}`;
@@ -251,18 +332,22 @@ export function subscribeToNotificationResponses(
     });
   };
 
-  const sub = Notifications.addNotificationResponseReceivedListener((response) => {
-    dispatch(response);
-  });
+  try {
+    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      dispatch(response);
+    });
 
-  void Notifications.getLastNotificationResponseAsync()
-    .then((last) => {
-      if (last) dispatch(last);
-    })
-    .catch(() => undefined);
+    void Notifications.getLastNotificationResponseAsync()
+      .then((last) => {
+        if (last) dispatch(last);
+      })
+      .catch(() => undefined);
 
-  return () => {
-    active = false;
-    sub.remove();
-  };
+    return () => {
+      active = false;
+      sub.remove();
+    };
+  } catch {
+    return () => undefined;
+  }
 }
