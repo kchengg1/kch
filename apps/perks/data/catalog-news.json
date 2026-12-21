@@ -1,6 +1,61 @@
 {
   "releases": [
     {
+      "id": "2026-12-21-doc-digest",
+      "date": "2026-12-21",
+      "title": "Doctor of Credit Daily Digest",
+      "summary": "3 new credit card updates from Doctor of Credit, including (Update) Existing Bank of America Relationship Customers Will Keep Status Longer Than Expected (Into 2028 F... and Year-End Credit Card Checklist for 2026: Travel Credits, Spend Reset, Application Strategy & More.",
+      "sourceLabel": "Doctor of Credit",
+      "sourceUrl": "https://www.doctorofcredit.com/credit-cards/",
+      "items": [
+        {
+          "id": "2026-12-21-doc-bank-of-america-update-existing-bank-of-",
+          "cardKey": null,
+          "cardName": "Bank of America",
+          "changeType": "note",
+          "headline": "(Update) Existing Bank of America Relationship Customers Will Keep Status Longer Than Expected (Into 2028 F...",
+          "detail": "Multiple readers in the comments and on reddit are seeing their grandfathered 75% credit card rewards bonus extended by an additional year – people with November and December anniversaries are now seeing November 2027...",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/existing-bank-of-america-relationship-customers-will-keep-status-longer-than-expected-into-2028-for-some"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-21-doc-credit-cards-year-end-credit-card-che",
+          "cardKey": null,
+          "cardName": "Credit Cards",
+          "changeType": "note",
+          "headline": "Year-End Credit Card Checklist for 2026: Travel Credits, Spend Reset, Application Strategy & More",
+          "detail": "As we reach the end of 2026, it’s a good time to take stock of our credit cards, and the benefits, requirements, or limits which expire/reset at the end of December. We’ll also take a look at which cards might be wort...",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/year-end-credit-card-checklist-for-2026-travel-credits-spend-reset-application-strategy-more"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-21-doc-chase-hyatt-best-posts-last-week-pre",
+          "cardKey": "chase-hyatt",
+          "cardName": "World of Hyatt",
+          "changeType": "note",
+          "headline": "Best Posts Last Week: Premium Hyatt Card? Best Credit Card Bonuses & More",
+          "detail": "Chase has sent out a survey regarding a premium Hyatt card. The best credit card bonus page has been updated for December.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/best-posts-last-week-premium-hyatt-card-best-credit-card-bonuses-more"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "2026-12-17-doc-digest",
       "date": "2026-12-17",
       "title": "Doctor of Credit Daily Digest",
