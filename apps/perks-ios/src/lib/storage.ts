@@ -112,3 +112,15 @@ export async function getWrappedDismissedMonth(): Promise<string | null> {
 export async function setWrappedDismissedMonth(monthKey: string | null): Promise<void> {
   await writeItem(WRAPPED_DISMISSED_MONTH_KEY, monthKey);
 }
+
+const HOLIDAY_EFFECTS_KEY = "perks_holiday_effects";
+
+/** Seasonal Overview decorations (snowfall / New Year sparkles). Defaults to on. */
+export async function getStoredHolidayEffects(): Promise<boolean> {
+  const raw = await readItem(HOLIDAY_EFFECTS_KEY);
+  return raw !== "off";
+}
+
+export async function setStoredHolidayEffects(enabled: boolean): Promise<void> {
+  await writeItem(HOLIDAY_EFFECTS_KEY, enabled ? "on" : "off");
+}

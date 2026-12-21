@@ -96,7 +96,7 @@ export const SettingsModal = React.memo(function SettingsModal({
   onSignOut: () => Promise<void>;
 }) {
   const insets = useSafeAreaInsets();
-  const { colors, mode, setMode } = useTheme();
+  const { colors, mode, setMode, holidayEffects, setHolidayEffects } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const biometricLabel = getBiometricLabel();
   const keychainLabel = getKeychainLabel();
@@ -266,6 +266,19 @@ export const SettingsModal = React.memo(function SettingsModal({
               automatically.
             </Text>
             <SegmentedBar options={APPEARANCE_OPTIONS} value={mode} onChange={setMode} />
+            <View style={styles.switchRow}>
+              <View style={styles.switchTextCol}>
+                <Text style={styles.switchLabel}>Holiday effects</Text>
+                <Text style={styles.metaText}>
+                  Light snowfall at Christmas and sparkles for the New Year on Overview.
+                </Text>
+              </View>
+              <Switch
+                value={holidayEffects}
+                onValueChange={setHolidayEffects}
+                accessibilityLabel="Holiday effects"
+              />
+            </View>
           </SectionCard>
 
           <SectionCard style={styles.cardGap}>

@@ -1,7 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useColorScheme } from "react-native";
 import * as SystemUI from "expo-system-ui";
-import { getStoredThemeMode, setStoredThemeMode, type StoredThemeMode } from "./storage";
+import {
+  getStoredHolidayEffects,
+  getStoredThemeMode,
+  setStoredHolidayEffects,
+  setStoredThemeMode,
+  type StoredThemeMode,
+} from "./storage";
 import { getCachedThemedStyles } from "./theme-cache";
 
 export type ThemeMode = StoredThemeMode;
@@ -151,6 +157,9 @@ type ThemeContextValue = {
   isDark: boolean;
   colors: ThemeColors;
   setMode: (mode: ThemeMode) => void;
+  /** Seasonal holiday decorations on Overview (Christmas / New Year). */
+  holidayEffects: boolean;
+  setHolidayEffects: (enabled: boolean) => void;
 };
 
 const ThemeContext = createContext<ThemeContextValue>({
@@ -158,16 +167,22 @@ const ThemeContext = createContext<ThemeContextValue>({
   isDark: false,
   colors: LIGHT_COLORS,
   setMode: () => undefined,
+  holidayEffects: true,
+  setHolidayEffects: () => undefined,
 });
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const systemScheme = useColorScheme();
   const [mode, setModeState] = useState<ThemeMode>("system");
+  const [holidayEffects, setHolidayEffectsState] = useState(true);
 
   useEffect(() => {
     let mounted = true;
     void getStoredThemeMode().then((saved) => {
       if (mounted) setModeState(saved);
+    });
+    void getStoredHolidayEffects().then((saved) => {
+      if (mounted) setHolidayEffectsState(saved);
     });
     return () => {
       mounted = false;
@@ -179,6 +194,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     void setStoredThemeMode(next);
   }, []);
 
+  const setHolidayEffects = useCallback((enabled: boolean) => {
+    setHolidayEffectsState(enabled);
+    void setStoredHolidayEffects(enabled);
+  }, []);
+
   const isDark = mode === "dark" || (mode === "system" && systemScheme === "dark");
   const colors = isDark ? DARK_COLORS : LIGHT_COLORS;
 
@@ -186,7 +206,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     void SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
   }, [colors.bg]);
 
-  const value = useMemo(() => ({ mode, isDark, colors, setMode }), [mode, isDark, colors, setMode]);
+  const value = useMemo(
+    () => ({ mode, isDark, colors, setMode, holidayEffects, setHolidayEffects }),
+    [mode, isDark, colors, setMode, holidayEffects, setHolidayEffects],
+  );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
