@@ -1,6 +1,61 @@
 {
   "releases": [
     {
+      "id": "2026-12-23-doc-digest",
+      "date": "2026-12-23",
+      "title": "Doctor of Credit Daily Digest",
+      "summary": "3 new credit card updates from Doctor of Credit, including AmEx ChatGPT Business Credit Now Requires 2-Seat Purchase (No Longer Free) and Amazon: $100 Visa Physical Card For $100.",
+      "sourceLabel": "Doctor of Credit",
+      "sourceUrl": "https://www.doctorofcredit.com/credit-cards/",
+      "items": [
+        {
+          "id": "2026-12-23-doc-american-express-amex-chatgpt-business-cr",
+          "cardKey": null,
+          "cardName": "American Express",
+          "changeType": "benefit_retired",
+          "headline": "AmEx ChatGPT Business Credit Now Requires 2-Seat Purchase (No Longer Free)",
+          "detail": "2-Seat Minimum American Express Business Platinum and Business Gold cards get up to $300 each year in ChatGPT business credits (enrollment required). American Express and ChatGPT updated today the wording of the credi...",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/amex-chatgpt-business-credit-now-requires-2-seat-purchase-no-longer-free"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-23-doc-credit-cards-amazon-100-visa-physical",
+          "cardKey": null,
+          "cardName": "Credit Cards",
+          "changeType": "note",
+          "headline": "Amazon: $100 Visa Physical Card For $100",
+          "detail": "Deal is back, physical card only this time? (People are also seeing 8% on their Amazon Prime card when they choose no-rush-shipping at checkout.) Update: Doesn’t seem to be any limit.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/amazon-100-visa-egiftcard-physical-card-for-100-limit-1"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-23-doc-u-s-bank-jetblue-added-u-s-bank-f",
+          "cardKey": null,
+          "cardName": "U.S. Bank",
+          "changeType": "benefit_added",
+          "headline": "[JetBlue Added] U.S. Bank Finally Adds Transfer Partners (Accor, Flying Blue, Qantas & Ethiopian)",
+          "detail": "JetBlue has been added. Unfortunately the transfer rate is not 1:1.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/u-s-bank-finally-adds-transfer-partners-accor-flying-blue-qantas-ethiopian"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "2026-12-21-doc-digest",
       "date": "2026-12-21",
       "title": "Doctor of Credit Daily Digest",
