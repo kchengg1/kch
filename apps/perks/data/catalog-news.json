@@ -1,6 +1,31 @@
 {
   "releases": [
     {
+      "id": "2026-12-24-doc-digest",
+      "date": "2026-12-24",
+      "title": "Doctor of Credit Daily Digest",
+      "summary": "(Update) Chase Aeroplan Card Refresh: 115,000 Points Bonus, $195 Annual Fee, Keeps PYB, Adds Air Canada Ben...",
+      "sourceLabel": "Doctor of Credit",
+      "sourceUrl": "https://www.doctorofcredit.com/credit-cards/",
+      "items": [
+        {
+          "id": "2026-12-24-doc-chase-aeroplan-update-chase-aeroplan-ca",
+          "cardKey": "chase-aeroplan",
+          "cardName": "Chase Air Canada Aeroplan",
+          "changeType": "benefit_added",
+          "headline": "(Update) Chase Aeroplan Card Refresh: 115,000 Points Bonus, $195 Annual Fee, Keeps PYB, Adds Air Canada Ben...",
+          "detail": "Just a reminder that the 1.25% Pay Yourself Back rate is set to end on 12/31/26. We don’t know what the rate will be afterwards.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/chase-aeroplan-card-refresh-115000-points-bonus-195-annual-fee-keeps-pyb-adds-air-canada-benefits"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "2026-12-23-doc-digest",
       "date": "2026-12-23",
       "title": "Doctor of Credit Daily Digest",
