@@ -1,6 +1,31 @@
 {
   "releases": [
     {
+      "id": "2026-12-28-doc-digest",
+      "date": "2026-12-28",
+      "title": "Doctor of Credit Daily Digest",
+      "summary": "Best Posts Last Week: $5 Off Amazon, Negative AmEx Change & More",
+      "sourceLabel": "Doctor of Credit",
+      "sourceUrl": "https://www.doctorofcredit.com/credit-cards/",
+      "items": [
+        {
+          "id": "2026-12-28-doc-american-express-best-posts-last-week-5-o",
+          "cardKey": null,
+          "cardName": "American Express",
+          "changeType": "note",
+          "headline": "Best Posts Last Week: $5 Off Amazon, Negative AmEx Change & More",
+          "detail": "American Express ChatGPT Business credit now requires a 2 seat purchase (making it no longer free). Apple card is offering a $300 sign up bonus.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/best-posts-last-week-5-off-amazon-negative-amex-change-more"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "2026-12-24-doc-digest",
       "date": "2026-12-24",
       "title": "Doctor of Credit Daily Digest",
