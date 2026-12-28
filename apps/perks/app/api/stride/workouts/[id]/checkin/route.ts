@@ -99,15 +99,18 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     }
   }
 
-  // Mirror check-in to Intervals.icu when linked
+  // Mirror numeric check-in fields to Intervals.icu when linked.
+  // Never send `description` here: StrideCoach iOS is the single writer of the structured
+  // `--- StrideCoach Check-In ---` / `--- StrideCoach Lift Log ---` / `--- StrideCoach Telemetry ---` blocks.
   if (updated?.intervalsActivityId) {
-    const desc = buildStravaDescription(updated);
-    await updateIntervalsActivity(updated.intervalsActivityId, {
-      name: updated.title,
-      ...(desc ? { description: desc } : {}),
-      ...(updated.rpe != null ? { icu_rpe: updated.rpe } : {}),
-      ...(updated.feel != null ? { feel: updated.feel } : {}),
-    }).catch((err) => console.error("[stride/checkin] intervals update failed:", err));
+    const intervalsPatch: { icu_rpe?: number; feel?: number } = {};
+    if (updated.rpe != null) intervalsPatch.icu_rpe = updated.rpe;
+    if (updated.feel != null) intervalsPatch.feel = updated.feel;
+    if (Object.keys(intervalsPatch).length > 0) {
+      await updateIntervalsActivity(updated.intervalsActivityId, intervalsPatch).catch((err) =>
+        console.error("[stride/checkin] intervals update failed:", err),
+      );
+    }
   }
 
   let strava: Awaited<ReturnType<typeof publishWorkoutToStrava>> | null = null;
