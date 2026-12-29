@@ -1,6 +1,61 @@
 {
   "releases": [
     {
+      "id": "2026-12-29-doc-digest",
+      "date": "2026-12-29",
+      "title": "Doctor of Credit Daily Digest",
+      "summary": "3 new credit card updates from Doctor of Credit, including Deal Calendar (Full List Of Deals, Credit Card & Bank Bonuses + Their Expiry Dates) and Bilt Credit Card Ending the Rent Day Double Points Benefit (Ending after 1/1/27).",
+      "sourceLabel": "Doctor of Credit",
+      "sourceUrl": "https://www.doctorofcredit.com/credit-cards/",
+      "items": [
+        {
+          "id": "2026-12-29-doc-credit-cards-deal-calendar-full-list-",
+          "cardKey": null,
+          "cardName": "Credit Cards",
+          "changeType": "note",
+          "headline": "Deal Calendar (Full List Of Deals, Credit Card & Bank Bonuses + Their Expiry Dates)",
+          "detail": "It can be difficult to keep track of all the deals we post and I know a lot of readers get angry at themselves when they miss a deal. I have a calendar set up reminding me when deals are set to expire and thought havi...",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/deal-calendar-full-list-deals-credit-card-bank-bonuses-expiry-dates"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-29-doc-bilt-mastercard-bilt-credit-card-ending-",
+          "cardKey": "bilt-mastercard",
+          "cardName": "Bilt Mastercard",
+          "changeType": "benefit_retired",
+          "headline": "Bilt Credit Card Ending the Rent Day Double Points Benefit (Ending after 1/1/27)",
+          "detail": "Bilt announced that the double points benefit on the first of every month (‘rent day’) is ending soon. January 1, 2027 will be the final time we can get double points on all categories (excluding mortgage/rent), up to...",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/bilt-credit-card-ending-the-rent-day-double-points-benefit-ending-after-1-1-27"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-29-doc-credit-cards-dell-com-now-charges-the",
+          "cardKey": null,
+          "cardName": "Credit Cards",
+          "changeType": "note",
+          "headline": "Dell.com Now Charges the Credit Card Three Days After Purchase (Before Item Ships)",
+          "detail": "Traditionally, Dell.com would charge your credit card when the order ships, often many days after placing the order online. They’ve now begun to charge the card no later than 3 days after the order is placed.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/dell-com-now-charges-card-3-days-after-purchase-before-item-ships"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "2026-12-28-doc-digest",
       "date": "2026-12-28",
       "title": "Doctor of Credit Daily Digest",
