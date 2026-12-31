@@ -1,6 +1,46 @@
 {
   "releases": [
     {
+      "id": "2026-12-31-doc-digest",
+      "date": "2026-12-31",
+      "title": "Doctor of Credit Daily Digest",
+      "summary": "2 new credit card updates from Doctor of Credit, including New Credit Cards For 2026 (Launched, Announced & Rumored) and [YMMV] American Express Delta Offers – Up To 90,000 Miles + $300 – No Lifetime Language.",
+      "sourceLabel": "Doctor of Credit",
+      "sourceUrl": "https://www.doctorofcredit.com/credit-cards/",
+      "items": [
+        {
+          "id": "2026-12-31-doc-credit-cards-new-credit-cards-for-202",
+          "cardKey": null,
+          "cardName": "Credit Cards",
+          "changeType": "note",
+          "headline": "New Credit Cards For 2026 (Launched, Announced & Rumored)",
+          "detail": "Inspired by this reddit post I thought I’d put together a list of new cards for 2026 that have either already been launched, have been announced or are rumored to launch this year. New Cards FNBO Etihad Base & Etihad...",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/new-credit-cards-for-2026-launched-announced-rumored"
+            }
+          ]
+        },
+        {
+          "id": "2026-12-31-doc-american-express-ymmv-american-express-de",
+          "cardKey": null,
+          "cardName": "American Express",
+          "changeType": "note",
+          "headline": "[YMMV] American Express Delta Offers – Up To 90,000 Miles + $300 – No Lifetime Language",
+          "detail": "More people seem to be targeted, same offer as before at this link. Update 11/27/26: New round of NLL at this link (must log in).",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/ymmv-american-express-delta-offers-up-to-75000-miles-200-statement-credit-no-lifetime-language"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "2026-12-29-doc-digest",
       "date": "2026-12-29",
       "title": "Doctor of Credit Daily Digest",
