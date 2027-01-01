@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Perks Offer Sync</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div id="app" class="app">
+      <header class="header">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">P</span>
+          <div>
+            <h1 class="brand-title">Perks Offer Sync</h1>
+            <p id="user-subtitle" class="brand-sub">Checking Perks session…</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button id="refresh-btn" class="icon-btn" type="button" title="Refresh from Perks">
+            ↻
+          </button>
+          <button id="settings-btn" class="icon-btn" type="button" title="Server settings">
+            ⚙
+          </button>
+        </div>
+      </header>
+
+      <section id="settings-panel" class="card settings-panel hidden">
+        <div class="section-head">
+          <span class="section-title">Perks server URL</span>
+          <div class="preset-row">
+            <button id="preset-prod" class="chip-btn" type="button">Prod</button>
+            <button id="preset-local" class="chip-btn" type="button">Localhost</button>
+          </div>
+        </div>
+        <form id="server-form" class="server-form">
+          <input
+            id="server-url-input"
+            type="url"
+            class="input"
+            placeholder="https://kch-six.vercel.app"
+            required
+          />
+          <button type="submit" class="btn btn-secondary btn-sm">Save</button>
+        </form>
+        <p id="settings-error" class="inline-msg error hidden"></p>
+      </section>
+
+      <section id="auth-banner" class="card auth-banner hidden">
+        <p id="auth-message" class="auth-text">
+          Sign in to Perks in Chrome so the extension can reuse your session automatically.
+        </p>
+        <button id="open-signin-btn" class="btn btn-primary" type="button">
+          Open Perks to sign in
+        </button>
+      </section>
+
+      <section id="issuer-panel" class="card issuer-panel hidden">
+        <div class="section-head">
+          <div class="issuer-title-row">
+            <span id="issuer-pill" class="pill pill-primary">Amex</span>
+            <span id="sync-status-pill" class="pill pill-muted">Ready</span>
+          </div>
+          <button id="rescan-btn" class="chip-btn" type="button" title="Rescan visible page">
+            Rescan
+          </button>
+        </div>
+
+        <div id="capture-summary" class="capture-summary">
+          <p id="offers-count-line" class="metric-main">No offers captured yet</p>
+          <p id="capture-hint-line" class="metric-sub">
+            Open your card&rsquo;s Offers page or scroll to load tiles.
+          </p>
+          <div id="points-chips" class="points-chips hidden"></div>
+        </div>
+
+        <div class="field-group">
+          <div class="field-label-row">
+            <label for="card-select" class="field-label">Card</label>
+            <span id="match-confidence-pill" class="pill pill-muted hidden"></span>
+          </div>
+          <select id="card-select" class="select"></select>
+          <p id="match-reason" class="field-hint"></p>
+        </div>
+
+        <div class="action-row">
+          <button id="sync-btn" class="btn btn-primary" type="button">Sync to Perks</button>
+          <button
+            id="mark-checked-btn"
+            class="btn btn-secondary"
+            type="button"
+            title="Mark this card checked with no new offers"
+          >
+            No new offers
+          </button>
+        </div>
+
+        <label class="toggle-row">
+          <div>
+            <span class="toggle-title">Auto-sync confident matches</span>
+            <span class="toggle-sub">Ambiguous cards still wait for confirmation</span>
+          </div>
+          <input id="auto-sync-toggle" type="checkbox" class="toggle-input" />
+        </label>
+
+        <p id="sync-feedback" class="inline-msg hidden"></p>
+      </section>
+
+      <section class="card hub-panel">
+        <div class="section-head">
+          <span class="section-title">Open offers page</span>
+          <a id="open-perks-link" class="text-link" href="#">Open Perks ↗</a>
+        </div>
+        <div class="quick-links">
+          <button id="open-amex-btn" class="quick-btn" type="button">Amex</button>
+          <button id="open-chase-btn" class="quick-btn" type="button">Chase</button>
+          <button id="open-capone-btn" class="quick-btn" type="button">Capital One</button>
+        </div>
+      </section>
+
+      <section id="cards-panel" class="card cards-panel hidden">
+        <div class="section-head">
+          <span class="section-title">Last synced</span>
+          <span id="stale-count" class="section-meta"></span>
+        </div>
+        <ul id="cards-list" class="cards-list"></ul>
+      </section>
+    </div>
+
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
