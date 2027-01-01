@@ -22,6 +22,8 @@
     "ios:testflight": "pnpm --filter @kch/perks-ios build:testflight",
     "android:apk": "pnpm --filter @kch/perks-ios build:android-apk",
     "ios:ota": "pnpm --filter @kch/perks-ios update:production",
+    "extension:dev": "pnpm --filter @kch/perks-extension dev",
+    "extension:build": "pnpm --filter @kch/perks-extension build",
     "mac-monitor:dev": "swift run --package-path apps/mac-monitor MacMonitor",
     "mac-monitor:test": "swift test --package-path apps/mac-monitor",
     "mac-monitor:build": "bash apps/mac-monitor/scripts/build-app.sh",

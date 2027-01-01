@@ -1,0 +1,57 @@
+{
+  "manifest_version": 3,
+  "name": "Perks Offer Sync",
+  "version": "0.1.0",
+  "description": "Passively capture Amex, Chase, and Capital One offers and points balances and sync them to Perks.",
+  "permissions": ["storage", "tabs"],
+  "host_permissions": [
+    "https://kch-six.vercel.app/*",
+    "http://localhost:3000/*",
+    "https://*.americanexpress.com/*",
+    "https://*.chase.com/*",
+    "https://*.capitalone.com/*",
+    "https://*.capitaloneoffers.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Perks Offer Sync",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.americanexpress.com/*",
+        "https://*.chase.com/*",
+        "https://*.capitalone.com/*",
+        "https://*.capitaloneoffers.com/*"
+      ],
+      "js": ["page-hook.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://*.americanexpress.com/*",
+        "https://*.chase.com/*",
+        "https://*.capitalone.com/*",
+        "https://*.capitaloneoffers.com/*"
+      ],
+      "js": ["content-relay.js"],
+      "run_at": "document_start",
+      "world": "ISOLATED"
+    }
+  ]
+}
