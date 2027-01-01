@@ -1,6 +1,46 @@
 {
   "releases": [
     {
+      "id": "2027-01-01-doc-digest",
+      "date": "2027-01-01",
+      "title": "Doctor of Credit Daily Digest",
+      "summary": "2 new credit card updates from Doctor of Credit, including Chase Sapphire Reserve 1.10% Pay Yourself Back Categories: Grocery, Dining, Gas & More (Q1 2027) and Chase Sapphire Reserve: Whoop $69 off $69.",
+      "sourceLabel": "Doctor of Credit",
+      "sourceUrl": "https://www.doctorofcredit.com/credit-cards/",
+      "items": [
+        {
+          "id": "2027-01-01-doc-chase-sapphire-reserve-chase-sapphire-reserve-1",
+          "cardKey": "chase-sapphire-reserve",
+          "cardName": "Chase Sapphire Reserve",
+          "changeType": "note",
+          "headline": "Chase Sapphire Reserve 1.10% Pay Yourself Back Categories: Grocery, Dining, Gas & More (Q1 2027)",
+          "detail": "Chase further reduced the usefulness of Pay Yourself Back on the Chase Sapphire Reserve card with the rate mostly down to 1.10%. They did expand the categories this quarter that get 1.10, and they still left the annua...",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/chase-sapphire-reserve-1-10-pay-yourself-back-categories-grocery-dining-gas-more-q1-2027"
+            }
+          ]
+        },
+        {
+          "id": "2027-01-01-doc-chase-sapphire-reserve-chase-sapphire-reserve-w",
+          "cardKey": "chase-sapphire-reserve",
+          "cardName": "Chase Sapphire Reserve",
+          "changeType": "note",
+          "headline": "Chase Sapphire Reserve: Whoop $69 off $69",
+          "detail": "Offer is back – this time it’s just $69 off $69. Valid through May 31, 2027.",
+          "effectiveOn": null,
+          "sources": [
+            {
+              "title": "Doctor of Credit",
+              "url": "https://www.doctorofcredit.com/chase-sapphire-reserve-partners-with-whoop-wellness-for-free-one-year-subscription-359-statement-credit"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "2026-12-31-doc-digest",
       "date": "2026-12-31",
       "title": "Doctor of Credit Daily Digest",
