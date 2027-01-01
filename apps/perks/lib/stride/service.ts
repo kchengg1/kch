@@ -147,21 +147,6 @@ export async function upsertDailyAndSleep(item: DailyIngestItem): Promise<void> 
   }
 }
 
-export function buildStravaDescription(workout: {
-  notes?: string | null;
-  shoeName?: string | null;
-  rpe?: number | null;
-  feel?: number | null;
-}): string {
-  const lines: string[] = [];
-  if (workout.notes?.trim()) lines.push(workout.notes.trim());
-  const meta: string[] = [];
-  if (workout.rpe != null) meta.push(`RPE ${workout.rpe}/10`);
-  if (workout.shoeName?.trim()) meta.push(workout.shoeName.trim());
-  if (meta.length > 0) lines.push(meta.join(" · "));
-  return lines.join("\n\n");
-}
-
 /**
  * Synthesizes a minimal valid FIT binary from summary fields if a workout has
  * no stored raw FIT stream (e.g. phone-guided strength/mobility or manual run).
@@ -224,10 +209,7 @@ export function buildSummaryFallbackFit(workout: typeof strideWorkout.$inferSele
  * Publishes a canonical workout to Strava via `POST /api/v3/uploads` and
  * persists the resulting upload/activity status on `stride_workout`.
  */
-export async function publishWorkoutToStrava(
-  workoutId: string,
-  overrides?: { title?: string; description?: string },
-) {
+export async function publishWorkoutToStrava(workoutId: string, overrides?: { title?: string }) {
   const [workout] = await db.select().from(strideWorkout).where(eq(strideWorkout.id, workoutId));
   if (!workout) {
     throw new Error(`Workout not found: ${workoutId}`);
@@ -249,16 +231,15 @@ export async function publishWorkoutToStrava(
     })) ?? buildSummaryFallbackFit(workout);
 
   const title = overrides?.title?.trim() || workout.title;
-  const description = overrides?.description ?? buildStravaDescription(workout);
   const datePrefix = workout.startAt.toISOString().slice(0, 10);
   const filename = `stride_${datePrefix}_${workout.id.replace(/[^a-zA-Z0-9_-]/g, "")}.fit`;
 
   try {
+    // Guardrail: NEVER write StrideCoach notes/telemetry/RPE into Strava descriptions.
     const upload = await uploadFitToStrava({
       fitBytes,
       filename,
       name: title,
-      description,
       sport: workout.sport,
       isIndoor: workout.isIndoor,
       externalId: `stride_${workout.id}`,

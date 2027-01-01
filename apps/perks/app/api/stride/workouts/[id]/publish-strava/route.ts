@@ -8,7 +8,6 @@ export const dynamic = "force-dynamic";
 const publishSchema = z
   .object({
     title: z.string().min(1).optional(),
-    description: z.string().optional(),
   })
   .optional();
 
@@ -18,7 +17,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   }
 
   const { id } = await context.params;
-  let overrides: { title?: string; description?: string } | undefined;
+  let overrides: { title?: string } | undefined;
   try {
     const raw = await request.text();
     if (raw.trim()) {

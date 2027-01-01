@@ -128,7 +128,6 @@ export async function uploadFitToStrava(params: {
   fitBytes: Uint8Array;
   filename: string;
   name: string;
-  description?: string;
   sport: string;
   isIndoor?: boolean;
   externalId: string;
@@ -143,7 +142,7 @@ export async function uploadFitToStrava(params: {
   );
   form.append("data_type", "fit");
   form.append("name", params.name);
-  if (params.description) form.append("description", params.description);
+  // Guardrail: NEVER write a description into Strava uploads.
   form.append("sport_type", mapSportToStravaType(params.sport));
   form.append("trainer", params.isIndoor ? "1" : "0");
   form.append("external_id", params.externalId);

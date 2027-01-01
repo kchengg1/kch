@@ -4,7 +4,7 @@ import { z } from "zod";
 import { db, eq, strideStrengthLog, strideWorkout } from "@kch/db";
 import { isStrideAuthorized } from "@/lib/stride/auth";
 import { updateIntervalsActivity } from "@/lib/stride/intervals";
-import { buildStravaDescription, publishWorkoutToStrava } from "@/lib/stride/service";
+import { publishWorkoutToStrava } from "@/lib/stride/service";
 
 export const dynamic = "force-dynamic";
 
@@ -119,7 +119,6 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     try {
       strava = await publishWorkoutToStrava(id, {
         title: updated?.title,
-        description: updated ? buildStravaDescription(updated) : undefined,
       });
     } catch (err) {
       stravaError = err instanceof Error ? err.message : String(err);
