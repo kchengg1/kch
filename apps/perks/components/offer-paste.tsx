@@ -34,10 +34,9 @@ export function PasteJumpLink({
       onClick={(e) => {
         e.preventDefault();
         window.dispatchEvent(new CustomEvent<string>(SELECT_PASTE_CARD_EVENT, { detail: cardId }));
-        const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         document
           .getElementById("add-offers")
-          ?.scrollIntoView({ behavior: prefersReduced ? "auto" : "smooth", block: "start" });
+          ?.scrollIntoView({ behavior: "instant", block: "start" });
         window.history.replaceState(null, "", "#add-offers");
         const textarea = document.getElementById("paste");
         if (textarea instanceof HTMLTextAreaElement) {
