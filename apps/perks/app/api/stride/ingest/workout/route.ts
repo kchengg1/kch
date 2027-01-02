@@ -8,7 +8,12 @@ import {
   type DeduplicableWorkout,
 } from "@/lib/stride/dedup";
 import { storeFitBinary } from "@/lib/stride/gdrive";
-import { uploadFitToIntervals } from "@/lib/stride/intervals";
+import { isPastIntervalsGraceWindow } from "@/lib/stride/guardrails";
+import {
+  findMatchingIntervalsActivity,
+  postIntervalsActivityMessage,
+  uploadFitToIntervals,
+} from "@/lib/stride/intervals";
 
 export const dynamic = "force-dynamic";
 
@@ -306,23 +311,49 @@ export async function POST(request: Request) {
     existingWorkout?.intervalsSyncedAt ?? displacedDuplicate?.intervalsSyncedAt ?? null;
   let intervalsWarning: string | null = null;
 
-  // Auto-upload full .fit to Intervals.icu when not yet linked (replaces HealthFit!)
+  // Auto-upload full .fit to Intervals.icu only after a 15-min grace window AND a confirmed
+  // remote deduplication lookup (prevents racing Strava/HealthFit and double-counting load).
+  // Guardrail: NEVER pass `description` on upload; mirror any notes to private Activity Messages.
   if (body.autoSyncIntervals && !intervalsActivityId && fitBytes) {
-    try {
-      const datePrefix = startAt.toISOString().slice(0, 10);
-      const uploaded = await uploadFitToIntervals({
-        fitBytes,
-        filename: `stride_${datePrefix}_${body.healthkitUuid.slice(0, 8)}.fit`,
-        name: body.title,
-        description: body.notes ?? undefined,
-        externalId: canonicalId,
+    if (!isPastIntervalsGraceWindow(endAt)) {
+      intervalsWarning =
+        "Waiting for 15-minute grace window before auto-uploading to Intervals.icu.";
+    } else {
+      const lookup = await findMatchingIntervalsActivity({
+        sport: body.sport,
+        startAt,
+        movingSec: body.movingSec,
+        distanceM: body.distanceM,
       });
-      if (uploaded) {
-        intervalsActivityId = uploaded.id;
+
+      if (!lookup.lookupSucceeded) {
+        intervalsWarning =
+          "Skipped Intervals.icu auto-upload because remote activity lookup failed (fail-closed).";
+      } else if (lookup.matched) {
+        intervalsActivityId = lookup.matched.id;
         intervalsSyncedAt = new Date();
+      } else {
+        try {
+          const datePrefix = startAt.toISOString().slice(0, 10);
+          const uploaded = await uploadFitToIntervals({
+            fitBytes,
+            filename: `stride_${datePrefix}_${body.healthkitUuid.slice(0, 8)}.fit`,
+            name: body.title,
+            externalId: canonicalId,
+          });
+          if (uploaded) {
+            intervalsActivityId = uploaded.id;
+            intervalsSyncedAt = new Date();
+            if (body.notes?.trim()) {
+              await postIntervalsActivityMessage(uploaded.id, body.notes.trim()).catch((err) =>
+                console.error("[stride/ingest] private message post failed:", err),
+              );
+            }
+          }
+        } catch (err) {
+          intervalsWarning = err instanceof Error ? err.message : String(err);
+        }
       }
-    } catch (err) {
-      intervalsWarning = err instanceof Error ? err.message : String(err);
     }
   }
 

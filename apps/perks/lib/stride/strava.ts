@@ -1,4 +1,5 @@
 import { db, eq, strideOauthToken } from "@kch/db";
+import { isStravaPublishEnabled } from "./guardrails";
 
 /**
  * Server-side Strava API v3 client.
@@ -132,6 +133,11 @@ export async function uploadFitToStrava(params: {
   isIndoor?: boolean;
   externalId: string;
 }): Promise<StravaUploadStatus> {
+  if (!isStravaPublishEnabled()) {
+    throw new Error(
+      "Strava direct API publishing is disabled (set STRIDE_ENABLE_STRAVA_PUBLISH=true to override, or export the .fit file manually).",
+    );
+  }
   const token = await getStravaAccessToken();
   const form = new FormData();
   const copy = new Uint8Array(params.fitBytes);

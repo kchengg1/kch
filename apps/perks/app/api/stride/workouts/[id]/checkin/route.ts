@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db, eq, strideStrengthLog, strideWorkout } from "@kch/db";
 import { isStrideAuthorized } from "@/lib/stride/auth";
+import { isStravaPublishEnabled } from "@/lib/stride/guardrails";
 import { updateIntervalsActivity } from "@/lib/stride/intervals";
 import { publishWorkoutToStrava } from "@/lib/stride/service";
 
@@ -116,12 +117,17 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   let strava: Awaited<ReturnType<typeof publishWorkoutToStrava>> | null = null;
   let stravaError: string | null = null;
   if (body.publishToStrava) {
-    try {
-      strava = await publishWorkoutToStrava(id, {
-        title: updated?.title,
-      });
-    } catch (err) {
-      stravaError = err instanceof Error ? err.message : String(err);
+    if (!isStravaPublishEnabled()) {
+      stravaError =
+        "Strava direct API publishing is disabled. Export the .fit file manually instead.";
+    } else {
+      try {
+        strava = await publishWorkoutToStrava(id, {
+          title: updated?.title,
+        });
+      } catch (err) {
+        stravaError = err instanceof Error ? err.message : String(err);
+      }
     }
   }
 

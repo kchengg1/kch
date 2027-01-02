@@ -1,8 +1,19 @@
 /**
  * Server-side Intervals.icu API helper for uploading native `.fit` activities,
- * replacing fragmented runs after stitching, and pushing enriched wellness data
- * (including native Eight Sleep overnight HRV and Sleep Fitness score).
+ * replacing fragmented runs after stitching, migrating private activity messages,
+ * and pushing enriched wellness data (including native Eight Sleep overnight HRV).
+ *
+ * Guardrail: NEVER writes to `activity.description` (prevents mirroring internal
+ * notes onto public Strava descriptions). Any notes go strictly to private
+ * Intervals.icu Activity Messages (`/api/v1/activity/{id}/messages`).
  */
+
+import {
+  buildSafeIntervalsUploadUrl,
+  matchIntervalsActivityCandidate,
+  sanitizeIntervalsActivityPatch,
+  type IntervalsActivityCandidate,
+} from "./guardrails";
 
 const INTERVALS_UA = "curl/8.7.1";
 
@@ -19,22 +30,26 @@ export interface IntervalsUploadResult {
   name?: string;
 }
 
+export interface IntervalsActivityMessage {
+  id: number;
+  content?: string | null;
+  deleted?: string | null;
+}
+
 export async function uploadFitToIntervals(params: {
   fitBytes: Uint8Array;
   filename: string;
   name?: string;
-  description?: string;
   externalId?: string;
 }): Promise<IntervalsUploadResult | null> {
   const auth = getIntervalsAuth();
   if (!auth) return null;
 
-  const url = new URL(
-    `https://intervals.icu/api/v1/athlete/${encodeURIComponent(auth.athleteId)}/activities`,
-  );
-  if (params.name) url.searchParams.set("name", params.name);
-  if (params.description) url.searchParams.set("description", params.description);
-  if (params.externalId) url.searchParams.set("external_id", params.externalId);
+  const url = buildSafeIntervalsUploadUrl({
+    athleteId: auth.athleteId,
+    name: params.name,
+    externalId: params.externalId,
+  });
 
   const form = new FormData();
   const copy = new Uint8Array(params.fitBytes);
@@ -60,6 +75,102 @@ export async function uploadFitToIntervals(params: {
   const id = data.id ?? data.icu_activity_id;
   if (!id) throw new Error("Intervals.icu upload succeeded without activity id.");
   return { id: String(id), name: data.name };
+}
+
+/**
+ * Searches Intervals.icu activities around `startAt` to avoid uploading duplicate
+ * `.fit` files when Strava or HealthFit already synced the workout.
+ * Fails closed (`lookupSucceeded: false`) on any network/API error.
+ */
+export async function findMatchingIntervalsActivity(params: {
+  sport: string;
+  startAt: Date;
+  movingSec: number;
+  distanceM: number;
+}): Promise<{ lookupSucceeded: boolean; matched: IntervalsActivityCandidate | null }> {
+  const auth = getIntervalsAuth();
+  if (!auth) return { lookupSucceeded: false, matched: null };
+
+  const oldest = new Date(params.startAt.getTime() - 24 * 3_600_000).toISOString().slice(0, 10);
+  const newest = new Date(params.startAt.getTime() + 24 * 3_600_000).toISOString().slice(0, 10);
+  const url = new URL(
+    `https://intervals.icu/api/v1/athlete/${encodeURIComponent(auth.athleteId)}/activities`,
+  );
+  url.searchParams.set("oldest", oldest);
+  url.searchParams.set("newest", newest);
+
+  try {
+    const res = await fetch(url, {
+      method: "GET",
+      headers: {
+        authorization: auth.authHeader,
+        "user-agent": INTERVALS_UA,
+      },
+    });
+    if (!res.ok) {
+      return { lookupSucceeded: false, matched: null };
+    }
+    const candidates = (await res.json()) as IntervalsActivityCandidate[];
+    if (!Array.isArray(candidates)) {
+      return { lookupSucceeded: false, matched: null };
+    }
+    return {
+      lookupSucceeded: true,
+      matched: matchIntervalsActivityCandidate(params, candidates),
+    };
+  } catch {
+    return { lookupSucceeded: false, matched: null };
+  }
+}
+
+export async function fetchIntervalsActivityMessages(
+  activityId: string,
+): Promise<IntervalsActivityMessage[]> {
+  const auth = getIntervalsAuth();
+  if (!auth || !activityId) return [];
+
+  try {
+    const res = await fetch(
+      `https://intervals.icu/api/v1/activity/${encodeURIComponent(activityId)}/messages`,
+      {
+        method: "GET",
+        headers: {
+          authorization: auth.authHeader,
+          "user-agent": INTERVALS_UA,
+        },
+      },
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as IntervalsActivityMessage[];
+    return Array.isArray(data) ? data.filter((m) => !m.deleted && Boolean(m.content?.trim())) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function postIntervalsActivityMessage(
+  activityId: string,
+  content: string,
+): Promise<void> {
+  const auth = getIntervalsAuth();
+  const trimmed = content.trim();
+  if (!auth || !activityId || !trimmed) return;
+
+  const res = await fetch(
+    `https://intervals.icu/api/v1/activity/${encodeURIComponent(activityId)}/messages`,
+    {
+      method: "POST",
+      headers: {
+        authorization: auth.authHeader,
+        "user-agent": INTERVALS_UA,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ content: trimmed }),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(`Intervals.icu message POST failed (${res.status}): ${await res.text()}`);
+  }
 }
 
 export async function intervalsActivityExists(activityId: string): Promise<boolean | null> {
@@ -108,13 +219,15 @@ export async function updateIntervalsActivity(
   activityId: string,
   payload: {
     name?: string;
-    description?: string;
     icu_rpe?: number;
     feel?: number;
   },
 ): Promise<void> {
   const auth = getIntervalsAuth();
   if (!auth || !activityId) return;
+
+  const safePayload = sanitizeIntervalsActivityPatch(payload as Record<string, unknown>);
+  if (Object.keys(safePayload).length === 0) return;
 
   const res = await fetch(
     `https://intervals.icu/api/v1/activity/${encodeURIComponent(activityId)}`,
@@ -125,7 +238,7 @@ export async function updateIntervalsActivity(
         "user-agent": INTERVALS_UA,
         "content-type": "application/json",
       },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(safePayload),
     },
   );
   if (!res.ok) {

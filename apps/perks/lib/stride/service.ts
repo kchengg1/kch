@@ -1,6 +1,7 @@
 import { db, eq, strideDailyMetric, strideSleepNight, strideWorkout } from "@kch/db";
 import { encodeFitFile, type FitWorkoutData } from "./fit";
 import { loadFitBinary } from "./gdrive";
+import { isStravaPublishEnabled } from "./guardrails";
 import { uploadFitToStrava } from "./strava";
 
 export interface DailyIngestItem {
@@ -210,6 +211,11 @@ export function buildSummaryFallbackFit(workout: typeof strideWorkout.$inferSele
  * persists the resulting upload/activity status on `stride_workout`.
  */
 export async function publishWorkoutToStrava(workoutId: string, overrides?: { title?: string }) {
+  if (!isStravaPublishEnabled()) {
+    throw new Error(
+      "Strava direct API publishing is disabled. Export the .fit file manually from StrideCoach instead.",
+    );
+  }
   const [workout] = await db.select().from(strideWorkout).where(eq(strideWorkout.id, workoutId));
   if (!workout) {
     throw new Error(`Workout not found: ${workoutId}`);

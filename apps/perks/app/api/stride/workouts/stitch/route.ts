@@ -5,7 +5,13 @@ import { db, eq, inArray, strideRawSegment, strideWorkout } from "@kch/db";
 import { isStrideAuthorized } from "@/lib/stride/auth";
 import { stitchFitFiles } from "@/lib/stride/fit";
 import { loadFitBinary, storeFitBinary } from "@/lib/stride/gdrive";
-import { deleteIntervalsActivity, uploadFitToIntervals } from "@/lib/stride/intervals";
+import { isStravaPublishEnabled, validateStitchSegments } from "@/lib/stride/guardrails";
+import {
+  deleteIntervalsActivity,
+  fetchIntervalsActivityMessages,
+  postIntervalsActivityMessage,
+  uploadFitToIntervals,
+} from "@/lib/stride/intervals";
 import { buildSummaryFallbackFit, publishWorkoutToStrava } from "@/lib/stride/service";
 
 export const dynamic = "force-dynamic";
@@ -125,6 +131,26 @@ export async function POST(request: Request) {
     );
   }
 
+  // Guardrail: reject stitching mismatched sports or segments separated by excessive time gaps.
+  const sanityTargets =
+    orderedSegments.length >= 2
+      ? orderedSegments.map((s) => ({
+          id: s.id,
+          sport: s.sport,
+          startAt: s.startAt,
+          endAt: s.endAt,
+        }))
+      : orderedWorkouts.map((w) => ({
+          id: w.id,
+          sport: w.sport,
+          startAt: w.startAt,
+          endAt: w.endAt,
+        }));
+  const stitchCheck = validateStitchSegments(sanityTargets);
+  if (!stitchCheck.ok) {
+    return NextResponse.json({ error: stitchCheck.error }, { status: 400 });
+  }
+
   const { workout: stitchedFit, fitBytes } = stitchFitFiles(fitBuffers);
 
   const primaryWorkout = orderedWorkouts[0];
@@ -155,25 +181,55 @@ export async function POST(request: Request) {
   let intervalsWarning: string | null = null;
 
   if (body.syncIntervals) {
-    // Delete fragmented Intervals.icu activities first, then upload one clean stitched .fit
-    for (const old of oldWorkouts) {
-      if (old.intervalsActivityId) {
-        await deleteIntervalsActivity(old.intervalsActivityId).catch((err) => {
-          console.error("[stride/stitch] failed deleting old Intervals activity:", err);
-        });
+    // Guardrail: Upload the stitched `.fit` FIRST (with zero `description`), migrate any private
+    // Activity Messages, and ONLY delete old fragmented Intervals.icu activities after upload succeeds.
+    const oldIntervalsIds = [
+      ...new Set(
+        oldWorkouts
+          .map((w) => w.intervalsActivityId)
+          .filter((id): id is string => Boolean(id && id.trim())),
+      ),
+    ];
+
+    const migratedMessages: string[] = [];
+    for (const oldId of oldIntervalsIds) {
+      const msgs = await fetchIntervalsActivityMessages(oldId);
+      for (const msg of msgs) {
+        const text = msg.content?.trim();
+        if (text && !migratedMessages.includes(text)) {
+          migratedMessages.push(text);
+        }
       }
     }
+
     try {
       const uploaded = await uploadFitToIntervals({
         fitBytes,
         filename: `stride_stitched_${datePrefix}_${stitchedId}.fit`,
         name: title,
-        description: body.notes ?? primaryWorkout?.notes ?? undefined,
         externalId: stitchedId,
       });
       if (uploaded) {
         intervalsActivityId = uploaded.id;
         intervalsSyncedAt = new Date();
+
+        // Migrate preserved private messages & optional stitch note privately (never `description`).
+        const stitchNote = body.notes?.trim();
+        if (stitchNote && !migratedMessages.some((m) => m.includes(stitchNote))) {
+          migratedMessages.push(stitchNote);
+        }
+        for (const msgText of migratedMessages) {
+          await postIntervalsActivityMessage(uploaded.id, msgText).catch((err) => {
+            console.error("[stride/stitch] failed migrating private Intervals message:", err);
+          });
+        }
+
+        for (const oldId of oldIntervalsIds) {
+          if (oldId === uploaded.id) continue;
+          await deleteIntervalsActivity(oldId).catch((err) => {
+            console.error("[stride/stitch] failed deleting old Intervals activity:", err);
+          });
+        }
       }
     } catch (err) {
       intervalsWarning = err instanceof Error ? err.message : String(err);
@@ -254,10 +310,15 @@ export async function POST(request: Request) {
   let strava: Awaited<ReturnType<typeof publishWorkoutToStrava>> | null = null;
   let stravaError: string | null = null;
   if (body.publishToStrava) {
-    try {
-      strava = await publishWorkoutToStrava(stitchedId, { title });
-    } catch (err) {
-      stravaError = err instanceof Error ? err.message : String(err);
+    if (!isStravaPublishEnabled()) {
+      stravaError =
+        "Strava direct API publishing is disabled. Export the .fit file manually instead.";
+    } else {
+      try {
+        strava = await publishWorkoutToStrava(stitchedId, { title });
+      } catch (err) {
+        stravaError = err instanceof Error ? err.message : String(err);
+      }
     }
   }
 
