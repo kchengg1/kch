@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db, desc, strideDailyMetric, strideOauthToken, strideWorkout } from "@kch/db";
 import { isStrideAuthorized } from "@/lib/stride/auth";
+import { isStravaPublishEnabled } from "@/lib/stride/guardrails";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,7 @@ export async function GET(request: Request) {
     (process.env.STRIDE_GDRIVE_REFRESH_TOKEN || providers.has("google_drive")),
   );
   const stravaConfigured = Boolean(
+    isStravaPublishEnabled() &&
     process.env.STRAVA_CLIENT_ID &&
     process.env.STRAVA_CLIENT_SECRET &&
     (process.env.STRAVA_REFRESH_TOKEN || providers.has("strava")),

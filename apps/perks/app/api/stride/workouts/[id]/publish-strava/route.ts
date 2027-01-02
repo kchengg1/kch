@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { isStrideAuthorized } from "@/lib/stride/auth";
+import { isStravaPublishEnabled } from "@/lib/stride/guardrails";
 import { publishWorkoutToStrava } from "@/lib/stride/service";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +15,16 @@ const publishSchema = z
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   if (!isStrideAuthorized(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  if (!isStravaPublishEnabled()) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "Strava direct API publishing is disabled. Export the .fit file manually instead.",
+      },
+      { status: 410 },
+    );
   }
 
   const { id } = await context.params;

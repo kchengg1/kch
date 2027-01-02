@@ -1,14 +1,63 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
+import { isStravaPublishEnabled } from "@/lib/stride/guardrails";
 import { getStravaClientCreds, saveStravaTokenResponse } from "@/lib/stride/strava";
 
 export const dynamic = "force-dynamic";
 
+const STRAVA_STATE_COOKIE = "stride_strava_oauth_state";
+
+function safeEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
+}
+
+function readCookie(request: Request, name: string): string | null {
+  const header = request.headers.get("cookie") ?? "";
+  for (const part of header.split(";")) {
+    const [k, ...rest] = part.trim().split("=");
+    if (k === name) return decodeURIComponent(rest.join("="));
+  }
+  return null;
+}
+
+function verifySignedState(state: string, secret: string): boolean {
+  const parts = state.split(".");
+  if (parts.length !== 3) return false;
+  const [nonce, expStr, sig] = parts;
+  if (!nonce || !expStr || !sig) return false;
+  const expSec = Number(expStr);
+  if (!Number.isFinite(expSec) || expSec < Math.floor(Date.now() / 1000)) return false;
+  const expectedSig = createHmac("sha256", secret).update(`${nonce}.${expStr}`).digest("hex");
+  return safeEqual(sig, expectedSig);
+}
+
 export async function GET(request: Request) {
+  if (!isStravaPublishEnabled()) {
+    return NextResponse.json(
+      {
+        error:
+          "Strava OAuth & direct publishing are disabled. Export .fit files manually from StrideCoach.",
+      },
+      { status: 410 },
+    );
+  }
+
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state") ?? "";
-  if (!process.env.STRIDE_API_KEY || state !== process.env.STRIDE_API_KEY) {
-    return NextResponse.json({ error: "Invalid OAuth state." }, { status: 401 });
+  const cookieState = readCookie(request, STRAVA_STATE_COOKIE) ?? "";
+  const signingSecret = process.env.STRIDE_API_KEY;
+
+  if (
+    !signingSecret ||
+    !state ||
+    !cookieState ||
+    !safeEqual(state, cookieState) ||
+    !verifySignedState(state, signingSecret)
+  ) {
+    return NextResponse.json({ error: "Invalid or expired OAuth state." }, { status: 401 });
   }
   if (!code) {
     return NextResponse.json({ error: "Missing Strava OAuth code." }, { status: 400 });
@@ -43,9 +92,11 @@ export async function GET(request: Request) {
   };
   await saveStravaTokenResponse(data);
 
-  return NextResponse.json({
+  const response = NextResponse.json({
     ok: true,
     message: "Strava connected! StrideCoach can now publish single and stitched runs to Strava.",
     athleteId: data.athlete?.id ?? null,
   });
+  response.cookies.delete(STRAVA_STATE_COOKIE);
+  return response;
 }
